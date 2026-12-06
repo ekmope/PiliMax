@@ -773,10 +773,15 @@ abstract final class Pref {
     defaultValue: false,
   );
 
-  static String get blockServer => _setting.get(
+  static String get blockServer => switch (_setting.get(
     SettingBoxKey.blockServer,
-    defaultValue: HttpString.sponsorBlockBaseUrl,
-  );
+  )) {
+    // Older versions saved the retired default as an override when resetting.
+    'https://www.bsbsb.top' ||
+    'https://www.bsbsb.top/' => HttpString.sponsorBlockBaseUrl,
+    final String address => address,
+    _ => HttpString.sponsorBlockBaseUrl,
+  };
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);

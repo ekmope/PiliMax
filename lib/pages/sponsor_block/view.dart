@@ -366,7 +366,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                   onPressed: () {
                     Get.back();
                     _blockServer = HttpString.sponsorBlockBaseUrl;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
+                    setting.delete(SettingBoxKey.blockServer);
                     AccountManager.blockServer = _blockServer;
                     SponsorBlock.invalidateSegments();
                     _checkServerStatus();

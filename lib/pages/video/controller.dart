@@ -96,7 +96,7 @@ import 'package:collection/collection.dart';
 import 'package:dio/dio.dart' show CancelToken, Options;
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart'
     show ExtendedNestedScrollViewState;
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show compute, kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
@@ -899,6 +899,10 @@ class VideoDetailController extends GetxController
       graphVersion == null;
 
   final localAdIsLoading = false.obs;
+  final localAdRefreshFailed = false.obs;
+  final localAdSourceRevision = 0.obs;
+
+  Future<void> refreshLocalAdSegments() => _refreshLocalAdSegments();
 
   @override
   bool get isFullScreen => plPlayerController.isFullScreen.value;
@@ -2420,12 +2424,33 @@ class VideoDetailController extends GetxController
     if (plPlayerController.showViewPoints) {
       viewPointList.clear();
     }
-    final res = await VideoHttp.playInfo(
+    final playInfoRequest = VideoHttp.playInfo(
       bvid: requestBvid,
       cid: requestCid,
       seasonId: requestSeasonId,
       epId: requestEpId,
     );
+    final guest = !Accounts.heartbeat.isLogin;
+    Future<List<Subtitle>?>? dmTracks;
+    Future<List<Subtitle>?> loadDmTracks() => dmTracks ??= _loadDmSubtitleTracks(
+      requestAid,
+      requestCid,
+      isCurrentQuery,
+      showFailure: guest,
+    );
+    if (Pref.enableLocalAdDetection && supportsLocalAdDetection) {
+      unawaited(
+        _scanLocalAds(
+          loadInfo: () async => switch (await playInfoRequest) {
+            Success(:final response) => response,
+            _ => null,
+          },
+          durationMs: requestTimeLength,
+          loadAlternateSubtitles: loadDmTracks,
+        ),
+      );
+    }
+    final res = await playInfoRequest;
     if (!isCurrentQuery()) return;
     final playInfo = res is Success<PlayInfoData> ? res.response : null;
     if (playInfo case final response?) {
@@ -2493,45 +2518,11 @@ class VideoDetailController extends GetxController
       }
     }
     final tracks = playInfo?.subtitle?.subtitles;
-    final guestTracks =
-        playInfo != null &&
-            tracks?.isNotEmpty != true &&
-            !Accounts.heartbeat.isLogin
-        ? _loadDmSubtitleTracks(requestAid, requestCid, isCurrentQuery)
-        : null;
-    if (Pref.enableLocalAdDetection && supportsLocalAdDetection) {
-      localAdIsLoading.value = true;
-      unawaited(() async {
-        try {
-          await _detectLocalAds(
-            info: playInfo,
-            durationMs: requestTimeLength,
-            isCurrent: isCurrentQuery,
-            fallbackSubtitles: guestTracks,
-            loadAlternateSubtitles: guestTracks == null
-                ? () => _loadDmSubtitleTracks(
-                    requestAid,
-                    requestCid,
-                    isCurrentQuery,
-                    showFailure: false,
-                  )
-                : null,
-            onCandidates: updateLocalAdCandidates,
-          );
-        } catch (error, stackTrace) {
-          if (isCurrentQuery()) {
-            Utils.reportError(error, stackTrace, 'localAdDetection');
-          }
-        } finally {
-          if (isCurrentQuery()) localAdIsLoading.value = false;
-        }
-      }());
-    }
     if (tracks case final sub? when sub.isNotEmpty) {
       await _setSubtitle(sub, isCurrent: isCurrentQuery);
-    } else if (guestTracks != null) {
-      final sub = await guestTracks;
-      if (isCurrentQuery() && sub != null) {
+    } else if (guest && playInfo != null) {
+      final sub = await loadDmTracks();
+      if (isCurrentQuery() && sub != null && sub.isNotEmpty) {
         await _setSubtitle(sub, isCurrent: isCurrentQuery);
       }
     }
@@ -2546,9 +2537,7 @@ class VideoDetailController extends GetxController
     final res = await DmGrpc.dmView(aid, cid);
     if (!isCurrent()) return null;
     if (res case Success(:final response)) {
-      if (!response.hasSubtitle() || response.subtitle.subtitles.isEmpty) {
-        return null;
-      }
+      if (!response.hasSubtitle()) return const [];
       return response.subtitle.subtitles
           .map(
             (item) => Subtitle(
@@ -2677,6 +2666,7 @@ class VideoDetailController extends GetxController
     _mediaListCoordinator.invalidate();
     _playbackSession.invalidate();
     _steinEdgeQueryGeneration++;
+    localAdSourceRevision.value++;
     cid.close();
     if (isFileSource) {
       cacheLocalProgress();
@@ -2720,7 +2710,9 @@ class VideoDetailController extends GetxController
 
     // subtitle
     _playInfoQueryGeneration++;
+    localAdSourceRevision.value++;
     localAdIsLoading.value = false;
+    localAdRefreshFailed.value = false;
     _invalidateSubtitleSelections();
     subtitles.clear();
     vttSubtitlesIndex.value = -1;

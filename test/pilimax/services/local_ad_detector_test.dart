@@ -162,19 +162,18 @@ P2
   });
 
   test('repeated or single pointers cannot corroborate themselves', () {
-    expect(
-      LocalAdDetector.detect(
-        durationMs: durationMs,
-        danmaku: const [
-          (timeMs: 120000, text: '跳过广告 3:00'),
-          (timeMs: 120500, text: '跳过广告 3:00！'),
-          (timeMs: 90000, text: '空降 1:55'),
-          (timeMs: 90100, text: '空降 1:55'),
-          (timeMs: 90200, text: '指路 1:55'),
-        ],
-      ),
-      isEmpty,
+    final candidates = LocalAdDetector.detect(
+      durationMs: durationMs,
+      danmaku: const [
+        (timeMs: 120000, text: '跳过广告 3:00'),
+        (timeMs: 120500, text: '跳过广告 3:00！'),
+        (timeMs: 90000, text: '空降 1:55'),
+        (timeMs: 90100, text: '空降 1:55'),
+        (timeMs: 90200, text: '指路 1:55'),
+      ],
     );
+    expect(candidates.map((item) => item.endMs), [115000, 180000]);
+    expect(candidates.every((item) => !item.autoEligible), isTrue);
   });
 
   test('combines a forward pointer with an independent nearby cue', () {
@@ -194,16 +193,16 @@ P2
       ),
       const [
         (
-          startMs: 51000,
+          startMs: 49000,
           endMs: 79000,
           source: LocalAdEvidence.danmaku,
-          autoEligible: false,
+          autoEligible: true,
         ),
         (
           startMs: 195000,
           endMs: 220000,
           source: LocalAdEvidence.danmaku,
-          autoEligible: false,
+          autoEligible: true,
         ),
       ],
     );
@@ -230,4 +229,55 @@ P2
       ],
     );
   });
+
+  test('conflicting inferred end times keep the better interval manual', () {
+    const captions = (
+      startMs: 10000,
+      endMs: 40000,
+      source: LocalAdEvidence.subtitle,
+      autoEligible: true,
+    );
+    const danmaku = (
+      startMs: 12000,
+      endMs: 50000,
+      source: LocalAdEvidence.danmaku,
+      autoEligible: true,
+    );
+    expect(LocalAdDetector.reconcile([danmaku, captions]), [
+      captions.manualOnly,
+    ]);
+  });
+
+  test(
+    'a failed source retains its old manual candidate until it refreshes',
+    () {
+      const retained = (
+        startMs: 20000,
+        endMs: 40000,
+        source: LocalAdEvidence.subtitle,
+        autoEligible: true,
+      );
+      const removed = (
+        startMs: 70000,
+        endMs: 90000,
+        source: LocalAdEvidence.danmaku,
+        autoEligible: false,
+      );
+      const fresh = (
+        startMs: 110000,
+        endMs: 130000,
+        source: LocalAdEvidence.chapter,
+        autoEligible: true,
+      );
+      expect(
+        LocalAdDetector.mergeRefresh(
+          durationMs: durationMs,
+          fresh: [fresh],
+          previous: [retained, removed],
+          unavailable: {LocalAdEvidence.subtitle},
+        ),
+        [retained.manualOnly, fresh],
+      );
+    },
+  );
 }

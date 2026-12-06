@@ -25,6 +25,7 @@ abstract final class DanmakuDensityTrend {
     required int cid,
     required int durationMs,
     bool Function()? shouldCancel,
+    bool requireComplete = false,
   }) async {
     if (durationMs <= 0 || cid <= 0) return null;
 
@@ -65,6 +66,7 @@ abstract final class DanmakuDensityTrend {
     await Future.wait(List.generate(workerCount, (_) => worker()));
 
     if (shouldCancel?.call() == true) return null;
+    if (requireComplete) return successCount == segmentCount ? allElems : null;
     if (successCount == 0 || allElems.isEmpty) return null;
     return allElems;
   }

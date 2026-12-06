@@ -18,6 +18,8 @@ class LocalAdSettingsPage extends StatelessWidget {
     body: SafeArea(
       top: false,
       child: ListView(
+        // The app bar already accounts for the top system inset.
+        padding: EdgeInsets.zero,
         children: [
           const SwitchModel(
             title: '本地识别视频广告',
@@ -27,7 +29,7 @@ class LocalAdSettingsPage extends StatelessWidget {
           ).widget,
           const SwitchModel(
             title: '自动跳过本地识别的广告',
-            subtitle: '自动跳过明确标注或有完整口播证据的广告，其他片段可手动跳过',
+            subtitle: '自动跳过证据充分的广告片段，其他片段可手动跳过',
             leading: Icon(MdiIcons.debugStepOver),
             setKey: SettingBoxKey.localAdAutoSkip,
             enabledByKey: SettingBoxKey.enableLocalAdDetection,

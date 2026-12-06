@@ -79,7 +79,7 @@ mixin BlockMixin on GetxController {
   StreamSubscription<Duration>? get blockListener => _blockListener;
   late final List<SegmentModel> _segmentList = <SegmentModel>[];
   List<SegmentModel> get segmentList => _segmentList;
-  List<LocalAdSegment> _localAdSegments = const [];
+  final _localAdSegments = <LocalAdSegment>[].obs;
   StreamSubscription<Duration>? _localAdListener;
   StreamSubscription<BoxEvent>? _localAdColorListener;
   Player? _localAdPlayer;
@@ -88,7 +88,7 @@ mixin BlockMixin on GetxController {
   num? _serverSegmentDurationMs;
   int? get localAdDurationMs => _localAdDurationMs;
   List<LocalAdSegment> get localAdSegments =>
-      _visibleLocalAds.toList(growable: false);
+      List.unmodifiable(_localAdSegments);
   bool get hasLocalAdSegments => _visibleLocalAds.isNotEmpty;
   bool get showSkipMarkers =>
       segmentProgressList.isNotEmpty &&
@@ -398,7 +398,8 @@ mixin BlockMixin on GetxController {
     final previous = {
       for (final item in _localAdSegments) item.candidate: item,
     };
-    _localAdSegments = [
+    _localAdDurationMs = durationMs;
+    _localAdSegments.assignAll([
       for (final candidate in candidates)
         previous[candidate] ??
             (LocalAdSegment(candidate)
@@ -408,8 +409,7 @@ mixin BlockMixin on GetxController {
                     item.segment.$1 < candidate.endMs &&
                     candidate.startMs < item.segment.$2,
               )),
-    ];
-    _localAdDurationMs = durationMs;
+    ]);
     _localAdColorListener ??= GStorage.setting
         .watch(key: SettingBoxKey.localAdMarkerColor)
         .listen((_) {
@@ -421,8 +421,8 @@ mixin BlockMixin on GetxController {
 
   void clearLocalAdCandidates() {
     if (_localAdDurationMs == null) return;
-    _localAdSegments = const [];
     _localAdDurationMs = null;
+    _localAdSegments.clear();
     unawaited(_localAdColorListener?.cancel());
     _localAdColorListener = null;
     _cancelLocalAdListener();
@@ -494,28 +494,24 @@ mixin BlockMixin on GetxController {
     final positionMs = player?.state.position.inMilliseconds;
     return positionMs != null &&
         item.segment.contains(positionMs) &&
-        _isLocalAdAvailable(item);
+        canJumpToLocalAd(item) &&
+        _visibleLocalAds.contains(item);
   }
 
-  bool canJumpToLocalAdEnd(LocalAdSegment item) {
-    final positionMs = player?.state.position.inMilliseconds;
-    return positionMs != null &&
-        positionMs < item.segment.$2 &&
-        _isLocalAdAvailable(item);
-  }
-
-  bool _isLocalAdAvailable(LocalAdSegment item) =>
+  bool canJumpToLocalAd(LocalAdSegment item) =>
       !isClosed &&
       isBlockSourceCurrent &&
       Pref.enableLocalAdDetection &&
-      _visibleLocalAds.contains(item);
+      _localAdSegments.contains(item);
 
   Future<void> jumpToLocalAd(LocalAdSegment item, {required bool toEnd}) async {
-    if (toEnd ? !canJumpToLocalAdEnd(item) : !_isLocalAdAvailable(item)) return;
+    if (!canJumpToLocalAd(item)) return;
     // An explicit jump should let the viewer inspect or return to this interval.
     item.hasSkipped = true;
+    final targetMs = toEnd ? item.segment.$2 : item.segment.$1;
+    final durationMs = player?.state.duration.inMilliseconds ?? 0;
     await seekTo(
-      Duration(milliseconds: toEnd ? item.segment.$2 : item.segment.$1),
+      Duration(milliseconds: durationMs > 0 ? math.min(targetMs, durationMs) : targetMs),
       isSeek: false,
     );
   }

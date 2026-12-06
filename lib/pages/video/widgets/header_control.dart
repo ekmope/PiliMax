@@ -2024,13 +2024,11 @@ class HeaderControlState extends State<HeaderControl>
 
   void _showLocalAdSegments() {
     final controller = videoDetailCtr;
-    final bvid = controller.bvid;
-    final cid = controller.cid.value;
+    final revision = controller.localAdSourceRevision.value;
     bool isCurrent() =>
         mounted &&
         !controller.isClosed &&
-        controller.bvid == bvid &&
-        controller.cid.value == cid &&
+        controller.localAdSourceRevision.value == revision &&
         controller.supportsLocalAdDetection &&
         Pref.enableLocalAdDetection;
 
@@ -2038,18 +2036,14 @@ class HeaderControlState extends State<HeaderControl>
       showLocalAdSegmentsDialog(
         context,
         isCurrent: isCurrent,
-        segments: () => controller.segmentProgressList.isEmpty
-            ? const []
-            : controller.localAdSegments,
+        segments: () => controller.localAdSegments,
         isLoading: () => controller.localAdIsLoading.value,
-        durationMs: () => controller.localAdDurationMs,
-        canSkip: (item) {
-          if (!isCurrent()) return false;
-          // Re-evaluate the end action while the video keeps playing.
-          final position = plPlayerController.position.value;
-          return position * 1000 < item.segment.$2 &&
-              controller.canJumpToLocalAdEnd(item);
+        refreshFailed: () => controller.localAdRefreshFailed.value,
+        onRefresh: () async {
+          if (isCurrent()) await controller.refreshLocalAdSegments();
         },
+        durationMs: () => controller.localAdDurationMs,
+        canJump: controller.canJumpToLocalAd,
         onPreview: (item) async {
           if (isCurrent()) await controller.jumpToLocalAd(item, toEnd: false);
         },

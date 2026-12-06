@@ -11,9 +11,11 @@ Future<void> showLocalAdSegmentsDialog(
   BuildContext context, {
   required List<LocalAdSegment> Function() segments,
   required bool Function() isLoading,
+  required bool Function() refreshFailed,
+  required Future<void> Function() onRefresh,
   required int? Function() durationMs,
   required bool Function() isCurrent,
-  required bool Function(LocalAdSegment) canSkip,
+  required bool Function(LocalAdSegment) canJump,
   required Future<void> Function(LocalAdSegment) onPreview,
   required Future<void> Function(LocalAdSegment) onSkip,
 }) async {
@@ -21,6 +23,7 @@ Future<void> showLocalAdSegmentsDialog(
     context: context,
     builder: (context) => Obx(() {
       final loading = isLoading();
+      final failed = refreshFailed();
       final current = isCurrent();
       final currentSegments = current ? segments() : const <LocalAdSegment>[];
       final duration = current ? durationMs() : null;
@@ -35,8 +38,6 @@ Future<void> showLocalAdSegmentsDialog(
           width: 360,
           child: !current
               ? const Text('视频已切换')
-              : currentSegments.isEmpty && !loading
-              ? const Text('当前视频未识别到可跳过的广告片段')
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -68,8 +69,6 @@ Future<void> showLocalAdSegmentsDialog(
                         ),
                         const SizedBox(height: 12),
                       ],
-                      const Text('点按时间范围可定位到片段起点'),
-                      const SizedBox(height: 6),
                       for (final item in currentSegments)
                         ListTile(
                           contentPadding: EdgeInsets.zero,
@@ -85,19 +84,36 @@ Future<void> showLocalAdSegmentsDialog(
                             '${item.evidenceLabel} · '
                             '${autoSkip && item.candidate.autoEligible && !item.hasSkipped ? '自动跳过一次' : '手动跳过'}',
                           ),
-                          onTap: () => Navigator.pop(context, (
-                            segment: item,
-                            skip: false,
-                          )),
-                          trailing: IconButton(
-                            tooltip: '跳至片段结束',
-                            icon: const Icon(Icons.skip_next_rounded),
-                            onPressed: canSkip(item)
-                                ? () => Navigator.pop(context, (
-                                    segment: item,
-                                    skip: true,
-                                  ))
-                                : null,
+                          onTap: canJump(item)
+                              ? () => Navigator.pop(context, (
+                                  segment: item,
+                                  skip: false,
+                                ))
+                              : null,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: '跳至片段起点',
+                                icon: const Icon(Icons.skip_previous_rounded),
+                                onPressed: canJump(item)
+                                    ? () => Navigator.pop(context, (
+                                        segment: item,
+                                        skip: false,
+                                      ))
+                                    : null,
+                              ),
+                              IconButton(
+                                tooltip: '跳至片段结束',
+                                icon: const Icon(Icons.skip_next_rounded),
+                                onPressed: canJump(item)
+                                    ? () => Navigator.pop(context, (
+                                        segment: item,
+                                        skip: true,
+                                      ))
+                                    : null,
+                              ),
+                            ],
                           ),
                         ),
                     ],
@@ -105,11 +121,24 @@ Future<void> showLocalAdSegmentsDialog(
                       const Text('正在识别广告片段…'),
                       const SizedBox(height: 8),
                       const LinearProgressIndicator(),
-                    ],
+                    ] else if (failed)
+                      Text(
+                        currentSegments.isEmpty
+                            ? '部分识别数据暂不可用，请重试'
+                            : '部分识别数据刷新失败，已保留可用片段',
+                      )
+                    else if (currentSegments.isEmpty)
+                      const Text('当前视频未识别到可跳过的广告片段'),
                   ],
                 ),
         ),
         actions: [
+          if (current)
+            TextButton.icon(
+              onPressed: loading ? null : onRefresh,
+              icon: const Icon(Icons.refresh),
+              label: const Text('刷新片段'),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('关闭'),

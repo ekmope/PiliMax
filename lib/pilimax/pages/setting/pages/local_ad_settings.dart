@@ -49,6 +49,16 @@ class LocalAdSettingsPage extends StatelessWidget {
             ),
             onTap: (context, _) => _showMarkerColorDialog(context),
           ).widget,
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 8, 12, 12),
+            child: Card(
+              child: ListTile(
+                leading: Icon(Icons.info_outline),
+                title: Text('建议优先使用空降助手'),
+                subtitle: Text('本地广告片段识别覆盖率较低，可能漏检，仅作补充。'),
+              ),
+            ),
+          ),
         ],
       ),
     ),

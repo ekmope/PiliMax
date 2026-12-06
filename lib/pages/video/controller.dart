@@ -892,6 +892,14 @@ class VideoDetailController extends GetxController
   bool get isBlockSourceCurrent => isCurrentPlayerSource;
   @override
   bool get isLocalAdSeekInProgress => plPlayerController.isSeeking.value;
+  bool get supportsLocalAdDetection =>
+      !isFileSource &&
+      isUgc &&
+      (_actualVideoType ?? videoType) == VideoType.ugc &&
+      graphVersion == null;
+
+  final localAdIsLoading = false.obs;
+
   @override
   bool get isFullScreen => plPlayerController.isFullScreen.value;
   @override
@@ -2491,24 +2499,33 @@ class VideoDetailController extends GetxController
             !Accounts.heartbeat.isLogin
         ? _loadDmSubtitleTracks(requestAid, requestCid, isCurrentQuery)
         : null;
-    if (Pref.enableLocalAdDetection) {
-      unawaited(
-        _detectLocalAds(
-          info: playInfo,
-          durationMs: requestTimeLength,
-          isCurrent: isCurrentQuery,
-          fallbackSubtitles: guestTracks,
-          loadAlternateSubtitles: guestTracks == null
-              ? () => _loadDmSubtitleTracks(
-                  requestAid,
-                  requestCid,
-                  isCurrentQuery,
-                  showFailure: false,
-                )
-              : null,
-          onCandidates: updateLocalAdCandidates,
-        ),
-      );
+    if (Pref.enableLocalAdDetection && supportsLocalAdDetection) {
+      localAdIsLoading.value = true;
+      unawaited(() async {
+        try {
+          await _detectLocalAds(
+            info: playInfo,
+            durationMs: requestTimeLength,
+            isCurrent: isCurrentQuery,
+            fallbackSubtitles: guestTracks,
+            loadAlternateSubtitles: guestTracks == null
+                ? () => _loadDmSubtitleTracks(
+                    requestAid,
+                    requestCid,
+                    isCurrentQuery,
+                    showFailure: false,
+                  )
+                : null,
+            onCandidates: updateLocalAdCandidates,
+          );
+        } catch (error, stackTrace) {
+          if (isCurrentQuery()) {
+            Utils.reportError(error, stackTrace, 'localAdDetection');
+          }
+        } finally {
+          if (isCurrentQuery()) localAdIsLoading.value = false;
+        }
+      }());
     }
     if (tracks case final sub? when sub.isNotEmpty) {
       await _setSubtitle(sub, isCurrent: isCurrentQuery);
@@ -2703,6 +2720,7 @@ class VideoDetailController extends GetxController
 
     // subtitle
     _playInfoQueryGeneration++;
+    localAdIsLoading.value = false;
     _invalidateSubtitleSelections();
     subtitles.clear();
     vttSubtitlesIndex.value = -1;

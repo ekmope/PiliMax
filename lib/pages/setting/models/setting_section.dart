@@ -11,6 +11,7 @@ import 'package:PiliMax/pages/setting/models/style_settings.dart';
 import 'package:PiliMax/pages/setting/models/video_settings.dart';
 import 'package:PiliMax/pilimax/pages/setting/models/dynamics_settings.dart';
 import 'package:PiliMax/pilimax/pages/setting/models/reply_settings.dart';
+import 'package:PiliMax/pilimax/pages/setting/pages/local_ad_settings.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -123,6 +124,12 @@ final List<SettingSection> settingSections = List.unmodifiable([
     routeName: '/extraSetting',
     settingsFactory: _extraSettings,
     searchKeywordsByTitle: {
+      LocalAdSettingsPage.title: [
+        '本地识别视频广告',
+        '自动跳过本地识别的广告',
+        '本地广告标记颜色',
+        '进度条颜色',
+      ],
       'AI 视频总结': [
         '启用 AI 视频助手',
         'API 配置',

@@ -36,6 +36,7 @@ import 'package:PiliMax/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliMax/pages/video/introduction/ugc/widgets/action_item.dart';
 import 'package:PiliMax/pages/video/introduction/ugc/widgets/menu_row.dart';
 import 'package:PiliMax/pages/video/widgets/header_mixin.dart';
+import 'package:PiliMax/pages/video/widgets/local_ad_segments_dialog.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/data_source.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_repeat.dart';
@@ -2021,6 +2022,44 @@ class HeaderControlState extends State<HeaderControl>
 
   late final isFileSource = videoDetailCtr.isFileSource;
 
+  void _showLocalAdSegments() {
+    final controller = videoDetailCtr;
+    final bvid = controller.bvid;
+    final cid = controller.cid.value;
+    bool isCurrent() =>
+        mounted &&
+        !controller.isClosed &&
+        controller.bvid == bvid &&
+        controller.cid.value == cid &&
+        controller.supportsLocalAdDetection &&
+        Pref.enableLocalAdDetection;
+
+    unawaited(
+      showLocalAdSegmentsDialog(
+        context,
+        isCurrent: isCurrent,
+        segments: () => controller.segmentProgressList.isEmpty
+            ? const []
+            : controller.localAdSegments,
+        isLoading: () => controller.localAdIsLoading.value,
+        durationMs: () => controller.localAdDurationMs,
+        canSkip: (item) {
+          if (!isCurrent()) return false;
+          // Re-evaluate the end action while the video keeps playing.
+          final position = plPlayerController.position.value;
+          return position * 1000 < item.segment.$2 &&
+              controller.canJumpToLocalAdEnd(item);
+        },
+        onPreview: (item) async {
+          if (isCurrent()) await controller.jumpToLocalAd(item, toEnd: false);
+        },
+        onSkip: (item) async {
+          if (isCurrent()) await controller.jumpToLocalAd(item, toEnd: true);
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isFullScreen = this.isFullScreen;
@@ -2197,11 +2236,28 @@ class HeaderControlState extends State<HeaderControl>
                       ),
                     ),
                   ),
+                if (Pref.enableLocalAdDetection &&
+                    videoDetailCtr.supportsLocalAdDetection)
+                  SizedBox(
+                    width: btnWidth,
+                    height: btnHeight,
+                    child: IconButton(
+                      tooltip: '本地广告片段',
+                      style: btnStyle,
+                      onPressed: _showLocalAdSegments,
+                      icon: const Icon(
+                        Icons.smart_display_outlined,
+                        size: 20,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
               ],
               Obx(
                 () {
                   final hasSegments =
-                      videoDetailCtr.segmentProgressList.isNotEmpty;
+                      videoDetailCtr.segmentProgressList.isNotEmpty &&
+                      videoDetailCtr.segmentList.isNotEmpty;
                   if (!videoDetailCtr.hasLocalAdSegments &&
                       videoDetailCtr.sponsorBlockIsLoading) {
                     return const SizedBox(

@@ -21,8 +21,8 @@ import 'package:PiliMax/models/common/super_resolution_type.dart';
 import 'package:PiliMax/pages/common/slide/common_slide_page.dart';
 import 'package:PiliMax/pages/home/controller.dart';
 import 'package:PiliMax/pages/setting/models/model.dart';
-import 'package:PiliMax/pages/setting/slide_color_picker.dart';
 import 'package:PiliMax/pilimax/pages/setting/pages/danmaku_merge_setting.dart';
+import 'package:PiliMax/pilimax/pages/setting/pages/local_ad_settings.dart';
 import 'package:PiliMax/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliMax/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliMax/pilimax/services/route_restore_service.dart';
@@ -97,33 +97,15 @@ List<SettingsModel> get extraSettings => [
       onTap: (context) => Get.toNamed('/sponsorBlock'),
     ),
   ),
-  const SwitchModel(
-    title: '本地识别视频广告',
-    subtitle: '在进度条标记疑似广告，播放到该片段时可跳过',
-    leading: Icon(Icons.smart_display_outlined),
-    setKey: SettingBoxKey.enableLocalAdDetection,
-  ),
-  const SwitchModel(
-    title: '自动跳过本地识别的广告',
-    subtitle: '自动跳过明确标注或有完整口播证据的广告，其他片段可手动跳过',
-    leading: Icon(MdiIcons.debugStepOver),
-    setKey: SettingBoxKey.localAdAutoSkip,
-    enabledByKey: SettingBoxKey.enableLocalAdDetection,
-  ),
   NormalModel(
-    title: '本地广告标记颜色',
-    leading: const Icon(Icons.palette_outlined),
-    refreshOnKey: SettingBoxKey.localAdMarkerColor,
-    getTrailing: (theme) => Container(
-      width: 24,
-      height: 14,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: theme.colorScheme.outline),
-        color: Pref.localAdMarkerColor,
-      ),
+    title: LocalAdSettingsPage.title,
+    leading: const Icon(Icons.smart_display_outlined),
+    getSubtitle: () => Pref.enableLocalAdDetection ? '已开启' : '已关闭',
+    refreshOnKey: SettingBoxKey.enableLocalAdDetection,
+    getTrailing: (_) => const Icon(Icons.chevron_right),
+    onTap: (context, _) => Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const LocalAdSettingsPage()),
     ),
-    onTap: (context, _) => _showLocalAdMarkerColorDialog(context),
   ),
   PopupModel<SkipType>(
     title: '番剧片头/片尾跳过类型',
@@ -822,32 +804,6 @@ Future<void> _showSuperResolutionDialog(
     await GStorage.setting.put(SettingBoxKey.superResolutionType, res.index);
     setState();
   }
-}
-
-void _showLocalAdMarkerColorDialog(BuildContext context) {
-  showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('本地广告标记颜色'),
-      clipBehavior: Clip.hardEdge,
-      contentPadding: const EdgeInsets.symmetric(vertical: 16),
-      content: SlideColorPicker(
-        color: Pref.localAdMarkerColor,
-        showResetBtn: true,
-        onChanged: (Color? color) async {
-          final settings = GStorage.setting;
-          if (color == null) {
-            await settings.delete(SettingBoxKey.localAdMarkerColor);
-          } else {
-            await settings.put(
-              SettingBoxKey.localAdMarkerColor,
-              color.toARGB32(),
-            );
-          }
-        },
-      ),
-    ),
-  );
 }
 
 Future<void> _showDmChartSourceDialog(

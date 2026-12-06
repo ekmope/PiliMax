@@ -86,6 +86,9 @@ mixin BlockMixin on GetxController {
   LocalAdSegment? _activeLocalAd;
   int? _localAdDurationMs;
   num? _serverSegmentDurationMs;
+  int? get localAdDurationMs => _localAdDurationMs;
+  List<LocalAdSegment> get localAdSegments =>
+      _visibleLocalAds.toList(growable: false);
   bool get hasLocalAdSegments => _visibleLocalAds.isNotEmpty;
   bool get showSkipMarkers =>
       segmentProgressList.isNotEmpty &&
@@ -489,10 +492,32 @@ mixin BlockMixin on GetxController {
 
   bool _canSkipLocalAd(LocalAdSegment item) {
     final positionMs = player?.state.position.inMilliseconds;
-    return Pref.enableLocalAdDetection &&
-        positionMs != null &&
+    return positionMs != null &&
         item.segment.contains(positionMs) &&
-        _visibleLocalAds.contains(item);
+        _isLocalAdAvailable(item);
+  }
+
+  bool canJumpToLocalAdEnd(LocalAdSegment item) {
+    final positionMs = player?.state.position.inMilliseconds;
+    return positionMs != null &&
+        positionMs < item.segment.$2 &&
+        _isLocalAdAvailable(item);
+  }
+
+  bool _isLocalAdAvailable(LocalAdSegment item) =>
+      !isClosed &&
+      isBlockSourceCurrent &&
+      Pref.enableLocalAdDetection &&
+      _visibleLocalAds.contains(item);
+
+  Future<void> jumpToLocalAd(LocalAdSegment item, {required bool toEnd}) async {
+    if (toEnd ? !canJumpToLocalAdEnd(item) : !_isLocalAdAvailable(item)) return;
+    // An explicit jump should let the viewer inspect or return to this interval.
+    item.hasSkipped = true;
+    await seekTo(
+      Duration(milliseconds: toEnd ? item.segment.$2 : item.segment.$1),
+      isSeek: false,
+    );
   }
 
   bool _canAutoSkipLocalAd(LocalAdSegment item, int positionMs) =>
@@ -725,15 +750,13 @@ mixin BlockMixin on GetxController {
       builder: (context) => SimpleDialog(
         clipBehavior: .hardEdge,
         contentPadding: const .symmetric(vertical: 10),
-        children: [..._segmentList, ..._visibleLocalAds]
+        children: _segmentList
             .map(
               (item) => ListTile(
-                onTap: item is LocalAdSegment
-                    ? null
-                    : () {
-                        Get.back();
-                        if (isBlock) _showVoteDialog(item);
-                      },
+                onTap: () {
+                  Get.back();
+                  if (isBlock) _showVoteDialog(item);
+                },
                 dense: true,
                 title: Text.rich(
                   TextSpan(
@@ -751,9 +774,7 @@ mixin BlockMixin on GetxController {
                         style: const TextStyle(fontSize: 14, height: 1),
                       ),
                       TextSpan(
-                        text: item is LocalAdSegment
-                            ? ' 疑似广告（${item.evidenceLabel}）'
-                            : ' ${item.segmentType.title}',
+                        text: ' ${item.segmentType.title}',
                         style: const TextStyle(fontSize: 14, height: 1),
                       ),
                     ],
@@ -768,17 +789,10 @@ mixin BlockMixin on GetxController {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      item is LocalAdSegment &&
-                              Pref.localAdAutoSkip &&
-                              item.candidate.autoEligible &&
-                              !item.hasSkipped
-                          ? SkipType.skipOnce.label
-                          : item.skipType.label,
+                      item.skipType.label,
                       style: const TextStyle(fontSize: 13),
                     ),
-                    if (item is LocalAdSegment
-                        ? _canSkipLocalAd(item)
-                        : item.segment.$2 != 0)
+                    if (item.segment.$2 != 0)
                       SizedBox(
                         width: 36,
                         height: 36,

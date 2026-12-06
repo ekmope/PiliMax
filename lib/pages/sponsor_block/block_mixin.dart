@@ -77,7 +77,7 @@ mixin BlockMixin on GetxController {
   BlockConfigMixin get blockConfig;
   StreamSubscription<Duration>? _blockListener;
   StreamSubscription<Duration>? get blockListener => _blockListener;
-  late final List<SegmentModel> _segmentList = <SegmentModel>[];
+  late final RxList<SegmentModel> _segmentList = <SegmentModel>[].obs;
   List<SegmentModel> get segmentList => _segmentList;
   final _localAdSegments = <LocalAdSegment>[].obs;
   StreamSubscription<Duration>? _localAdListener;
@@ -857,7 +857,7 @@ mixin BlockMixin on GetxController {
   }
 
   Duration? getFirstSegment([int pos = 0]) {
-    for (var i in _segmentList..sort()) {
+    for (var i in _segmentList..sortOnly()) {
       final (start, end) = i.segment;
       if (start == end) {
         continue;

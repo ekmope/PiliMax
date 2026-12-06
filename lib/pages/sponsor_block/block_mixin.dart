@@ -1,4 +1,4 @@
-import 'dart:async' show StreamSubscription, Timer;
+import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:math' as math;
 
 import 'package:PiliMax/common/widgets/dialog/simple_dialog_option.dart';
@@ -9,14 +9,17 @@ import 'package:PiliMax/models/common/sponsor_block/segment_model.dart';
 import 'package:PiliMax/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliMax/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliMax/models_new/sponsor_block/segment_item.dart';
+import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/pilimax/services/local_ad_detector.dart';
 import 'package:PiliMax/utils/duration_utils.dart';
+import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:hive_ce/hive.dart' show BoxEvent;
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -78,6 +81,7 @@ mixin BlockMixin on GetxController {
   List<SegmentModel> get segmentList => _segmentList;
   List<LocalAdSegment> _localAdSegments = const [];
   StreamSubscription<Duration>? _localAdListener;
+  StreamSubscription<BoxEvent>? _localAdColorListener;
   Player? _localAdPlayer;
   LocalAdSegment? _activeLocalAd;
   int? _localAdDurationMs;
@@ -126,6 +130,7 @@ mixin BlockMixin on GetxController {
   int? get timeLength;
   bool get preInitPlayer;
   bool get isBlockSourceCurrent => true;
+  bool get isLocalAdSeekInProgress => false;
   int get currPosInMilliseconds;
   bool get isFullScreen => false;
 
@@ -392,9 +397,21 @@ mixin BlockMixin on GetxController {
     };
     _localAdSegments = [
       for (final candidate in candidates)
-        previous[candidate] ?? LocalAdSegment(candidate),
+        previous[candidate] ??
+            (LocalAdSegment(candidate)
+              ..hasSkipped = previous.values.any(
+                (item) =>
+                    item.hasSkipped &&
+                    item.segment.$1 < candidate.endMs &&
+                    candidate.startMs < item.segment.$2,
+              )),
     ];
     _localAdDurationMs = durationMs;
+    _localAdColorListener ??= GStorage.setting
+        .watch(key: SettingBoxKey.localAdMarkerColor)
+        .listen((_) {
+          if (!isClosed) _updateSegmentProgressList();
+        });
     _updateSegmentProgressList();
     _initLocalAdSkip();
   }
@@ -403,6 +420,8 @@ mixin BlockMixin on GetxController {
     if (_localAdDurationMs == null) return;
     _localAdSegments = const [];
     _localAdDurationMs = null;
+    unawaited(_localAdColorListener?.cancel());
+    _localAdColorListener = null;
     _cancelLocalAdListener();
     _updateSegmentProgressList();
   }
@@ -432,16 +451,23 @@ mixin BlockMixin on GetxController {
       _clearLocalAdPrompt();
       return;
     }
+    final resuming = (_startAnchorMs ?? 0) > 0;
     if (positionMs >= 1000) _startAnchorMs = null;
     LocalAdSegment? active;
-    if (Pref.enableLocalAdDetection &&
-        (positionMs > 0 || (_startAnchorMs ?? 0) == 0)) {
+    if (Pref.enableLocalAdDetection && (positionMs > 0 || !resuming)) {
       for (final item in _visibleLocalAds) {
         if (item.segment.contains(positionMs)) {
           active = item;
           break;
         }
       }
+    }
+    if (active != null && !resuming && _canAutoSkipLocalAd(active, positionMs)) {
+      _clearLocalAdPrompt();
+      unawaited(
+        onSkip(active, isSeek: false, skipSource: BlockSkipSource.automatic),
+      );
+      return;
     }
     if (identical(active, _activeLocalAd)) return;
     _clearLocalAdPrompt();
@@ -469,6 +495,17 @@ mixin BlockMixin on GetxController {
         _visibleLocalAds.contains(item);
   }
 
+  bool _canAutoSkipLocalAd(LocalAdSegment item, int positionMs) =>
+      Pref.localAdAutoSkip &&
+      !item.hasSkipped &&
+      !isLocalAdSeekInProgress &&
+      player?.state.playing == true &&
+      item.candidate.canAutoSkipAt(positionMs);
+
+  Color _segmentColor(SegmentModel item) => item is LocalAdSegment
+      ? Pref.localAdMarkerColor
+      : blockConfig._getColor(item.segmentType);
+
   void _updateSegmentProgressList() {
     final serverDuration = _segmentList.isEmpty
         ? null
@@ -477,7 +514,7 @@ mixin BlockMixin on GetxController {
     Segment marker(SegmentModel item, num duration) => Segment(
       start: (item.segment.$1 / duration).clamp(0.0, 1.0),
       end: (item.segment.$2 / duration).clamp(0.0, 1.0),
-      color: blockConfig._getColor(item.segmentType),
+      color: _segmentColor(item),
     );
     segmentProgressList.assignAll([
       if (serverDuration != null && serverDuration > 0)
@@ -552,11 +589,19 @@ mixin BlockMixin on GetxController {
     bool isSeek = true,
     BlockSkipSource skipSource = BlockSkipSource.manual,
   }) async {
+    final localAd = item is LocalAdSegment ? item : null;
     try {
       if (!isBlockSourceCurrent) return;
-      if (item is LocalAdSegment &&
-          (skipSource != BlockSkipSource.manual || !_canSkipLocalAd(item))) {
-        return;
+      if (localAd != null) {
+        if (!_canSkipLocalAd(localAd)) return;
+        if (skipSource == BlockSkipSource.automatic &&
+            !_canAutoSkipLocalAd(
+              localAd,
+              player!.state.position.inMilliseconds,
+            )) {
+          return;
+        }
+        localAd.hasSkipped = true;
       }
       await seekTo(
         Duration(milliseconds: item.segment.$2),
@@ -700,7 +745,7 @@ mixin BlockMixin on GetxController {
                           width: 10,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: blockConfig._getColor(item.segmentType),
+                            color: _segmentColor(item),
                           ),
                         ),
                         style: const TextStyle(fontSize: 14, height: 1),
@@ -723,7 +768,12 @@ mixin BlockMixin on GetxController {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      item.skipType.label,
+                      item is LocalAdSegment &&
+                              Pref.localAdAutoSkip &&
+                              item.candidate.autoEligible &&
+                              !item.hasSkipped
+                          ? SkipType.skipOnce.label
+                          : item.skipType.label,
                       style: const TextStyle(fontSize: 13),
                     ),
                     if (item is LocalAdSegment

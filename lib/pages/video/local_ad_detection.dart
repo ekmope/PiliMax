@@ -7,6 +7,7 @@ extension _VideoLocalAdDetection on VideoDetailController {
     required bool Function() isCurrent,
     required void Function(List<LocalAdCandidate>, int) onCandidates,
     Future<List<Subtitle>?>? fallbackSubtitles,
+    Future<List<Subtitle>?> Function()? loadAlternateSubtitles,
   }) async {
     bool canApply() => Pref.enableLocalAdDetection && isCurrent();
     if (!canApply() ||
@@ -100,30 +101,57 @@ extension _VideoLocalAdDetection on VideoDetailController {
     Future<void> collectSubtitles() async {
       try {
         var tracks = info?.subtitle?.subtitles;
-        if ((tracks == null || tracks.isEmpty) && fallbackSubtitles != null) {
-          tracks = await fallbackSubtitles;
+        if (tracks?.isNotEmpty != true) {
+          if (!canApply() || isInteractive()) return;
+          if (fallbackSubtitles != null) tracks = await fallbackSubtitles;
+          if (tracks?.isNotEmpty != true &&
+              loadAlternateSubtitles != null &&
+              canApply() &&
+              !isInteractive()) {
+            tracks = await loadAlternateSubtitles();
+          }
         }
-        if (!canApply() || isInteractive()) return;
-        final url = _localAdSubtitleUrl(tracks ?? []);
-        if (url == null) return;
-        final cancelToken = CancelToken();
-        final body =
-            await VideoHttp.fetchSubtitleBody(
-              url,
-              cancelToken: cancelToken,
-            ).timeout(
-              const Duration(seconds: 6),
-              onTimeout: () {
-                cancelToken.cancel();
-                return null;
-              },
-            );
-        if (body == null || !canApply()) return;
-        detectedSubtitles = body
-            .map((row) => _localAdSubtitleLine(row, length))
-            .nonNulls
-            .toList();
-        publish();
+        final urls = _localAdSubtitleUrls(tracks ?? []).take(2).toList();
+        const budget = Duration(seconds: 6);
+        final elapsed = Stopwatch()..start();
+        for (final (index, url) in urls.indexed) {
+          if (!canApply() || isInteractive()) return;
+          final timeout = index == 0 && urls.length > 1
+              ? budget ~/ 2
+              : budget - elapsed.elapsed;
+          if (timeout <= Duration.zero) return;
+          final cancelToken = CancelToken();
+          List? body;
+          try {
+            body =
+                await VideoHttp.fetchSubtitleBody(
+                  url,
+                  cancelToken: cancelToken,
+                ).timeout(
+                  timeout,
+                  onTimeout: () {
+                    cancelToken.cancel();
+                    throw TimeoutException(
+                      'Subtitle request timed out',
+                      timeout,
+                    );
+                  },
+                );
+          } catch (_) {
+            // 优先轨不可读时尝试备用字幕轨。
+            continue;
+          }
+          if (!canApply() || isInteractive()) return;
+          if (body == null) continue;
+          final lines = body
+              .map((row) => _localAdSubtitleLine(row, length))
+              .nonNulls
+              .toList();
+          if (lines.isEmpty) continue;
+          detectedSubtitles = lines;
+          publish();
+          return;
+        }
       } catch (_) {
         // 字幕不可用时仍使用其他线索。
       }
@@ -171,9 +199,8 @@ extension _VideoLocalAdDetection on VideoDetailController {
   }
 }
 
-String? _localAdSubtitleUrl(List<Subtitle> tracks) {
-  String? selected;
-  var bestPriority = 4;
+Iterable<String> _localAdSubtitleUrls(List<Subtitle> tracks) {
+  final byPriority = List.generate(4, (_) => <String>[]);
   for (final track in tracks) {
     final rawLanguage = track.lan.toLowerCase();
     final language = rawLanguage.replaceFirst('ai-', '');
@@ -183,7 +210,7 @@ String? _localAdSubtitleUrl(List<Subtitle> tracks) {
       'en' => isAi ? 3 : 2,
       _ => 4,
     };
-    if (priority >= bestPriority) continue;
+    if (priority >= byPriority.length) continue;
 
     for (final rawUrl in [track.subtitleUrl, track.subtitleUrlV2].nonNulls) {
       final url = Uri.tryParse(rawUrl);
@@ -201,12 +228,11 @@ String? _localAdSubtitleUrl(List<Subtitle> tracks) {
       ].any((domain) => url.host == domain || url.host.endsWith('.$domain'))) {
         continue;
       }
-      selected = url.replace(scheme: '').toString();
-      bestPriority = priority;
+      byPriority[priority].add(url.replace(scheme: '').toString());
       break;
     }
   }
-  return selected;
+  return byPriority.expand((urls) => urls).toSet();
 }
 
 LocalAdSubtitle? _localAdSubtitleLine(Object? row, int durationMs) {

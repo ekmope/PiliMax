@@ -891,6 +891,8 @@ class VideoDetailController extends GetxController
   @override
   bool get isBlockSourceCurrent => isCurrentPlayerSource;
   @override
+  bool get isLocalAdSeekInProgress => plPlayerController.isSeeking.value;
+  @override
   bool get isFullScreen => plPlayerController.isFullScreen.value;
   @override
   bool get autoPlay => _autoPlay.value;
@@ -2487,7 +2489,7 @@ class VideoDetailController extends GetxController
         playInfo != null &&
             tracks?.isNotEmpty != true &&
             !Accounts.heartbeat.isLogin
-        ? _loadGuestSubtitles(requestAid, requestCid, isCurrentQuery)
+        ? _loadDmSubtitleTracks(requestAid, requestCid, isCurrentQuery)
         : null;
     if (Pref.enableLocalAdDetection) {
       unawaited(
@@ -2496,6 +2498,14 @@ class VideoDetailController extends GetxController
           durationMs: requestTimeLength,
           isCurrent: isCurrentQuery,
           fallbackSubtitles: guestTracks,
+          loadAlternateSubtitles: guestTracks == null
+              ? () => _loadDmSubtitleTracks(
+                  requestAid,
+                  requestCid,
+                  isCurrentQuery,
+                  showFailure: false,
+                )
+              : null,
           onCandidates: updateLocalAdCandidates,
         ),
       );
@@ -2510,11 +2520,12 @@ class VideoDetailController extends GetxController
     }
   }
 
-  Future<List<Subtitle>?> _loadGuestSubtitles(
+  Future<List<Subtitle>?> _loadDmSubtitleTracks(
     int aid,
     int cid,
-    bool Function() isCurrent,
-  ) async {
+    bool Function() isCurrent, {
+    bool showFailure = true,
+  }) async {
     final res = await DmGrpc.dmView(aid, cid);
     if (!isCurrent()) return null;
     if (res case Success(:final response)) {
@@ -2536,7 +2547,7 @@ class VideoDetailController extends GetxController
           .toList()
         ..sort();
     }
-    res.toast();
+    if (showFailure) res.toast();
     return null;
   }
 

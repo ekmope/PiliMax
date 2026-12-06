@@ -83,6 +83,7 @@ void main() {
     'enableCreateDynAntifraud': 'false',
     'enableSponsorBlock': 'true',
     'enableLocalAdDetection': 'false',
+    'localAdAutoSkip': 'false',
     'autoUpdate': 'true',
     'autoPlayEnable': 'false',
     'enableOnlineTotal': 'false',

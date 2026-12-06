@@ -3,9 +3,22 @@ enum LocalAdEvidence { chapter, description, subtitle, danmaku }
 typedef LocalAdChapter = ({int startMs, int endMs, String title});
 typedef LocalAdSubtitle = ({int startMs, int endMs, String text});
 typedef LocalAdDanmaku = ({int timeMs, String text});
-typedef LocalAdCandidate = ({int startMs, int endMs, LocalAdEvidence source});
+typedef LocalAdCandidate = ({
+  int startMs,
+  int endMs,
+  LocalAdEvidence source,
+  bool autoEligible,
+});
 
-/// Finds candidates for manual skipping from data for a single video part.
+extension LocalAdSkipPolicy on LocalAdCandidate {
+  bool canAutoSkipAt(int positionMs) =>
+      autoEligible &&
+      positionMs >= startMs &&
+      positionMs < endMs &&
+      positionMs - startMs <= 1500;
+}
+
+/// Finds possible ad intervals from the data for a single video part.
 abstract final class LocalAdDetector {
   static const _second = 1000;
   static const _maxSegmentMs = 240 * _second;
@@ -91,6 +104,7 @@ abstract final class LocalAdDetector {
                   startMs: chapter.startMs,
                   endMs: chapter.endMs,
                   source: LocalAdEvidence.chapter,
+                  autoEligible: true,
                 ),
             ..._fromDescription(description),
             ..._fromSubtitles(subtitles),
@@ -178,6 +192,7 @@ abstract final class LocalAdDetector {
             startMs: startMs,
             endMs: endMs,
             source: LocalAdEvidence.description,
+            autoEligible: true,
           ));
         }
         continue;
@@ -199,6 +214,7 @@ abstract final class LocalAdDetector {
           startMs: entry.timeMs,
           endMs: entries[index + 1].timeMs,
           source: LocalAdEvidence.description,
+          autoEligible: true,
         );
       }
     }
@@ -237,6 +253,7 @@ abstract final class LocalAdDetector {
             startMs: startMs,
             endMs: line.startMs,
             source: LocalAdEvidence.subtitle,
+            autoEligible: explicitEnd && sawPitch && elapsed <= 120 * _second,
           );
         }
         startMs = null;
@@ -302,6 +319,7 @@ abstract final class LocalAdDetector {
           startMs: pointer.startMs,
           endMs: pointer.endMs,
           source: LocalAdEvidence.danmaku,
+          autoEligible: false,
         );
       }
     }

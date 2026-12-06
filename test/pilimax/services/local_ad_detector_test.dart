@@ -4,6 +4,19 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const durationMs = 300000;
 
+  test('auto skip requires eligibility and a playhead near the start', () {
+    final candidate = LocalAdDetector.detect(
+      durationMs: durationMs,
+      chapters: const [(startMs: 20000, endMs: 40000, title: '广告')],
+    ).single;
+
+    expect(candidate.canAutoSkipAt(19999), isFalse);
+    expect(candidate.canAutoSkipAt(20000), isTrue);
+    expect(candidate.canAutoSkipAt(21500), isTrue);
+    expect(candidate.canAutoSkipAt(21501), isFalse);
+    expect(candidate.canAutoSkipAt(40000), isFalse);
+  });
+
   test('keeps bounded, explicitly labelled chapters', () {
     expect(
       LocalAdDetector.detect(
@@ -17,7 +30,14 @@ void main() {
           (startMs: 0, endMs: 250000, title: '广告'),
         ],
       ),
-      const [(startMs: 20000, endMs: 40000, source: LocalAdEvidence.chapter)],
+      const [
+        (
+          startMs: 20000,
+          endMs: 40000,
+          source: LocalAdEvidence.chapter,
+          autoEligible: true,
+        ),
+      ],
     );
   });
 
@@ -34,8 +54,18 @@ void main() {
 ''',
       ),
       const [
-        (startMs: 30000, endMs: 48000, source: LocalAdEvidence.description),
-        (startMs: 100000, endMs: 123000, source: LocalAdEvidence.description),
+        (
+          startMs: 30000,
+          endMs: 48000,
+          source: LocalAdEvidence.description,
+          autoEligible: true,
+        ),
+        (
+          startMs: 100000,
+          endMs: 123000,
+          source: LocalAdEvidence.description,
+          autoEligible: true,
+        ),
       ],
     );
   });
@@ -75,11 +105,43 @@ P2
         ],
       ),
       const [
-        (startMs: 50000, endMs: 71000, source: LocalAdEvidence.subtitle),
-        (startMs: 80000, endMs: 90000, source: LocalAdEvidence.subtitle),
+        (
+          startMs: 50000,
+          endMs: 71000,
+          source: LocalAdEvidence.subtitle,
+          autoEligible: false,
+        ),
+        (
+          startMs: 80000,
+          endMs: 90000,
+          source: LocalAdEvidence.subtitle,
+          autoEligible: false,
+        ),
       ],
     );
   });
+
+  test(
+    'only short, explicitly bounded sponsor reads with a pitch allow auto skip',
+    () {
+      final candidates = LocalAdDetector.detect(
+        durationMs: 600000,
+        subtitles: const [
+          (startMs: 10000, endMs: 12000, text: '本期视频由测试品牌赞助'),
+          (startMs: 20000, endMs: 22000, text: '评论区可以领券'),
+          (startMs: 30000, endMs: 32000, text: '广告结束'),
+          (startMs: 50000, endMs: 52000, text: '本期视频由测试品牌赞助'),
+          (startMs: 150000, endMs: 152000, text: '使用优惠码'),
+          (startMs: 180000, endMs: 182000, text: '广告结束'),
+        ],
+      );
+
+      expect(candidates.map((item) => item.canAutoSkipAt(item.startMs)), [
+        true,
+        false,
+      ]);
+    },
+  );
 
   test('keeps discussion, generic links and unbounded pitches in playback', () {
     expect(
@@ -131,8 +193,18 @@ P2
         ],
       ),
       const [
-        (startMs: 51000, endMs: 79000, source: LocalAdEvidence.danmaku),
-        (startMs: 195000, endMs: 220000, source: LocalAdEvidence.danmaku),
+        (
+          startMs: 51000,
+          endMs: 79000,
+          source: LocalAdEvidence.danmaku,
+          autoEligible: false,
+        ),
+        (
+          startMs: 195000,
+          endMs: 220000,
+          source: LocalAdEvidence.danmaku,
+          autoEligible: false,
+        ),
       ],
     );
   });
@@ -148,7 +220,14 @@ P2
           (timeMs: 46000, text: '空降 1:29'),
         ],
       ),
-      const [(startMs: 50000, endMs: 70000, source: LocalAdEvidence.chapter)],
+      const [
+        (
+          startMs: 50000,
+          endMs: 70000,
+          source: LocalAdEvidence.chapter,
+          autoEligible: true,
+        ),
+      ],
     );
   });
 }

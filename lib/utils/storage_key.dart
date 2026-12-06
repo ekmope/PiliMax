@@ -281,7 +281,9 @@ abstract final class SettingBoxKey {
       blockSkipWhenSeekIntoSegment = 'blockSkipWhenSeekIntoSegment',
       blockTrack = 'blockTrack';
 
-  static const String enableLocalAdDetection = 'enableLocalAdDetection';
+  static const String enableLocalAdDetection = 'enableLocalAdDetection',
+      localAdAutoSkip = 'localAdAutoSkip',
+      localAdMarkerColor = 'localAdMarkerColor';
 
   static const String enableShowDanmaku = 'enableShowDanmaku',
       enableShowLiveDanmaku = 'enableShowLiveDanmaku',

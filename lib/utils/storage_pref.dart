@@ -163,6 +163,7 @@ abstract final class Pref {
         SettingBoxKey.keepUpReplyReply: () => keepUpReplyReply,
         SettingBoxKey.keepUpTopReply: () => keepUpTopReply,
         SettingBoxKey.keyboardControl: () => keyboardControl,
+        SettingBoxKey.localAdAutoSkip: () => localAdAutoSkip,
         SettingBoxKey.autoWearMedal: () => autoWearMedal,
         SettingBoxKey.mainTabBarView: () => mainTabBarView,
         SettingBoxKey.minimizeOnExit: () => minimizeOnExit,
@@ -1539,6 +1540,15 @@ abstract final class Pref {
 
   static bool get enableLocalAdDetection =>
       _setting.get(SettingBoxKey.enableLocalAdDetection, defaultValue: false);
+
+  static bool get localAdAutoSkip =>
+      _setting.get(SettingBoxKey.localAdAutoSkip, defaultValue: false);
+
+  static Color get localAdMarkerColor =>
+      switch (_setting.get(SettingBoxKey.localAdMarkerColor)) {
+        final int value when value >= 0 && value <= 0xFFFFFFFF => Color(value),
+        _ => const Color(0xFFFF5A14),
+      };
 
   static bool get enableHA =>
       _setting.get(SettingBoxKey.enableHA, defaultValue: true);

@@ -1341,8 +1341,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
 
       // 确保 SponsorBlock 监听器正常工作
       // 从 PiP 返回时，必须重新创建 positionSubscription，因为是新页面实例
-      if (videoDetailController.plPlayerController.enableSponsorBlock &&
-          videoDetailController.segmentList.isNotEmpty) {
+      if (videoDetailController.shouldRestoreSkipListener) {
         _logSponsorBlock(
           'Re-creating position subscription for new page instance',
         );
@@ -2705,8 +2704,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       introController.startTimer();
 
       // 重新恢复 SponsorBlock
-      if (videoDetailController.plPlayerController.enableSponsorBlock &&
-          videoDetailController.segmentList.isNotEmpty) {
+      if (videoDetailController.shouldRestoreSkipListener) {
         videoDetailController.initSkip();
       }
 
@@ -2727,8 +2725,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     introController.startTimer();
 
     // 重新恢复 SponsorBlock (针对常规导航返回)
-    if (videoDetailController.plPlayerController.enableSponsorBlock &&
-        videoDetailController.segmentList.isNotEmpty) {
+    if (videoDetailController.shouldRestoreSkipListener) {
       videoDetailController.initSkip();
     }
 
@@ -4039,6 +4036,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
                   _routeFadeTransition(child: manualPlayerWidget),
 
                   if (videoDetailController.plPlayerController.enableBlock ||
+                      Pref.enableLocalAdDetection ||
                       videoDetailController.continuePlayingPart)
                     Positioned(
                       left: 16,

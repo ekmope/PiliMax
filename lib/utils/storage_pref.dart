@@ -121,6 +121,7 @@ abstract final class Pref {
         SettingBoxKey.enableInAppPipToSystemPip: () =>
             enableInAppPipToSystemPip,
         SettingBoxKey.enableLivePhoto: () => enableLivePhoto,
+        SettingBoxKey.enableLocalAdDetection: () => enableLocalAdDetection,
         SettingBoxKey.enableLongShowControl: () => enableLongShowControl,
         SettingBoxKey.enableMYBar: () => enableMYBar,
         SettingBoxKey.enableOnlineTotal: () => enableOnlineTotal,
@@ -1535,6 +1536,9 @@ abstract final class Pref {
 
   static bool get enableSponsorBlock =>
       _setting.get(SettingBoxKey.enableSponsorBlock, defaultValue: true);
+
+  static bool get enableLocalAdDetection =>
+      _setting.get(SettingBoxKey.enableLocalAdDetection, defaultValue: false);
 
   static bool get enableHA =>
       _setting.get(SettingBoxKey.enableHA, defaultValue: true);

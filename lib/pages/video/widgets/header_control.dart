@@ -2200,7 +2200,10 @@ class HeaderControlState extends State<HeaderControl>
               ],
               Obx(
                 () {
-                  if (videoDetailCtr.sponsorBlockIsLoading) {
+                  final hasSegments =
+                      videoDetailCtr.segmentProgressList.isNotEmpty;
+                  if (!videoDetailCtr.hasLocalAdSegments &&
+                      videoDetailCtr.sponsorBlockIsLoading) {
                     return const SizedBox(
                       width: btnWidth,
                       height: btnHeight,
@@ -2216,7 +2219,8 @@ class HeaderControlState extends State<HeaderControl>
                       ),
                     );
                   }
-                  if (videoDetailCtr.sponsorBlockCanRetry) {
+                  if (!videoDetailCtr.hasLocalAdSegments &&
+                      videoDetailCtr.sponsorBlockCanRetry) {
                     return SizedBox(
                       width: btnWidth,
                       height: btnHeight,
@@ -2232,7 +2236,7 @@ class HeaderControlState extends State<HeaderControl>
                       ),
                     );
                   }
-                  return videoDetailCtr.segmentProgressList.isNotEmpty
+                  return hasSegments
                       ? SizedBox(
                           width: btnWidth,
                           height: btnHeight,

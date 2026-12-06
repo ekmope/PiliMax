@@ -46,6 +46,7 @@ import 'package:PiliMax/models_new/video/video_detail/data.dart';
 import 'package:PiliMax/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliMax/models_new/video/video_detail/page.dart';
 import 'package:PiliMax/models_new/video/video_pbp/data.dart';
+import 'package:PiliMax/models_new/video/video_play_info/data.dart';
 import 'package:PiliMax/models_new/video/video_play_info/subtitle.dart';
 import 'package:PiliMax/models_new/video/video_stein_edgeinfo/data.dart';
 import 'package:PiliMax/pilimax/pages/ai_chat/controller.dart';
@@ -70,6 +71,7 @@ import 'package:PiliMax/plugin/pl_player/models/data_source.dart';
 import 'package:PiliMax/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_status.dart';
 import 'package:PiliMax/services/download/download_service.dart';
+import 'package:PiliMax/pilimax/services/local_ad_detector.dart';
 import 'package:PiliMax/pilimax/services/local_diagnostics.dart';
 import 'package:PiliMax/pilimax/services/pip_overlay_service.dart';
 import 'package:PiliMax/pilimax/services/playback/trial_play_view_merger.dart';
@@ -91,7 +93,7 @@ import 'package:PiliMax/utils/utils.dart';
 import 'package:PiliMax/utils/video_utils.dart';
 
 import 'package:collection/collection.dart';
-import 'package:dio/dio.dart' show Options;
+import 'package:dio/dio.dart' show CancelToken, Options;
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart'
     show ExtendedNestedScrollViewState;
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -102,6 +104,8 @@ import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:media_kit/media_kit.dart' hide Subtitle;
 import 'package:path/path.dart' as path;
+
+part 'local_ad_detection.dart';
 
 typedef _VideoUrlQueryKey = ({
   String bvid,
@@ -922,7 +926,7 @@ class VideoDetailController extends GetxController
           child: GestureDetector(
             onHorizontalDragUpdate: (DragUpdateDetails details) {
               if (details.delta.dx < 0) {
-                onRemoveItem(listData.indexOf(item), item);
+                onRemoveItem(item);
               }
             },
             child: SearchText(
@@ -932,9 +936,12 @@ class VideoDetailController extends GetxController
               textColor: theme.colorScheme.onSecondaryContainer,
               padding: const .symmetric(horizontal: 8, vertical: 4),
               fontSize: 14,
-              text: item is SegmentModel
-                  ? '跳过: ${item.segmentType.shortTitle}'
-                  : '上次看到第${(item as int) + 1}P，点击跳转',
+              text: switch (item) {
+                LocalAdSegment() => '跳过疑似广告',
+                SegmentModel(:final segmentType) =>
+                  '跳过: ${segmentType.shortTitle}',
+                _ => '上次看到第${(item as int) + 1}P，点击跳转',
+              },
               onTap: (_) {
                 if (item is int) {
                   try {
@@ -948,10 +955,10 @@ class VideoDetailController extends GetxController
                     if (kDebugMode) debugPrint('$e');
                     SmartDialog.showToast('跳转失败');
                   }
-                  onRemoveItem(listData.indexOf(item), item);
+                  onRemoveItem(item);
                 } else if (item is SegmentModel) {
                   onSkip(item, isSeek: false);
-                  onRemoveItem(listData.indexOf(item), item);
+                  onRemoveItem(item);
                 }
               },
             ),
@@ -1455,7 +1462,7 @@ class VideoDetailController extends GetxController
         _getDmCount();
       }
 
-      if (plPlayerController.enableBlock) {
+      if (plPlayerController.enableBlock || hasLocalAdSegments) {
         initSkip();
       }
     } else {
@@ -1921,8 +1928,7 @@ class VideoDetailController extends GetxController
             if (!isCurrentQuery()) return;
           } else {
             // 从 PiP 返回时，重新初始化 SponsorBlock
-            if (plPlayerController.enableSponsorBlock &&
-                segmentList.isNotEmpty) {
+            if (shouldRestoreSkipListener) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (isCurrentQuery()) {
                   initSkip();
@@ -2035,7 +2041,7 @@ class VideoDetailController extends GetxController
           if (!isCurrentQuery()) return;
         } else {
           // 从 PiP 返回时，播放器已在运行，但需要重新初始化 SponsorBlock 的跳过监听器
-          if (plPlayerController.enableSponsorBlock && segmentList.isNotEmpty) {
+          if (shouldRestoreSkipListener) {
             // 等待播放器就绪
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (isCurrentQuery()) {
@@ -2411,7 +2417,8 @@ class VideoDetailController extends GetxController
       epId: requestEpId,
     );
     if (!isCurrentQuery()) return;
-    if (res case Success(:final response)) {
+    final playInfo = res is Success<PlayInfoData> ? res.response : null;
+    if (playInfo case final response?) {
       if (response.lastPlayTime != null &&
           response.lastPlayTime! > 0 &&
           _canUseLastPlayTime(response.lastPlayCid)) {
@@ -2474,40 +2481,63 @@ class VideoDetailController extends GetxController
           }).toList();
         } catch (_) {}
       }
-
-      if (response.subtitle?.subtitles case final sub? when (sub.isNotEmpty)) {
+    }
+    final tracks = playInfo?.subtitle?.subtitles;
+    final guestTracks =
+        playInfo != null &&
+            tracks?.isNotEmpty != true &&
+            !Accounts.heartbeat.isLogin
+        ? _loadGuestSubtitles(requestAid, requestCid, isCurrentQuery)
+        : null;
+    if (Pref.enableLocalAdDetection) {
+      unawaited(
+        _detectLocalAds(
+          info: playInfo,
+          durationMs: requestTimeLength,
+          isCurrent: isCurrentQuery,
+          fallbackSubtitles: guestTracks,
+          onCandidates: updateLocalAdCandidates,
+        ),
+      );
+    }
+    if (tracks case final sub? when sub.isNotEmpty) {
+      await _setSubtitle(sub, isCurrent: isCurrentQuery);
+    } else if (guestTracks != null) {
+      final sub = await guestTracks;
+      if (isCurrentQuery() && sub != null) {
         await _setSubtitle(sub, isCurrent: isCurrentQuery);
-        if (!isCurrentQuery()) return;
-      } else if (!Accounts.heartbeat.isLogin) {
-        final res = await DmGrpc.dmView(requestAid, requestCid);
-        if (!isCurrentQuery()) return;
-        if (res case Success(:final response)) {
-          if (response.hasSubtitle() &&
-              response.subtitle.subtitles.isNotEmpty) {
-            await _setSubtitle(
-              response.subtitle.subtitles
-                  .map(
-                    (i) => Subtitle(
-                      lan: i.lan,
-                      lanDoc: i.lanDoc,
-                      subtitleUrl: i.subtitleUrl.replaceFirst(
-                        RegExp('^https?:'),
-                        '',
-                      ),
-                      isAi: i.type == SubtitleType.AI,
-                    ),
-                  )
-                  .toList()
-                ..sort(),
-              isCurrent: isCurrentQuery,
-            );
-            if (!isCurrentQuery()) return;
-          }
-        } else {
-          res.toast();
-        }
       }
     }
+  }
+
+  Future<List<Subtitle>?> _loadGuestSubtitles(
+    int aid,
+    int cid,
+    bool Function() isCurrent,
+  ) async {
+    final res = await DmGrpc.dmView(aid, cid);
+    if (!isCurrent()) return null;
+    if (res case Success(:final response)) {
+      if (!response.hasSubtitle() || response.subtitle.subtitles.isEmpty) {
+        return null;
+      }
+      return response.subtitle.subtitles
+          .map(
+            (item) => Subtitle(
+              lan: item.lan,
+              lanDoc: item.lanDoc,
+              subtitleUrl: item.subtitleUrl.replaceFirst(
+                RegExp('^https?:'),
+                '',
+              ),
+              isAi: item.type == SubtitleType.AI,
+            ),
+          )
+          .toList()
+        ..sort();
+    }
+    res.toast();
+    return null;
   }
 
   Future<void> _setSubtitle(
@@ -2673,6 +2703,8 @@ class VideoDetailController extends GetxController
     }
     if (!PipOverlayService.isInPipMode) {
       resetBlock();
+    } else {
+      clearLocalAdCandidates();
     }
 
     if (!isFileSource) {
@@ -2878,10 +2910,10 @@ class VideoDetailController extends GetxController
   @pragma('vm:notify-debugger-on-exception')
   bool onSkipSegment() {
     try {
-      if (plPlayerController.enableBlock) {
+      if (plPlayerController.enableBlock || hasLocalAdSegments) {
         if (listData.lastOrNull case final SegmentModel item) {
           onSkip(item, isSeek: false);
-          onRemoveItem(listData.indexOf(item), item);
+          onRemoveItem(item);
           return true;
         }
       }

@@ -82,6 +82,7 @@ void main() {
     'biliSendCommAntifraud': 'false',
     'enableCreateDynAntifraud': 'false',
     'enableSponsorBlock': 'true',
+    'enableLocalAdDetection': 'false',
     'autoUpdate': 'true',
     'autoPlayEnable': 'false',
     'enableOnlineTotal': 'false',

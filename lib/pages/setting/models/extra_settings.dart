@@ -96,6 +96,12 @@ List<SettingsModel> get extraSettings => [
       onTap: (context) => Get.toNamed('/sponsorBlock'),
     ),
   ),
+  const SwitchModel(
+    title: '本地识别视频广告',
+    subtitle: '标记疑似广告片段，播放到该片段时可手动跳过',
+    leading: Icon(Icons.smart_display_outlined),
+    setKey: SettingBoxKey.enableLocalAdDetection,
+  ),
   PopupModel<SkipType>(
     title: '番剧片头/片尾跳过类型',
     leading: const Icon(MdiIcons.debugStepOver),

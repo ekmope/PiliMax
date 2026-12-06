@@ -9,6 +9,7 @@ import 'package:PiliMax/models/common/sponsor_block/segment_model.dart';
 import 'package:PiliMax/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliMax/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliMax/models_new/sponsor_block/segment_item.dart';
+import 'package:PiliMax/pilimax/services/local_ad_detector.dart';
 import 'package:PiliMax/utils/duration_utils.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:easy_debounce/easy_throttle.dart';
@@ -20,6 +21,25 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:media_kit/media_kit.dart';
 
 enum BlockSkipSource { manual, automatic }
+
+final class LocalAdSegment extends SegmentModel {
+  LocalAdSegment(this.candidate)
+    : super(
+        uuid: '',
+        segmentType: SegmentType.sponsor,
+        segment: (candidate.startMs, candidate.endMs),
+        skipType: SkipType.skipManually,
+      );
+
+  final LocalAdCandidate candidate;
+
+  String get evidenceLabel => switch (candidate.source) {
+    .chapter => '章节',
+    .description => '简介',
+    .subtitle => '字幕',
+    .danmaku => '弹幕',
+  };
+}
 
 enum SponsorBlockQueryState {
   idle,
@@ -56,6 +76,29 @@ mixin BlockMixin on GetxController {
   StreamSubscription<Duration>? get blockListener => _blockListener;
   late final List<SegmentModel> _segmentList = <SegmentModel>[];
   List<SegmentModel> get segmentList => _segmentList;
+  List<LocalAdSegment> _localAdSegments = const [];
+  StreamSubscription<Duration>? _localAdListener;
+  Player? _localAdPlayer;
+  LocalAdSegment? _activeLocalAd;
+  int? _localAdDurationMs;
+  num? _serverSegmentDurationMs;
+  bool get hasLocalAdSegments => _visibleLocalAds.isNotEmpty;
+  bool get showSkipMarkers =>
+      segmentProgressList.isNotEmpty &&
+      (blockConfig.enableBlock || hasLocalAdSegments);
+  bool get shouldRestoreSkipListener =>
+      hasLocalAdSegments ||
+      (blockConfig.enableSponsorBlock && _segmentList.isNotEmpty);
+
+  Iterable<LocalAdSegment> get _visibleLocalAds => _localAdSegments.where(
+    (local) => !_segmentList.any(
+      (remote) =>
+          remote.segmentType == SegmentType.sponsor &&
+          remote.segment.$1 < local.segment.$2 &&
+          local.segment.$1 < remote.segment.$2,
+    ),
+  );
+
   late final RxList<Segment> segmentProgressList = <Segment>[].obs;
   late final Rx<SponsorBlockQueryState> sponsorBlockState =
       SponsorBlockQueryState.idle.obs;
@@ -114,7 +157,7 @@ mixin BlockMixin on GetxController {
     _lastSponsorBlockIsCurrent = isCurrent;
     sponsorBlockError = null;
     sponsorBlockState.value = SponsorBlockQueryState.loading;
-    resetBlock();
+    resetBlock(keepLocalAds: true);
 
     LoadingState<List<SegmentItemModel>> result;
     try {
@@ -172,9 +215,11 @@ mixin BlockMixin on GetxController {
       cancelBlockListener();
       return;
     }
+    _initLocalAdSkip();
     if (_segmentList.isNotEmpty) {
-      if (segmentProgressList.length != _segmentList.length) {
-        _updateSegmentProgressList(timeLength);
+      if (segmentProgressList.length !=
+          _segmentList.length + _visibleLocalAds.length) {
+        _updateSegmentProgressList();
       }
       _blockListener?.cancel();
       final skipWhenSeekIntoSegment = blockConfig.blockSkipWhenSeekIntoSegment;
@@ -318,10 +363,12 @@ mixin BlockMixin on GetxController {
           }
         }
         if (videoDuration != null && videoDuration > 0) {
-          _updateSegmentProgressList(videoDuration);
+          _serverSegmentDurationMs = videoDuration;
+          _updateSegmentProgressList();
         } else if (isBlockSourceCurrent) {
-          _updateSegmentProgressList(timeLength);
+          _updateSegmentProgressList();
         }
+        _initLocalAdSkip();
 
         if (_blockListener == null && (autoPlay || preInitPlayer)) {
           await future;
@@ -335,19 +382,109 @@ mixin BlockMixin on GetxController {
     }
   }
 
-  void _updateSegmentProgressList(num? duration) {
-    if (_segmentList.isEmpty || duration == null || duration <= 0) return;
-    segmentProgressList.assignAll(
-      _segmentList.map((e) {
-        double start = (e.segment.$1 / duration).clamp(0.0, 1.0);
-        double end = (e.segment.$2 / duration).clamp(0.0, 1.0);
-        return Segment(
-          start: start,
-          end: end,
-          color: blockConfig._getColor(e.segmentType),
-        );
-      }),
+  void updateLocalAdCandidates(
+    List<LocalAdCandidate> candidates,
+    int durationMs,
+  ) {
+    if (isClosed || !Pref.enableLocalAdDetection) return;
+    final previous = {
+      for (final item in _localAdSegments) item.candidate: item,
+    };
+    _localAdSegments = [
+      for (final candidate in candidates)
+        previous[candidate] ?? LocalAdSegment(candidate),
+    ];
+    _localAdDurationMs = durationMs;
+    _updateSegmentProgressList();
+    _initLocalAdSkip();
+  }
+
+  void clearLocalAdCandidates() {
+    if (_localAdDurationMs == null) return;
+    _localAdSegments = const [];
+    _localAdDurationMs = null;
+    _cancelLocalAdListener();
+    _updateSegmentProgressList();
+  }
+
+  void _initLocalAdSkip() {
+    if (isClosed || !hasLocalAdSegments || !isBlockSourceCurrent) {
+      _cancelLocalAdListener();
+      return;
+    }
+    final currentPlayer = player;
+    if (currentPlayer == null) {
+      _cancelLocalAdListener();
+      return;
+    }
+    if (_localAdPlayer != currentPlayer) {
+      _localAdListener?.cancel();
+      _localAdPlayer = currentPlayer;
+      _localAdListener = currentPlayer.stream.position.listen((position) {
+        _updateLocalAdPrompt(position.inMilliseconds);
+      });
+    }
+    _updateLocalAdPrompt(currentPlayer.state.position.inMilliseconds);
+  }
+
+  void _updateLocalAdPrompt(int positionMs) {
+    if (!isBlockSourceCurrent) {
+      _clearLocalAdPrompt();
+      return;
+    }
+    if (positionMs >= 1000) _startAnchorMs = null;
+    LocalAdSegment? active;
+    if (Pref.enableLocalAdDetection &&
+        (positionMs > 0 || (_startAnchorMs ?? 0) == 0)) {
+      for (final item in _visibleLocalAds) {
+        if (item.segment.contains(positionMs)) {
+          active = item;
+          break;
+        }
+      }
+    }
+    if (identical(active, _activeLocalAd)) return;
+    _clearLocalAdPrompt();
+    _activeLocalAd = active;
+    if (active != null) onAddItem(active);
+  }
+
+  void _clearLocalAdPrompt() {
+    if (_activeLocalAd case final item?) _removeListItem(item);
+    _activeLocalAd = null;
+  }
+
+  void _cancelLocalAdListener() {
+    _localAdListener?.cancel();
+    _localAdListener = null;
+    _localAdPlayer = null;
+    _clearLocalAdPrompt();
+  }
+
+  bool _canSkipLocalAd(LocalAdSegment item) {
+    final positionMs = player?.state.position.inMilliseconds;
+    return Pref.enableLocalAdDetection &&
+        positionMs != null &&
+        item.segment.contains(positionMs) &&
+        _visibleLocalAds.contains(item);
+  }
+
+  void _updateSegmentProgressList() {
+    final serverDuration = _segmentList.isEmpty
+        ? null
+        : _serverSegmentDurationMs ?? timeLength;
+    final localDuration = _localAdDurationMs;
+    Segment marker(SegmentModel item, num duration) => Segment(
+      start: (item.segment.$1 / duration).clamp(0.0, 1.0),
+      end: (item.segment.$2 / duration).clamp(0.0, 1.0),
+      color: blockConfig._getColor(item.segmentType),
     );
+    segmentProgressList.assignAll([
+      if (serverDuration != null && serverDuration > 0)
+        for (final item in _segmentList) marker(item, serverDuration),
+      if (localDuration != null && localDuration > 0)
+        for (final item in _visibleLocalAds) marker(item, localDuration),
+    ]);
   }
 
   void onAddItem(Object item) {
@@ -356,27 +493,27 @@ mixin BlockMixin on GetxController {
     listKey.currentState?.insertItem(0);
     _skipTimer ??= Timer.periodic(const Duration(seconds: 4), (_) {
       if (listData.isNotEmpty) {
-        onRemoveItem(listData.length - 1, listData.last);
+        onRemoveItem(listData.last);
       }
     });
   }
 
-  void onRemoveItem(int index, Object item) {
+  void onRemoveItem(Object item) {
     EasyThrottle.throttle(
       'onRemoveItem',
       const Duration(milliseconds: 500),
-      () {
-        try {
-          listData.removeAt(index);
-          if (listData.isEmpty) {
-            _stopSkipTimer();
-          }
-          listKey.currentState?.removeItem(
-            index,
-            (context, animation) => buildItem(item, animation),
-          );
-        } catch (_) {}
-      },
+      () => _removeListItem(item),
+    );
+  }
+
+  void _removeListItem(Object item) {
+    final index = listData.indexOf(item);
+    if (index == -1) return;
+    listData.removeAt(index);
+    if (listData.isEmpty) _stopSkipTimer();
+    listKey.currentState?.removeItem(
+      index,
+      (context, animation) => buildItem(item, animation),
     );
   }
 
@@ -398,9 +535,13 @@ mixin BlockMixin on GetxController {
 
   void _skipToast(SegmentModel item) {
     if (autoPlay && Pref.blockToast) {
-      _showBlockToast('已跳过${item.segmentType.shortTitle}片段');
+      _showBlockToast(
+        item is LocalAdSegment
+            ? '已跳过疑似广告'
+            : '已跳过${item.segmentType.shortTitle}片段',
+      );
     }
-    if (isBlock && Pref.blockTrack) {
+    if (item is! LocalAdSegment && isBlock && Pref.blockTrack) {
       SponsorBlock.viewedVideoSponsorTime(item.uuid);
     }
   }
@@ -413,6 +554,10 @@ mixin BlockMixin on GetxController {
   }) async {
     try {
       if (!isBlockSourceCurrent) return;
+      if (item is LocalAdSegment &&
+          (skipSource != BlockSkipSource.manual || !_canSkipLocalAd(item))) {
+        return;
+      }
       await seekTo(
         Duration(milliseconds: item.segment.$2),
         isSeek: isSeek,
@@ -535,15 +680,15 @@ mixin BlockMixin on GetxController {
       builder: (context) => SimpleDialog(
         clipBehavior: .hardEdge,
         contentPadding: const .symmetric(vertical: 10),
-        children: _segmentList
+        children: [..._segmentList, ..._visibleLocalAds]
             .map(
               (item) => ListTile(
-                onTap: () {
-                  Get.back();
-                  if (isBlock) {
-                    _showVoteDialog(item);
-                  }
-                },
+                onTap: item is LocalAdSegment
+                    ? null
+                    : () {
+                        Get.back();
+                        if (isBlock) _showVoteDialog(item);
+                      },
                 dense: true,
                 title: Text.rich(
                   TextSpan(
@@ -561,7 +706,9 @@ mixin BlockMixin on GetxController {
                         style: const TextStyle(fontSize: 14, height: 1),
                       ),
                       TextSpan(
-                        text: ' ${item.segmentType.title}',
+                        text: item is LocalAdSegment
+                            ? ' 疑似广告（${item.evidenceLabel}）'
+                            : ' ${item.segmentType.title}',
                         style: const TextStyle(fontSize: 14, height: 1),
                       ),
                     ],
@@ -579,7 +726,9 @@ mixin BlockMixin on GetxController {
                       item.skipType.label,
                       style: const TextStyle(fontSize: 13),
                     ),
-                    if (item.segment.$2 != 0)
+                    if (item is LocalAdSegment
+                        ? _canSkipLocalAd(item)
+                        : item.segment.$2 != 0)
                       SizedBox(
                         width: 36,
                         height: 36,
@@ -622,19 +771,29 @@ mixin BlockMixin on GetxController {
   }
 
   void cancelBlockListener() {
+    _cancelLocalAdListener();
+    _cancelServerBlockListener();
+  }
+
+  void _cancelServerBlockListener() {
     if (_blockListener != null) {
       _blockListener!.cancel();
       _blockListener = null;
     }
   }
 
-  void resetBlock() {
-    cancelBlockListener();
+  void resetBlock({bool keepLocalAds = false}) {
+    _cancelServerBlockListener();
     _lastBlockPos = null;
-    _startAnchorMs = null;
     videoLabel?.value = '';
     _segmentList.clear();
-    segmentProgressList.clear();
+    _serverSegmentDurationMs = null;
+    if (!keepLocalAds) {
+      _startAnchorMs = null;
+      clearLocalAdCandidates();
+    }
+    _updateSegmentProgressList();
+    if (keepLocalAds) _initLocalAdSkip();
   }
 
   Duration? getFirstSegment([int pos = 0]) {
@@ -664,7 +823,7 @@ mixin BlockMixin on GetxController {
   @override
   void onClose() {
     _stopSkipTimer();
-    if (blockConfig.enableBlock) {
+    if (blockConfig.enableBlock || _localAdDurationMs != null) {
       resetBlock();
     }
     super.onClose();

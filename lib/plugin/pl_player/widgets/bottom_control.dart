@@ -185,8 +185,7 @@ class _BottomControlState extends State<BottomControl> {
                           onExit: enableHover ? _onExit : null,
                         ),
                       ),
-                      if (controller.enableBlock &&
-                          videoDetailController.segmentProgressList.isNotEmpty)
+                      if (videoDetailController.showSkipMarkers)
                         Positioned(
                           left: 0,
                           right: 0,

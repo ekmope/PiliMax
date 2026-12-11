@@ -67,6 +67,7 @@ class VideoCardH extends StatelessWidget {
                           clipBehavior: .none,
                           children: [
                             NetworkImgLayer(
+                              useThumbnailSize: true,
                               src: videoItem.cover,
                               width: maxWidth,
                               height: maxHeight,

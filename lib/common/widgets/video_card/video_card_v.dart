@@ -181,6 +181,7 @@ class _VideoCardVState extends State<VideoCardV> {
                         aspectRatio: Style.aspectRatio,
                         child: LayoutBuilder(
                           builder: (context, boxConstraints) => NetworkImgLayer(
+                            useThumbnailSize: true,
                             clip: false,
                             src: videoItem.cover,
                             width: boxConstraints.maxWidth,
@@ -231,6 +232,7 @@ class _VideoCardVState extends State<VideoCardV> {
                               clipBehavior: Clip.none,
                               children: [
                                 NetworkImgLayer(
+                                  useThumbnailSize: true,
                                   clip: false,
                                   src: videoItem.cover,
                                   width: maxWidth,

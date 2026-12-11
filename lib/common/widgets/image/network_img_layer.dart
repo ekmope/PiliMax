@@ -1,6 +1,7 @@
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/models/common/image_type.dart';
+import 'package:PiliMax/utils/bili_image_thumbnail.dart';
 import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/image_utils.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
@@ -23,6 +24,7 @@ class NetworkImgLayer extends StatelessWidget {
     this.alignment = .center,
     this.cacheWidth,
     this.clip = true,
+    this.useThumbnailSize = false,
   });
 
   final String? src;
@@ -38,6 +40,7 @@ class NetworkImgLayer extends StatelessWidget {
   final Alignment alignment;
   final bool? cacheWidth;
   final bool clip;
+  final bool useThumbnailSize;
 
   static Color? reduceLuxColor = Pref.reduceLuxColor;
   static bool reduce = false;
@@ -72,9 +75,17 @@ class NetworkImgLayer extends StatelessWidget {
     } else {
       memCacheHeight = height.cacheSize(context);
     }
+    var imageUrl = ImageUtils.thumbnailUrl(src, quality);
+    if (useThumbnailSize && type == ImageType.def && quality != 100) {
+      imageUrl = BiliImageThumbnail.forLayout(
+        imageUrl,
+        width: memCacheWidth,
+        height: memCacheHeight,
+      );
+    }
     return CachedNetworkImage(
       gaplessPlayback: true,
-      imageUrl: ImageUtils.thumbnailUrl(src, quality),
+      imageUrl: imageUrl,
       width: width,
       height: height,
       memCacheWidth: memCacheWidth,

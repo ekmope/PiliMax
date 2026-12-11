@@ -52,19 +52,21 @@ class _RcmdPageState extends State<RcmdPage>
                 () => _buildBody(colorScheme, controller.loadingState.value),
               ),
             ),
-            Obx(() {
-              final response = controller.loadingState.value.data;
-              return Pref.rcmdLoadLimit > 0 && response?.isNotEmpty == true
-                  ? SliverPadding(
-                      padding: const EdgeInsets.only(bottom: 88),
-                      sliver: SliverToBoxAdapter(
+            SliverToBoxAdapter(
+              child: Obx(() {
+                // Loading and Error have no data. Always observe the state,
+                // including when batching is disabled, to keep Obx reactive.
+                final response = controller.loadingState.value.dataOrNull;
+                return Pref.rcmdLoadLimit > 0 && response?.isNotEmpty == true
+                    ? Padding(
+                        padding: const EdgeInsets.only(bottom: 88),
                         child: RecommendationBatchLoadButton(
                           onLoadMore: controller.onLoadMore,
                         ),
-                      ),
-                    )
-                  : const SliverToBoxAdapter();
-            }),
+                      )
+                    : const SizedBox.shrink();
+              }),
+            ),
           ],
         ),
       ),

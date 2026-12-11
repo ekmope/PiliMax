@@ -1,4 +1,5 @@
 import 'package:PiliMax/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliMax/pages/setting/widgets/toolbar_preview.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/toolbar_preferences.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
@@ -108,23 +109,14 @@ class _ToolbarSettingsPageState extends State<ToolbarSettingsPage> {
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 8),
-          Container(
+          ToolbarPreview(
             key: ValueKey('toolbar-preview-${_scene.name}'),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                const Chip(label: Text('导航与标题保持原样')),
-                for (final item in _scene.items)
-                  if (_supported(item) && _visible(item))
-                    Chip(label: Text(item.label)),
-              ],
-            ),
+            scene: _scene,
+            isVisible: _visible,
+            isSupported: _supported,
+            onChanged: _saving
+                ? null
+                : (item, value) => _save(_draft.set(_scene, item, value)),
           ),
           Wrap(
             spacing: 4,

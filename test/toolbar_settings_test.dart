@@ -64,6 +64,10 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('toolbar-item-videoFullscreen-share')),
       200,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
     );
     expect(tester.takeException(), isNull);
   });
@@ -85,6 +89,10 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('toolbar-item-videoNormal-more')),
       200,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
     );
     final checkbox = tester.widget<CheckboxListTile>(
       find.byKey(

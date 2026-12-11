@@ -30,6 +30,17 @@ jobs:
           }
           "version=$($flutterVersionMatches[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
 
+      - name: Ensure Flutter archive extractor
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v unzip >/dev/null 2>&1; then
+            choco install unzip --yes --no-progress
+            hash -r
+          fi
+          command -v unzip
+          unzip -v
+
       - name: Setup flutter
         uses: subosito/flutter-action@v2
         with:

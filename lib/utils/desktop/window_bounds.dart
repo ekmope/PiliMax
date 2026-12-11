@@ -6,6 +6,25 @@ import 'package:nativeapi/nativeapi.dart' as nativeapi;
 /// 判定上次保存的窗口位置是否还有效时，要求至少有多少像素留在工作区内
 const double kWindowKeepVisible = 30.0;
 
+/// A former fullscreen size should be restored through the compositor so its
+/// panel exclusions are respected. A half-screen tile must stay a normal tile.
+bool shouldMaximizeRestoredWindow(Size windowSize, Size displaySize) {
+  if (!windowSize.width.isFinite ||
+      !windowSize.height.isFinite ||
+      !displaySize.width.isFinite ||
+      !displaySize.height.isFinite ||
+      windowSize.width <= 0 ||
+      windowSize.height <= 0 ||
+      displaySize.width <= 0 ||
+      displaySize.height <= 0) {
+    return false;
+  }
+  return (windowSize.width >= displaySize.width * 0.99 &&
+          windowSize.height >= displaySize.height * 0.99) ||
+      windowSize.width > displaySize.width ||
+      windowSize.height > displaySize.height;
+}
+
 /// 窗口尺寸不得超过工作区，避免恢复出一个比屏幕还大的窗口
 Size fitWindowSizeToWorkArea(Size windowSize, Rect workArea) => Size(
   math.min(windowSize.width, workArea.width),

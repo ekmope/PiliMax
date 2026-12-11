@@ -45,6 +45,7 @@ import 'package:PiliMax/utils/request_utils.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
+import 'package:PiliMax/plugin/pl_player/widgets/fullscreen_layout_editor.dart';
 import 'package:PiliMax/utils/theme_utils.dart';
 import 'package:PiliMax/utils/utils.dart';
 import 'package:catcher_2/catcher_2.dart';
@@ -343,7 +344,7 @@ Future<void> _main() async {
       final showTitleBar = Pref.showWindowTitleBar;
       // macOS 隐藏标题栏时改用 contentUnderTitleBar，保持窗口可拖动
       final useContentUnderTitleBar = Platform.isMacOS && !showTitleBar;
-      final bounds = calcWindowBounds();
+      final (:bounds, :shouldMaximize) = calcWindowBounds();
       window
         ..titleBarStyle = useContentUnderTitleBar || showTitleBar
             ? .normal
@@ -354,7 +355,10 @@ Future<void> _main() async {
         ..isVisibleInTaskbar = true
         ..title = Constants.appName;
       if (useContentUnderTitleBar) window.setContentUnderTitleBar(true);
-      if (Pref.isWindowMaximized) window.maximize();
+      if (Platform.isLinux && window.isFullScreen) window.isFullScreen = false;
+      if (Pref.isWindowMaximized || (Platform.isLinux && shouldMaximize)) {
+        window.maximize();
+      }
       void show([_]) => window
         ..focus()
         ..show();
@@ -367,6 +371,9 @@ Future<void> _main() async {
     }
   }
 }
+
+KeyEventResult onAppKeyEvent(KeyEvent event) => _onKeyEvent(event);
+void onAppBack() => _onBack();
 
 KeyEventResult _onKeyEvent(KeyEvent event) {
   if (event is KeyDownEvent && event.logicalKey == .escape) {
@@ -381,6 +388,8 @@ void _onBack() {
     SmartDialog.dismiss();
     return;
   }
+
+  if (FullscreenLayoutEditor.handleAppBack()) return;
 
   final route = Get.routing.route;
   if (route is GetPageRoute) {

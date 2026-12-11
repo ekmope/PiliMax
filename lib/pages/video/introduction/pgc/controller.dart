@@ -411,9 +411,7 @@ class PgcIntroController extends CommonIntroController {
         ..bvid = bvid
         ..aid = aid
         ..cid.value = cid;
-      if (fromAudioPage &&
-          audioPosition != null &&
-          audioPosition > Duration.zero) {
+      if (fromAudioPage && audioPosition != null) {
         videoDetailCtr
           ..playedTime = audioPosition
           ..defaultST = audioPosition;

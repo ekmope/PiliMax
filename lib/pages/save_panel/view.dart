@@ -350,7 +350,8 @@ class _SavePanelState extends State<SavePanel> {
     final theme = Theme.of(context);
     final padding = MediaQuery.viewPaddingOf(context);
     final maxWidth = context.mediaQueryShortestSide;
-    late final coverSize = MediaQuery.textScalerOf(context).scale(65);
+    const coverSize = 65.0;
+    final coverHeight = MediaQuery.textScalerOf(context).scale(coverSize);
     return Stack(
       clipBehavior: .none,
       alignment: .center,
@@ -427,7 +428,7 @@ class _SavePanelState extends State<SavePanel> {
                         if (cover?.isNotEmpty == true &&
                             title?.isNotEmpty == true)
                           Container(
-                            height: 81,
+                            height: coverHeight + 16,
                             margin: const .symmetric(horizontal: 12),
                             padding: const .all(8),
                             decoration: BoxDecoration(
@@ -439,10 +440,10 @@ class _SavePanelState extends State<SavePanel> {
                               children: [
                                 NetworkImgLayer(
                                   src: cover!,
-                                  height: coverSize,
+                                  height: coverHeight,
                                   width: coverType == .def16_9
-                                      ? coverSize * Style.aspectRatio16x9
-                                      : coverSize,
+                                      ? coverHeight * Style.aspectRatio16x9
+                                      : coverHeight,
                                   quality: 100,
                                   borderRadius: const .all(.circular(6)),
                                 ),
@@ -458,13 +459,17 @@ class _SavePanelState extends State<SavePanel> {
                                         ),
                                       ),
                                       if (pubdate != null)
-                                        Text(
-                                          DateFormatUtils.format(
-                                            pubdate,
-                                            format: dateFormat,
-                                          ),
-                                          style: TextStyle(
-                                            color: theme.colorScheme.outline,
+                                        FittedBox(
+                                          fit: .scaleDown,
+                                          alignment: .centerLeft,
+                                          child: Text(
+                                            DateFormatUtils.format(
+                                              pubdate,
+                                              format: dateFormat,
+                                            ),
+                                            style: TextStyle(
+                                              color: theme.colorScheme.outline,
+                                            ),
                                           ),
                                         ),
                                     ],

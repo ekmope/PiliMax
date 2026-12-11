@@ -429,9 +429,13 @@ class _InteractiveFloatingNavigationBarState
   // pointer listener handles touch/mouse once, including taps where another
   // recognizer preempts Material's tap.
   void _handleDestinationSelected(int index) {
-    if (_activePointer != null || _pendingPointerUp != null) return;
+    if (widget.onDestinationSelected == null ||
+        _activePointer != null ||
+        _pendingPointerUp != null) {
+      return;
+    }
     _settleSelection(index);
-    widget.onDestinationSelected?.call(index);
+    widget.onDestinationSelected!(index);
   }
 
   double _indexForX(double x) {
@@ -441,7 +445,11 @@ class _InteractiveFloatingNavigationBarState
   }
 
   void _handlePointerDown(PointerDownEvent event) {
-    if (_activePointer != null || event.buttons & kPrimaryButton == 0) return;
+    if (widget.onDestinationSelected == null ||
+        _activePointer != null ||
+        event.buttons & kPrimaryButton == 0) {
+      return;
+    }
     _activePointer = event.pointer;
     _pendingPointerUp = null;
     _pointerDownPosition = event.localPosition;
@@ -563,6 +571,7 @@ class _InteractiveFloatingNavigationBarState
   }
 
   bool _destinationEnabled(int index) {
+    if (widget.onDestinationSelected == null) return false;
     final destination = widget.destinations[index];
     if (destination is FloatingNavigationDestination) {
       return destination.enabled;
@@ -689,10 +698,15 @@ class _InteractiveFloatingNavigationBarState
     required bool duplicate,
     required ColorScheme colorScheme,
   }) {
+    final destinations = widget.onDestinationSelected == null
+        ? widget.destinations
+              .map(_disableDestination)
+              .toList(growable: false)
+        : widget.destinations;
     return NavigationBar(
       key: duplicate ? null : const ValueKey('floatingNavigationSemanticsBar'),
       selectedIndex: selectedIndex,
-      destinations: widget.destinations,
+      destinations: destinations,
       onDestinationSelected: !duplicate && widget.onDestinationSelected != null
           ? _handleDestinationSelected
           : null,
@@ -722,6 +736,31 @@ class _InteractiveFloatingNavigationBarState
           ? Duration.zero
           : widget.animationDuration,
     );
+  }
+
+  Widget _disableDestination(Widget destination) {
+    if (destination is FloatingNavigationDestination && destination.enabled) {
+      return FloatingNavigationDestination(
+        key: destination.key,
+        icon: destination.icon,
+        selectedIcon: destination.selectedIcon,
+        label: destination.label,
+        tooltip: destination.tooltip,
+        enabled: false,
+        iconWrapper: destination.iconWrapper,
+      );
+    }
+    if (destination is NavigationDestination && destination.enabled) {
+      return NavigationDestination(
+        key: destination.key,
+        icon: destination.icon,
+        selectedIcon: destination.selectedIcon,
+        label: destination.label,
+        tooltip: destination.tooltip,
+        enabled: false,
+      );
+    }
+    return destination;
   }
 
   Widget _lensContent({

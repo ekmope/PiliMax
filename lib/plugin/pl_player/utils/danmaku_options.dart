@@ -4,12 +4,16 @@ import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/pilimax/models/common/danmaku/danmaku_font_sync_mode.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
 abstract final class DanmakuOptions {
+  static final filterChanges = ValueNotifier<int>(0);
+  static void notifyFiltersChanged() => filterChanges.value++;
   static final Set<int> blockTypes = Pref.danmakuBlockType;
   static bool blockColorful = blockTypes.contains(6);
 
   static int danmakuWeight = Pref.danmakuWeight;
+  static bool danmakuFilterEnabled = Pref.danmakuFilterEnabled;
   static double danmakuFontScaleFS = Pref.danmakuFontScaleFS;
   static double danmakuFontScale = Pref.danmakuFontScale;
   static int danmakuFontWeight = Pref.danmakuFontWeight;
@@ -24,10 +28,14 @@ abstract final class DanmakuOptions {
 
   static bool get sameFontScale => danmakuFontScale == danmakuFontScaleFS;
 
-  static DanmakuOption get({
-    required bool notFullscreen,
-    double speed = 1.0,
-  }) {
+  static Future<void> saveFilterEnabled() {
+    notifyFiltersChanged();
+    return GStorage.setting.put(
+      SettingBoxKey.danmakuFilterEnabled, danmakuFilterEnabled,
+    );
+  }
+
+  static DanmakuOption get({required bool notFullscreen, double speed = 1.0}) {
     String? fontFamily;
     if (!Pref.enableCustomDanmakuFont ||
         Pref.danmakuFontSyncMode == DanmakuFontSyncMode.system) {
@@ -73,6 +81,7 @@ abstract final class DanmakuOptions {
       SettingBoxKey.danmakuStatic2Scroll: danmakuStatic2Scroll,
       SettingBoxKey.danmakuFixedV: danmakuFixedV,
       SettingBoxKey.danmakuWeight: danmakuWeight,
+      SettingBoxKey.danmakuFilterEnabled: danmakuFilterEnabled,
       SettingBoxKey.danmakuOpacity: danmakuOpacity,
     });
   }

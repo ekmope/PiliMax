@@ -4,6 +4,8 @@ import 'dart:io' show File;
 import 'package:PiliMax/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliMax/grpc/dm.dart';
 import 'package:PiliMax/http/loading_state.dart';
+import 'package:PiliMax/models/user/danmaku_rule.dart';
+import 'package:PiliMax/pages/danmaku/filter_snapshot.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/data_source.dart';
 import 'package:PiliMax/plugin/pl_player/utils/danmaku_options.dart';
@@ -26,6 +28,12 @@ class PlDanmakuController {
   late final _isLogin = Accounts.main.isLogin;
 
   final Map<int, List<DanmakuElem>> _dmSegMap = HashMap();
+  final List<List<DanmakuElem>> _rawBatches = [];
+  RuleFilter? _cachedFilters;
+  int? _cachedFilterRevision;
+  bool? _cachedFilterEnabled;
+  int? _cachedWeight;
+  bool _filtersCurrent = false;
   // 已请求的段落标记
   late final Set<int> _requestedSeg = HashSet();
   bool _disposed = false;
@@ -35,6 +43,7 @@ class PlDanmakuController {
   void dispose() {
     _disposed = true;
     _dmSegMap.clear();
+    _rawBatches.clear();
     _requestedSeg.clear();
   }
 
@@ -91,36 +100,13 @@ class PlDanmakuController {
 
   void handleDanmaku(List<DanmakuElem> elems) {
     if (elems.isEmpty) return;
-    final uniques = HashMap<String, DanmakuElem>();
-
-    final filters = _plPlayerController.filters;
-    final danmakuWeight = DanmakuOptions.danmakuWeight;
-    final shouldFilter = filters.count != 0;
     for (final element in elems) {
       if (_isLogin) {
         element.isSelf = element.midHash == _plPlayerController.midHash;
       }
-
-      if (!element.isSelf) {
-        if (_mergeDanmaku) {
-          final elem = uniques[element.content];
-          if (elem == null) {
-            uniques[element.content] = element..count = 1;
-          } else {
-            elem.count++;
-            continue;
-          }
-        }
-
-        if (element.weight < danmakuWeight ||
-            (shouldFilter && filters.remove(element))) {
-          continue;
-        }
-      }
-
-      final int pos = element.progress ~/ 100; //每0.1秒存储一次
-      (_dmSegMap[pos] ??= []).add(element);
     }
+    _rawBatches.add(List.of(elems));
+    _filtersCurrent = false;
   }
 
   List<DanmakuElem>? getCurrentDanmaku(int progress) {
@@ -133,6 +119,33 @@ class PlDanmakuController {
         return null;
       }
     }
+    final filters = _plPlayerController.filters;
+    final filterEnabled =
+        DanmakuOptions.danmakuFilterEnabled && filters.count != 0;
+    final weight = DanmakuOptions.danmakuWeight;
+    if (_filtersCurrent &&
+        identical(_cachedFilters, filters) &&
+        _cachedFilterRevision == filters.revision &&
+        _cachedFilterEnabled == filterEnabled &&
+        _cachedWeight == weight) {
+      return _dmSegMap[progress ~/ 100];
+    }
+
+    _dmSegMap.clear();
+    for (final batch in _rawBatches) {
+      for (final elem in filterDanmakuBatch(batch,
+        filters: filters, filterEnabled: filterEnabled, weight: weight,
+        merge: _mergeDanmaku,
+      )) {
+        (_dmSegMap[elem.progress ~/ 100] ??= []).add(elem);
+      }
+    }
+
+    _cachedFilters = filters;
+    _cachedFilterRevision = filters.revision;
+    _cachedFilterEnabled = filterEnabled;
+    _cachedWeight = weight;
+    _filtersCurrent = true;
     return _dmSegMap[progress ~/ 100];
   }
 

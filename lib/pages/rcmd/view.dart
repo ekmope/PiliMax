@@ -7,6 +7,7 @@ import 'package:PiliMax/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliMax/pilimax/common/widgets/video_card/video_hero_tag.dart';
 import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/pages/rcmd/controller.dart';
+import 'package:PiliMax/pages/rcmd/batch_load_button.dart';
 import 'package:PiliMax/pages/home/home_preview_scope.dart';
 import 'package:PiliMax/utils/grid.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
@@ -43,11 +44,27 @@ class _RcmdPageState extends State<RcmdPage>
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: const .only(top: Style.cardSpace, bottom: 100),
+              padding: EdgeInsets.only(
+                top: Style.cardSpace,
+                bottom: Pref.rcmdLoadLimit > 0 ? 12 : 100,
+              ),
               sliver: Obx(
                 () => _buildBody(colorScheme, controller.loadingState.value),
               ),
             ),
+            Obx(() {
+              final response = controller.loadingState.value.data;
+              return Pref.rcmdLoadLimit > 0 && response?.isNotEmpty == true
+                  ? SliverPadding(
+                      padding: const EdgeInsets.only(bottom: 88),
+                      sliver: SliverToBoxAdapter(
+                        child: RecommendationBatchLoadButton(
+                          onLoadMore: controller.onLoadMore,
+                        ),
+                      ),
+                    )
+                  : const SliverToBoxAdapter();
+            }),
           ],
         ),
       ),
@@ -66,6 +83,7 @@ class _RcmdPageState extends State<RcmdPage>
     ColorScheme colorScheme,
     LoadingState<List<dynamic>?> loadingState,
   ) {
+    final lastRefreshAt = controller.lastRefreshAt;
     return switch (loadingState) {
       Loading() => _buildSkeleton,
       Success(:final response) =>
@@ -73,11 +91,11 @@ class _RcmdPageState extends State<RcmdPage>
             ? SliverGrid.builder(
                 gridDelegate: gridDelegate,
                 itemBuilder: (context, index) {
-                  if (index == response.length - 1) {
+                  if (index == response.length - 1 && Pref.rcmdLoadLimit == 0) {
                     controller.onLoadMore();
                   }
-                  if (controller.lastRefreshAt != null) {
-                    if (controller.lastRefreshAt == index) {
+                  if (lastRefreshAt != null) {
+                    if (lastRefreshAt == index) {
                       return GestureDetector(
                         onTap: () => controller
                           ..animateToTop()
@@ -97,7 +115,7 @@ class _RcmdPageState extends State<RcmdPage>
                         ),
                       );
                     }
-                    final actualIndex = index > controller.lastRefreshAt!
+                    final actualIndex = index > lastRefreshAt
                         ? index - 1
                         : index;
                     final item = response[actualIndex];
@@ -138,7 +156,7 @@ class _RcmdPageState extends State<RcmdPage>
                     );
                   }
                 },
-                itemCount: controller.lastRefreshAt != null
+                itemCount: lastRefreshAt != null
                     ? response.length + 1
                     : response.length,
               )

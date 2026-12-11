@@ -35,6 +35,7 @@ import 'package:PiliMax/pages/setting/pages/fullscreen_sc.dart'
 import 'package:PiliMax/plugin/pl_player/models/audio_output_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_mode.dart';
+import 'package:PiliMax/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliMax/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliMax/utils/extension/iterable_ext.dart';
@@ -106,10 +107,12 @@ abstract final class Pref {
         SettingBoxKey.enableAutoEnter: () => autoEnterFullScreen,
         SettingBoxKey.enableAutoExit: () => autoExitFullscreen,
         SettingBoxKey.enableAutoLongPressSpeed: () => enableAutoLongPressSpeed,
+        SettingBoxKey.enableLongPressSpeedLock: () => enableLongPressSpeedLock,
         SettingBoxKey.enableBackgroundPlay: () => enableBackgroundPlay,
         SettingBoxKey.enableCommAntifraud: () => enableCommAntifraud,
         SettingBoxKey.enableCreateDynAntifraud: () => enableCreateDynAntifraud,
         SettingBoxKey.enableCustomDanmakuFont: () => enableCustomDanmakuFont,
+        SettingBoxKey.danmakuFilterEnabled: () => danmakuFilterEnabled,
         SettingBoxKey.enableGradientBg: () => enableGradientBg,
         SettingBoxKey.enableDragSubtitle: () => enableDragSubtitle,
         SettingBoxKey.enableEmoteTooltip: () => enableEmoteTooltip,
@@ -192,6 +195,7 @@ abstract final class Pref {
         SettingBoxKey.showControlsOnManualEpisodeChange: () =>
             showControlsOnManualEpisodeChange,
         SettingBoxKey.showDecorate: () => showDecorate,
+        SettingBoxKey.showCacheBtn: () => showCacheBtn,
         SettingBoxKey.showDynActionBar: () => showDynActionBar,
         SettingBoxKey.showDynDispute: () => showDynDispute,
         SettingBoxKey.showDynInteraction: () => showDynInteraction,
@@ -245,6 +249,23 @@ abstract final class Pref {
       defaultValue: const [60.0, 40.0],
     ),
   );
+
+  static double? get videoPaneRatio {
+    final value = _setting.get(SettingBoxKey.videoPaneRatio);
+    return value is num && value.isFinite && value > 0 && value < 1
+        ? value.toDouble()
+        : null;
+  }
+
+  static Future<void> saveVideoPaneRatio(double? ratio) {
+    if (ratio == null) {
+      return _setting.delete(SettingBoxKey.videoPaneRatio);
+    }
+    if (!ratio.isFinite || ratio <= 0 || ratio >= 1) {
+      throw ArgumentError.value(ratio, 'ratio');
+    }
+    return _setting.put(SettingBoxKey.videoPaneRatio, ratio);
+  }
 
   static Set<int> get blackMids {
     final data = _localCache.get(
@@ -709,6 +730,9 @@ abstract final class Pref {
   static String get banWordForReply =>
       _setting.get(SettingBoxKey.banWordForReply, defaultValue: '');
 
+  static String get banWordForReplyUpName =>
+      _setting.get(SettingBoxKey.banWordForReplyUpName, defaultValue: '');
+
   static String get banWordForZone =>
       _setting.get(SettingBoxKey.banWordForZone, defaultValue: '');
 
@@ -727,6 +751,14 @@ abstract final class Pref {
 
   static bool get removeBlockedRcmd =>
       _setting.get(SettingBoxKey.removeBlockedRcmd, defaultValue: false);
+
+  static int get rcmdLoadLimit {
+    final value = _setting.get(SettingBoxKey.rcmdLoadLimit);
+    return value is int && value > 0 ? value : 0;
+  }
+
+  static Future<void> setRcmdLoadLimit(int value) =>
+      _setting.put(SettingBoxKey.rcmdLoadLimit, value > 0 ? value : 0);
 
   static String get systemProxyHost =>
       _setting.get(SettingBoxKey.systemProxyHost, defaultValue: '');
@@ -1023,6 +1055,9 @@ abstract final class Pref {
   static bool get showDecorate =>
       _setting.get(SettingBoxKey.showDecorate, defaultValue: true);
 
+  static bool get showCacheBtn =>
+      _setting.get(SettingBoxKey.showCacheBtn, defaultValue: true);
+
   static bool get showMedal =>
       _setting.get(SettingBoxKey.showMedal, defaultValue: true);
 
@@ -1122,6 +1157,31 @@ abstract final class Pref {
 
   static bool get showFSActionItem =>
       _setting.get(SettingBoxKey.showFSActionItem, defaultValue: true);
+
+  static bool get hasFullscreenLayout =>
+      _setting.containsKey(SettingBoxKey.fullscreenLayout);
+
+  static FullscreenLayout get fullscreenLayout {
+    final legacy = FullscreenLayout.legacy(
+      isMobile: PlatformUtils.isMobile,
+      showActions: showFSActionItem,
+      showLock: showFsLockBtn,
+      showScreenshot: showFsScreenshotBtn,
+      lockOnRight: showFsLockBtnRight,
+      showBattery: showBatteryLevel,
+      showOnline: enableOnlineTotal,
+      showDmCount: enableDmCount,
+    );
+    return FullscreenLayout.fromJson(
+      _setting.get(SettingBoxKey.fullscreenLayout),
+      fallback: hasFullscreenLayout
+          ? FullscreenLayout.defaults(isMobile: PlatformUtils.isMobile)
+          : legacy,
+    );
+  }
+
+  static Future<void> saveFullscreenLayout(FullscreenLayout layout) =>
+      _setting.put(SettingBoxKey.fullscreenLayout, layout.toJson());
 
   static bool get enableShrinkVideoSize =>
       _setting.get(SettingBoxKey.enableShrinkVideoSize, defaultValue: true);
@@ -1565,6 +1625,9 @@ abstract final class Pref {
   static int get danmakuWeight =>
       _setting.get(SettingBoxKey.danmakuWeight, defaultValue: 0);
 
+  static bool get danmakuFilterEnabled =>
+      _setting.get(SettingBoxKey.danmakuFilterEnabled, defaultValue: true);
+
   static double get danmakuShowArea =>
       _setting.get(SettingBoxKey.danmakuShowArea, defaultValue: 0.5);
 
@@ -1651,6 +1714,9 @@ abstract final class Pref {
 
   static bool get enableAutoLongPressSpeed =>
       _setting.get(SettingBoxKey.enableAutoLongPressSpeed, defaultValue: false);
+
+  static bool get enableLongPressSpeedLock =>
+      _setting.get(SettingBoxKey.enableLongPressSpeedLock, defaultValue: true);
 
   static double get playSpeedDefault =>
       _video.get(VideoBoxKey.playSpeedDefault, defaultValue: 1.0);

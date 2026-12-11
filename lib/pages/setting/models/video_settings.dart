@@ -36,6 +36,12 @@ List<SettingsModel> get videoSettings => [
     setKey: SettingBoxKey.p1080,
   ),
   const SwitchModel(
+    title: '显示简介缓存按钮',
+    subtitle: '控制视频简介页的缓存入口，不影响下载列表菜单',
+    leading: Icon(Icons.download_outlined),
+    setKey: SettingBoxKey.showCacheBtn,
+  ),
+  const SwitchModel(
     title: '无限试用试看画质',
     subtitle: '仅忽略客户端试用次数，能否试看取决于官方接口，失效不修',
     leading: Icon(Icons.all_inclusive),

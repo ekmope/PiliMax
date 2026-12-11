@@ -9,6 +9,7 @@ import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/pilimax/utils/user_whitelist.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -22,6 +23,13 @@ List<SettingsModel> get recommendSettings => [
     getSubtitle: () => '当前:「${Pref.rcmdMode.label}」',
     onTap: _showRcmdModeDialog,
   ),
+  NormalModel(
+    title: '单次加载视频上限',
+    settingKey: SettingBoxKey.rcmdLoadLimit,
+    leading: const Icon(Icons.view_list_outlined),
+    getSubtitle: () => '分批展示已获取的推荐视频，当前设为「${Pref.rcmdLoadLimit == 0 ? "不限制" : "${Pref.rcmdLoadLimit} 条"}」',
+    onTap: _showRcmdLoadLimitDialog,
+  ),
   SwitchModel(
     title: '保留首页推荐刷新',
     subtitle: '下拉刷新时保留上次内容',
@@ -31,7 +39,8 @@ List<SettingsModel> get recommendSettings => [
       try {
         Get.find<RcmdController>()
           ..enableSaveLastData = value
-          ..lastRefreshAt = null;
+          ..lastRefreshAt = null
+          ..loadingState.refresh();
       } catch (e) {
         if (kDebugMode) debugPrint('$e');
       }
@@ -46,7 +55,8 @@ List<SettingsModel> get recommendSettings => [
       try {
         Get.find<RcmdController>()
           ..savedRcmdTip = value
-          ..lastRefreshAt = null;
+          ..lastRefreshAt = null
+          ..loadingState.refresh();
       } catch (e) {
         if (kDebugMode) debugPrint('$e');
       }
@@ -217,6 +227,66 @@ List<SettingsModel> get recommendSettings => [
   ),
 ];
 
+Future<void> _showRcmdLoadLimitDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  final current = Pref.rcmdLoadLimit;
+  final values = <int>{0, 10, 20, 30, current}.toList()..sort();
+  var result = await showDialog<int>(
+    context: context,
+    builder: (_) => SelectDialog<int>(
+      title: '单次加载视频上限',
+      value: current,
+      values: [
+        for (final value in values)
+          (value, value == 0 ? '不限制' : '$value 条'),
+        (-1, '自定义'),
+      ],
+    ),
+  );
+  if (result == -1 && context.mounted) {
+    var input = '';
+    result = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('自定义单次加载视频上限'),
+        content: TextField(
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: const InputDecoration(suffixText: '条'),
+          onChanged: (value) => input = value,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = int.tryParse(input);
+              if (value == null || value <= 0) {
+                SmartDialog.showToast('请输入大于 0 的整数，或选择「不限制」');
+                return;
+              }
+              Navigator.of(dialogContext).pop(value);
+            },
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+  }
+  if (result == null || result < 0) return;
+  try {
+    await Pref.setRcmdLoadLimit(result);
+    if (context.mounted) setState();
+  } catch (error) {
+    SmartDialog.showToast('保存失败：$error');
+  }
+}
+
 Future<void> _showRcmdModeDialog(
   BuildContext context,
   VoidCallback setState,
@@ -238,7 +308,9 @@ Future<void> _showRcmdModeDialog(
   );
   if (res != null) {
     await GStorage.setting.put(SettingBoxKey.rcmdMode, res.index);
-    SmartDialog.showToast('重启生效');
-    setState();
+    if (Get.isRegistered<RcmdController>()) {
+      Get.find<RcmdController>().onReload();
+    }
+    if (context.mounted) setState();
   }
 }

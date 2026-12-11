@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:PiliMax/common/widgets/flutter/list_tile.dart';
 import 'package:PiliMax/common/widgets/view_safe_area.dart';
 import 'package:PiliMax/pages/setting/widgets/switch_item.dart';
+import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/utils/filtering_text.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
@@ -221,6 +222,14 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
               setKey: SettingBoxKey.enableAutoLongPressSpeed,
               onChanged: (val) =>
                   setState(() => enableAutoLongPressSpeed = val),
+            ),
+            SetSwitchItem(
+              title: '长按上滑锁定倍速',
+              subtitle: '关闭后仍可长按加速，松手恢复原速度',
+              setKey: SettingBoxKey.enableLongPressSpeedLock,
+              onChanged: (value) {
+                if (!value) PlPlayerController.instance?.releaseSpeedLock();
+              },
             ),
             if (!enableAutoLongPressSpeed)
               ListTile(

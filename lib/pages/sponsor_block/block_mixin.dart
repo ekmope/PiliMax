@@ -134,6 +134,7 @@ mixin BlockMixin on GetxController {
   bool get preInitPlayer;
   bool get isBlockSourceCurrent => true;
   bool get isLocalAdSeekInProgress => false;
+  bool get canAutoSkip => true;
   int get currPosInMilliseconds;
   bool get isFullScreen => false;
 
@@ -232,7 +233,7 @@ mixin BlockMixin on GetxController {
       _blockListener?.cancel();
       final skipWhenSeekIntoSegment = blockConfig.blockSkipWhenSeekIntoSegment;
       _blockListener = player?.stream.position.listen((position) {
-        if (!isBlockSourceCurrent) return;
+        if (!isBlockSourceCurrent || !canAutoSkip) return;
         int currentPos = position.inSeconds;
         // 播放器产生真实非零位置时，说明续播 seek 已落地，锚点不再需要。
         if (currentPos > 0) {
@@ -518,6 +519,7 @@ mixin BlockMixin on GetxController {
 
   bool _canAutoSkipLocalAd(LocalAdSegment item, int positionMs) =>
       Pref.localAdAutoSkip &&
+      canAutoSkip &&
       !item.hasSkipped &&
       !isLocalAdSeekInProgress &&
       player?.state.playing == true &&
@@ -613,6 +615,7 @@ mixin BlockMixin on GetxController {
     final localAd = item is LocalAdSegment ? item : null;
     try {
       if (!isBlockSourceCurrent) return;
+      if (skipSource == BlockSkipSource.automatic && !canAutoSkip) return;
       if (localAd != null) {
         if (!_canSkipLocalAd(localAd)) return;
         if (skipSource == BlockSkipSource.automatic &&

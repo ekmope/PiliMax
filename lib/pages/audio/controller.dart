@@ -117,6 +117,9 @@ class AudioController extends GetxController
   _AudioPlaybackIdentity? _consumedCompletedIdentity;
   int _heartDuration = 0;
   bool _completedHeartBeatSynced = false;
+  Duration? _pendingAudioSeek;
+  int _audioSeekRevision = 0;
+  Timer? _audioSeekSettleTimer;
 
   int? index;
   List<DetailItem>? playlist;
@@ -286,10 +289,23 @@ class AudioController extends GetxController
     return player?.pause();
   }
 
-  Future<void>? onSeek(
+  Future<void> onSeek(
     Duration duration, {
     BlockSkipSource skipSource = BlockSkipSource.manual,
-  }) {
+  }) async {
+    final currentPlayer = player;
+    if (currentPlayer == null) return;
+    final requestGeneration = _playIndexGeneration;
+    final seekRevision = ++_audioSeekRevision;
+    bool isCurrent() =>
+        !isClosed &&
+        identical(player, currentPlayer) &&
+        requestGeneration == _playIndexGeneration &&
+        seekRevision == _audioSeekRevision;
+    final total = _rawAudioDuration(currentPlayer);
+    if (duration < Duration.zero) duration = Duration.zero;
+    if (total > Duration.zero && duration > total) duration = total;
+    _audioSeekSettleTimer?.cancel();
     _audioSwitchZeroPositionGuardGeneration = null;
     _cancelAutoTailSkipCompleted();
     _heartDuration = duration.inSeconds;
@@ -297,7 +313,50 @@ class AudioController extends GetxController
     if (skipSource == BlockSkipSource.automatic) {
       _scheduleAutoTailSkipCompleted(duration);
     }
-    return player?.seek(duration);
+    _pendingAudioSeek = duration;
+    _syncPositionToVideo(duration);
+    void failPendingSeek() {
+      if (!isCurrent() || _pendingAudioSeek == null) return;
+      _clearPendingAudioSeek();
+      _cancelAutoTailSkipCompleted();
+      final actual = currentPlayer.state.position;
+      _heartDuration = actual.inSeconds;
+      position.value = actual.inSeconds;
+      _syncPositionToVideo(actual);
+      if (skipSource == BlockSkipSource.manual &&
+          (actual - duration).inMilliseconds.abs() > 1000) {
+        SmartDialog.showToast('跳转失败，请重试');
+      }
+    }
+    _audioSeekSettleTimer = Timer(const Duration(seconds: 5), failPendingSeek);
+    String? nativeError;
+    final errorSubscription = currentPlayer.stream.error.listen((error) {
+      nativeError = error;
+    });
+    try {
+      await currentPlayer.seek(duration).timeout(const Duration(seconds: 5));
+      await Future<void>.delayed(Duration.zero);
+      if (nativeError != null) failPendingSeek();
+    } catch (error) {
+      if (kDebugMode) debugPrint('audio seek failed (${error.runtimeType})');
+      failPendingSeek();
+    } finally {
+      await errorSubscription.cancel();
+    }
+  }
+
+  void _clearPendingAudioSeek() {
+    _audioSeekSettleTimer?.cancel();
+    _audioSeekSettleTimer = null;
+    _pendingAudioSeek = null;
+  }
+
+  void _syncPositionToVideo(Duration position) {
+    _videoDetailController?.syncPositionFromAudio(
+      position,
+      bvid: IdUtils.av2bv(oid.toInt()),
+      cid: subId.firstOrNull?.toInt(),
+    );
   }
 
   void _cancelAutoTailSkipCompleted({bool clearConsumed = true}) {
@@ -437,7 +496,7 @@ class AudioController extends GetxController
         final currentDuration = _rawAudioDuration(currentPlayer);
         if (currentDuration > Duration.zero) {
           position.value = currentDuration.inSeconds;
-          _videoDetailController?.playedTime = currentDuration;
+          _syncPositionToVideo(currentDuration);
           videoPlayerServiceHandler?.onPositionChange(currentDuration);
         }
         _handlePlaybackCompleted(markConsumed: true);
@@ -491,8 +550,11 @@ class AudioController extends GetxController
   }
 
   Duration _rawAudioPosition([Player? currentPlayer]) {
+    if (_pendingAudioSeek case final target?) return target;
     final statePosition = currentPlayer?.state.position;
-    if (statePosition != null && statePosition > Duration.zero) {
+    // Zero is a real position after the user seeks to the beginning. Do not
+    // fall back to the last stream tick, which can belong to the old seek.
+    if (statePosition != null) {
       return statePosition;
     }
     return Duration(seconds: position.value);
@@ -512,22 +574,33 @@ class AudioController extends GetxController
     if (videoDetailController == null || audioPlayer == null) {
       return;
     }
+    final syncGeneration = videoDetailController.audioSyncGeneration;
     final audioPosition = _rawAudioPosition(audioPlayer);
-    if (audioPosition <= Duration.zero) {
+    await _syncVideoSourceIfNeeded(videoDetailController, audioPosition);
+    if (isClosed ||
+        !identical(player, audioPlayer) ||
+        videoDetailController.isClosed ||
+        syncGeneration != videoDetailController.audioSyncGeneration) {
       return;
     }
-    await _syncVideoSourceIfNeeded(videoDetailController, audioPosition);
     final currentCid = subId.firstOrNull?.toInt();
     final currentBvid = IdUtils.av2bv(oid.toInt());
     if (currentCid != null &&
         videoDetailController.bvid == currentBvid &&
         videoDetailController.cid.value == currentCid) {
       videoDetailController
-        ..playedTime = audioPosition
+        ..syncPositionFromAudio(
+          audioPosition,
+          bvid: currentBvid,
+          cid: currentCid,
+          isReturning: true,
+          sessionGeneration: syncGeneration,
+        )
         ..defaultST = audioPosition;
       final plPlayerController = videoDetailController.plPlayerController;
-      plPlayerController.position.value = audioPosition.inSeconds;
-      if (plPlayerController.videoPlayerController != null) {
+      if (videoDetailController.isCurrentPlayerSource &&
+          plPlayerController.videoPlayerController != null) {
+        plPlayerController.position.value = audioPosition.inSeconds;
         await plPlayerController.seekTo(audioPosition, isSeek: false);
       }
     }
@@ -939,9 +1012,17 @@ class AudioController extends GetxController
     String? referer,
     http_model.Volume? volume,
   }) async {
+    final requestGeneration = _playIndexGeneration;
     await _initPlayerIfNeeded();
     final currentPlayer = player;
     if (currentPlayer == null) return;
+    bool isCurrent() =>
+        !isClosed &&
+        requestGeneration == _playIndexGeneration &&
+        identical(player, currentPlayer);
+    if (!isCurrent()) return;
+    _audioSeekRevision++;
+    _clearPendingAudioSeek();
     final start = _start;
     // SponsorBlock 起播跳过判定使用「预期续播位置」，而非 seek 落地前的瞬时 0。
     markStartAnchor(start);
@@ -955,6 +1036,17 @@ class AudioController extends GetxController
       Media(url, start: start, extras: audioFilterExtras(volume)),
       play: false,
     );
+    if (!isCurrent()) return;
+    await setVolumeCapped(
+      currentPlayer,
+      PlatformUtils.isDesktop
+          ? desktopVolume.value
+          : Pref.enableAppVolume
+          ? Pref.appVolume
+          : Pref.playerVolume / 100,
+      newSource: true,
+    );
+    if (!isCurrent()) return;
     // Start playback through the controller callback after opening. This keeps
     // the audio-service play path in sync with media replacement.
     await onPlay();
@@ -979,13 +1071,16 @@ class AudioController extends GetxController
     _hasInit = true;
     assert(player == null);
     assert(_subscriptions == null);
+    final initialVolume = PlatformUtils.isDesktop
+        ? desktopVolume.value * 100
+        : Pref.enableAppVolume
+        ? Pref.appVolume * 100
+        : Pref.playerVolume;
     player = await Player.create(
       configuration: PlayerConfiguration(
         options: {
           if (Platform.isAndroid) 'ao': Pref.audioOutput,
-          'volume': PlatformUtils.isDesktop
-              ? (desktopVolume.value * 100).toString()
-              : Pref.playerVolume.toString(),
+          'volume': initialVolume.clamp(0.0, 100.0).toString(),
           ...Pref.initBuffer(),
         },
       ),
@@ -999,6 +1094,10 @@ class AudioController extends GetxController
     _subscriptions = [
       stream.position.listen((position) {
         if (isDragging) return;
+        if (_pendingAudioSeek case final target?) {
+          if ((position - target).inMilliseconds.abs() > 1000) return;
+          _clearPendingAudioSeek();
+        }
         if (_shouldIgnoreAudioSwitchZeroPosition(position)) return;
         if (position > Duration.zero) {
           _audioSwitchZeroPositionGuardGeneration = null;
@@ -1007,7 +1106,7 @@ class AudioController extends GetxController
         if (seconds != this.position.value) {
           this.position.value = seconds;
           _recordCurrentAudioProgress(seconds);
-          _videoDetailController?.playedTime = position;
+          _syncPositionToVideo(position);
           videoPlayerServiceHandler?.onPositionChange(
             position,
             speed: player!.state.rate,
@@ -1036,7 +1135,12 @@ class AudioController extends GetxController
       }),
       stream.completed.listen((completed) {
         if (!completed) return;
-        _videoDetailController?.playedTime = _rawAudioDuration(player);
+        final total = _rawAudioDuration(player);
+        if (_pendingAudioSeek case final target?
+            when total > Duration.zero && total - target > const Duration(seconds: 1)) {
+          return;
+        }
+        if (total > Duration.zero) _syncPositionToVideo(total);
         videoPlayerServiceHandler?.onStatusChange(
           PlayerStatus.completed,
           false,
@@ -1443,6 +1547,8 @@ class AudioController extends GetxController
 
   @override
   void onClose() {
+    _audioSeekRevision++;
+    _clearPendingAudioSeek();
     shutdownTimerService
       ..onPause = null
       ..isPlaying = null

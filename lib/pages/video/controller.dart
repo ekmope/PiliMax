@@ -68,8 +68,10 @@ import 'package:PiliMax/pilimax/pages/video/video_subtitle_coordinator.dart';
 import 'package:PiliMax/pages/video/widgets/header_control.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/data_source.dart';
+import 'package:PiliMax/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliMax/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_status.dart';
+import 'package:PiliMax/plugin/pl_player/models/playback_resume.dart';
 import 'package:PiliMax/services/download/download_service.dart';
 import 'package:PiliMax/pilimax/services/local_ad_detector.dart';
 import 'package:PiliMax/pilimax/services/local_diagnostics.dart';
@@ -113,6 +115,8 @@ typedef _VideoUrlQueryKey = ({
   int? epId,
   int? seasonId,
   VideoType videoType,
+  int recordingMid,
+  int videoMid,
   bool tryLook,
   String? language,
   bool voiceBalance,
@@ -243,7 +247,42 @@ class VideoDetailController extends GetxController
   String? videoUrl;
   String? audioUrl;
   Duration? defaultST;
+  PlaybackResume _playbackResume = PlaybackResume();
+  Future<LoadingState<PlayInfoData>>? _playInfoFuture;
+  String? _playInfoFutureKey;
+  bool _initialProgressSelected = false;
   Duration? playedTime;
+  bool _acceptingAudioSync = false;
+  Duration? _pendingAudioSyncPosition;
+  int _audioSyncGeneration = 0;
+  int get audioSyncGeneration => _audioSyncGeneration;
+
+  void syncPositionFromAudio(
+    Duration position, {
+    String? bvid,
+    int? cid,
+    bool isReturning = false,
+    int? sessionGeneration,
+  }) {
+    if ((!_acceptingAudioSync && !isReturning) ||
+        isClosed ||
+        (sessionGeneration != null && sessionGeneration != _audioSyncGeneration) ||
+        (bvid != null && bvid != this.bvid) ||
+        (cid != null && cid != this.cid.value)) {
+      return;
+    }
+    playedTime = position;
+    _pendingAudioSyncPosition = position;
+    _playbackResume.cancel();
+  }
+
+  Duration? consumePendingAudioSyncPosition() {
+    _audioSyncGeneration++;
+    _acceptingAudioSync = false;
+    final position = _pendingAudioSyncPosition;
+    _pendingAudioSyncPosition = null;
+    return position;
+  }
   String get playedTimePos {
     final pos = playedTime?.inMilliseconds;
     return pos == null || pos == 0 ? '' : '?t=${pos / 1000}';
@@ -489,13 +528,13 @@ class VideoDetailController extends GetxController
       height: entry.ep?.height ?? entry.pageData?.height ?? 1,
     );
     if (watchProgress.get(cid.value.toString()) case final int progress?) {
-      if (progress >= entry.totalTimeMilli - 400) {
-        defaultST = Duration.zero;
+      if (progress <= 0 || progress >= entry.totalTimeMilli - 400) {
+        defaultST = null;
       } else {
         defaultST = Duration(milliseconds: progress);
       }
     } else {
-      defaultST = Duration.zero;
+      defaultST = null;
     }
     data = PlayUrlModel(timeLength: entry.totalTimeMilli);
     _setVideoHeight();
@@ -924,7 +963,15 @@ class VideoDetailController extends GetxController
     Duration duration, {
     required bool isSeek,
     BlockSkipSource skipSource = BlockSkipSource.manual,
-  }) => plPlayerController.seekTo(duration, isSeek: isSeek);
+  }) => plPlayerController.seekTo(
+    duration,
+    isSeek: isSeek,
+    userInitiated: skipSource == BlockSkipSource.manual,
+  );
+
+  @override
+  bool get canAutoSkip =>
+      !plPlayerController.processing && !_playbackResume.hasUserTarget;
 
   @override
   Widget buildItem(Object item, Animation<double> animation) {
@@ -1385,11 +1432,9 @@ class VideoDetailController extends GetxController
       await _loadLocalPlaybackMeta(isCurrent: isCurrentInit);
       if (!isCurrentInit()) return;
     }
-    final resumePosition = defaultST ?? playedTime;
-    Duration? seek = resumePosition;
-    if (seek == null || seek == Duration.zero) {
-      seek = getFirstSegment();
-    }
+    final resumePosition =
+        _playbackResume.pendingTarget ?? defaultST ?? playedTime;
+    final seek = resumePosition ?? getFirstSegment();
     // SponsorBlock 起播跳过判定使用「预期续播位置」，而非 seek 落地前的瞬时 0。
     markStartAnchor(resumePosition);
     Future<bool> setDataSource() {
@@ -1432,6 +1477,7 @@ class VideoDetailController extends GetxController
         width: firstVideo.width,
         height: firstVideo.height,
         volume: volume,
+        playbackResume: _playbackResume,
         autoFullScreenFlag: autoFullScreenFlag,
         rotate: _rotate,
       );
@@ -1472,7 +1518,10 @@ class VideoDetailController extends GetxController
         _getDmTrend();
       }
 
-      if (Pref.enableDmCount && dmCount.value == null) {
+      if ((Pref.enableDmCount ||
+              (plPlayerController.usesFullscreenLayout &&
+                  plPlayerController.fullscreenLayout.value.shows(PlayerLayoutControl.dmCount))) &&
+          dmCount.value == null) {
         _getDmCount();
       }
 
@@ -1482,6 +1531,10 @@ class VideoDetailController extends GetxController
     } else {
       if (vttSubtitlesIndex.value == -1) {
         unawaited(_loadFileSubtitles());
+      }
+      if (plPlayerController.showDmChart &&
+          (dmTrend.value == null || dmTrend.value is Error)) {
+        unawaited(_getDmTrend());
       }
     }
 
@@ -1648,6 +1701,8 @@ class VideoDetailController extends GetxController
     epId: epId,
     seasonId: seasonId,
     videoType: _actualVideoType ?? videoType,
+    recordingMid: Accounts.heartbeat.mid,
+    videoMid: Accounts.video.mid,
     tryLook: plPlayerController.tryLook,
     language: currLang.value,
     voiceBalance: plPlayerController.enableAudioNormalization,
@@ -1736,6 +1791,8 @@ class VideoDetailController extends GetxController
     final requestCid = cid.value;
     final requestEpId = epId;
     final requestSeasonId = seasonId;
+    final recordingMid = Accounts.heartbeat.mid;
+    final videoMid = Accounts.video.mid;
     if (fromReset || fromSwitch) {
       // A reload/episode switch must never let a failed request hand an older
       // URL back to a caller waiting on the shared query Future.
@@ -1750,7 +1807,10 @@ class VideoDetailController extends GetxController
       seasonId: requestSeasonId,
     );
     bool isCurrentQuery() =>
-        isCurrentVideoUrlQuery() && (isCurrentSwitch?.call() ?? true);
+        isCurrentVideoUrlQuery() &&
+        recordingMid == Accounts.heartbeat.mid &&
+        videoMid == Accounts.video.mid &&
+        (isCurrentSwitch?.call() ?? true);
 
     final isInitialPageLoadQuery =
         isInitialPageLoad && !fromReset && !fromSwitch;
@@ -1765,6 +1825,7 @@ class VideoDetailController extends GetxController
       allowStart: isInitialPageLoadQuery,
     );
     final autoPlayIntentGeneration = _autoPlayIntentGeneration;
+    final playInfoFuture = recordingMid != videoMid ? _getPlayInfo() : null;
     isQuerying = true;
     try {
       if (_lastQueryBvid != requestBvid || _lastQueryCid != requestCid) {
@@ -1862,19 +1923,30 @@ class VideoDetailController extends GetxController
 
         volume = data.volume;
 
-        if (!fromReset) {
+        if (!_initialProgressSelected) {
           final progress = args.remove('progress');
-          final playUrlStartTime = defaultST == null
-              ? _resolvePlayUrlStartTime(
-                  lastPlayTime: data.lastPlayTime,
-                  lastPlayCid: data.lastPlayCid,
-                )
-              : null;
           if (_isTrustedRouteProgress(progress)) {
             defaultST = Duration(milliseconds: progress);
-          } else if (playUrlStartTime != null) {
-            defaultST = playUrlStartTime;
+          } else if (defaultST == null && playedTime == null) {
+            final progressData = playInfoFuture == null
+                ? (lastPlayTime: data.lastPlayTime, lastPlayCid: data.lastPlayCid)
+                : switch (await playInfoFuture) {
+                    Success(:final response) => (
+                      lastPlayTime: response.lastPlayTime,
+                      lastPlayCid: response.lastPlayCid,
+                    ),
+                    _ => (lastPlayTime: null, lastPlayCid: null),
+                  };
+            if (!isCurrentQuery()) return;
+            defaultST = _resolvePlayUrlStartTime(
+              lastPlayTime: progressData.lastPlayTime ?? 0,
+              lastPlayCid: progressData.lastPlayCid,
+            );
+            if (defaultST != null && playInfoFuture != null) {
+              _playbackResume = PlaybackResume(defaultST!);
+            }
           }
+          _initialProgressSelected = true;
         }
 
         if (!isUgc && !fromReset && plPlayerController.enablePgcSkip) {
@@ -2366,16 +2438,13 @@ class VideoDetailController extends GetxController
     required int lastPlayTime,
     required int? lastPlayCid,
   }) {
-    if (lastPlayTime <= 0) {
-      return Duration.zero;
-    }
-    return _canUseLastPlayTime(lastPlayCid)
+    return lastPlayTime > 0 && _canUseLastPlayTime(lastPlayCid)
         ? Duration(milliseconds: lastPlayTime)
-        : Duration.zero;
+        : null;
   }
 
   bool _isTrustedRouteProgress(dynamic progress) {
-    if (progress is! int) return false;
+    if (progress is! int || progress < 0) return false;
 
     final progressAid = args.remove('progressAid');
     final progressBvid = args.remove('progressBvid');
@@ -2397,8 +2466,23 @@ class VideoDetailController extends GetxController
     return (_actualVideoType ?? videoType) != VideoType.ugc;
   }
 
+  Future<LoadingState<PlayInfoData>> _getPlayInfo() {
+    final key = '$bvid|${cid.value}|$epId|$seasonId|${Accounts.heartbeat.mid}';
+    if (_playInfoFutureKey != key) {
+      _playInfoFutureKey = key;
+      _playInfoFuture = VideoHttp.playInfo(
+        bvid: bvid,
+        cid: cid.value,
+        seasonId: seasonId,
+        epId: epId,
+      ).catchError((Object error) => Error(error.toString()));
+    }
+    return _playInfoFuture!;
+  }
+
   Future<void> _queryPlayInfo() async {
     final queryGeneration = ++_playInfoQueryGeneration;
+    final recordingMid = Accounts.heartbeat.mid;
     _invalidateSubtitleSelections();
     final requestAid = aid;
     final requestBvid = bvid;
@@ -2406,7 +2490,8 @@ class VideoDetailController extends GetxController
     final requestEpId = epId;
     final requestSeasonId = seasonId;
     final requestTimeLength = data.timeLength;
-    bool isCurrentQuery() => _isCurrentPlayInfoQuery(
+    bool isCurrentQuery() => recordingMid == Accounts.heartbeat.mid &&
+        _isCurrentPlayInfoQuery(
       generation: queryGeneration,
       bvid: requestBvid,
       cid: requestCid,
@@ -2424,12 +2509,7 @@ class VideoDetailController extends GetxController
     if (plPlayerController.showViewPoints) {
       viewPointList.clear();
     }
-    final playInfoRequest = VideoHttp.playInfo(
-      bvid: requestBvid,
-      cid: requestCid,
-      seasonId: requestSeasonId,
-      epId: requestEpId,
-    );
+    final playInfoRequest = _getPlayInfo();
     final guest = !Accounts.heartbeat.isLogin;
     Future<List<Subtitle>?>? dmTracks;
     Future<List<Subtitle>?> loadDmTracks() => dmTracks ??= _loadDmSubtitleTracks(
@@ -2454,20 +2534,6 @@ class VideoDetailController extends GetxController
     if (!isCurrentQuery()) return;
     final playInfo = res is Success<PlayInfoData> ? res.response : null;
     if (playInfo case final response?) {
-      if (response.lastPlayTime != null &&
-          response.lastPlayTime! > 0 &&
-          _canUseLastPlayTime(response.lastPlayCid)) {
-        if (Accounts.get(AccountType.video).mid !=
-            Accounts.get(AccountType.heartbeat).mid) {
-          if (plPlayerController.position.value <= 3) {
-            plPlayerController.seekTo(
-              Duration(milliseconds: response.lastPlayTime!),
-            );
-            SmartDialog.showToast('已跳转至上次观看位置');
-          }
-        }
-      }
-
       // interactive video
       late final introCtr = Get.find<UgcIntroController>(tag: heroTag);
       if (isUgc && graphVersion == null) {
@@ -2618,6 +2684,7 @@ class VideoDetailController extends GetxController
           progressSeconds,
           type: HeartBeatType.completed,
           isManual: true,
+          playbackResume: _playbackResume,
           aid: aid,
           bvid: bvid,
           cid: cid.value,
@@ -2682,6 +2749,9 @@ class VideoDetailController extends GetxController
     vttSecondarySubtitlesIndex.value = 0;
     subtitles.clear();
     vttSubtitles.clear();
+    _acceptingAudioSync = false;
+    _pendingAudioSyncPosition = null;
+    _audioSyncGeneration++;
     Get.delete<AiChatController>(tag: heroTag);
     super.onClose();
   }
@@ -2692,8 +2762,15 @@ class VideoDetailController extends GetxController
     }
 
     playedTime = null;
+    _acceptingAudioSync = false;
+    _pendingAudioSyncPosition = null;
+    _playInfoFuture = null;
+    _playInfoFutureKey = null;
+    _initialProgressSelected = false;
+    _playbackResume = PlaybackResume();
     volume = null;
     _dmTrendTaskId++;
+    dmTrend.value = null;
     _dmFetchTaskId++;
     _dmElemsFuture = null;
     _dmElemsCid = null;
@@ -2732,11 +2809,6 @@ class VideoDetailController extends GetxController
       // language
       languages.value = null;
       currLang.value = null;
-
-      // dm trend
-      if (plPlayerController.showDmChart) {
-        dmTrend.value = null;
-      }
 
       // interactive video
       if (!isStein) {
@@ -2787,20 +2859,57 @@ class VideoDetailController extends GetxController
 
   Future<void> _getDmCount() async {
     if (isFileSource) return;
+    final requestCid = cid.value;
     final elems = await _fetchAllDanmaku();
-    if (elems == null || isClosed) return;
+    if (elems == null || isClosed || cid.value != requestCid) return;
     dmCount.value = elems.length;
+  }
+
+  Future<void> ensureDmCount() async {
+    if (!isClosed && !isFileSource && dmCount.value == null && videoState.value) {
+      await _getDmCount();
+    }
   }
 
   Future<void> _getDmTrend() async {
     final source = plPlayerController.dmChartSource;
+    final taskId = ++_dmTrendTaskId;
     if (!source.isEnabled) {
       dmTrend.value = null;
       return;
     }
 
-    final taskId = ++_dmTrendTaskId;
-    bool shouldCancel() => taskId != _dmTrendTaskId || isClosed;
+    final requestCid = cid.value;
+    final requestFile = isFileSource;
+    final entryDir = requestFile ? entry.entryDirPath : null;
+    bool shouldCancel() => taskId != _dmTrendTaskId || isClosed ||
+        requestCid != cid.value || requestFile != isFileSource ||
+        (requestFile && entryDir != entry.entryDirPath);
+
+    if (requestFile) {
+      if (!source.enableLocalDensity) {
+        dmTrend.value = null;
+        return;
+      }
+      dmTrend.value = LoadingState<List<double>>.loading();
+      var durationMs = entry.totalTimeMilli;
+      if (durationMs <= 0) {
+        final activeSource = plPlayerController.dataSource;
+        if (activeSource is FileSource && activeSource.dir == entryDir) {
+          durationMs = plPlayerController.durationInMilliseconds;
+        }
+      }
+      final local = await DanmakuDensityTrend.buildFromFile(
+        filePath: path.join(entryDir!, PathUtils.danmakuName),
+        cid: requestCid,
+        durationMs: durationMs,
+        shouldCancel: shouldCancel,
+      );
+      if (shouldCancel()) return;
+      dmTrend.value = local?.isNotEmpty == true
+          ? Success(local!) : const Error(null);
+      return;
+    }
 
     dmTrend.value = LoadingState<List<double>>.loading();
 
@@ -2962,6 +3071,9 @@ class VideoDetailController extends GetxController
         }
       } catch (_) {}
     }
+    _pendingAudioSyncPosition = null;
+    _audioSyncGeneration++;
+    _acceptingAudioSync = _autoPlay.value;
     AudioPage.toAudioPage(
       itemType: 1,
       id: id,

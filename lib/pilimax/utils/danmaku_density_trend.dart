@@ -1,10 +1,12 @@
+import 'dart:io' show File;
 import 'dart:math' as math;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:PiliMax/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliMax/grpc/dm.dart';
 import 'package:PiliMax/http/loading_state.dart';
 import 'package:characters/characters.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
+import 'package:flutter/foundation.dart' show compute, debugPrint, kDebugMode;
 
 abstract final class DanmakuDensityTrend {
   static const int segmentLengthMs = 60 * 6 * 1000;
@@ -18,6 +20,43 @@ abstract final class DanmakuDensityTrend {
   static const double _baseDensityPerMin = 10.0;
   static const double _minWindowMs = 2000.0;
   static const double _maxWindowMs = 20000.0;
+
+  /// Builds a density chart from a cached local danmaku protobuf file.
+  /// Missing or invalid cache data is treated as no chart, without a network
+  /// fallback. Parsing runs in an isolate so large files do not block playback.
+  static Future<List<double>?> buildFromFile({
+    required String filePath,
+    required int cid,
+    required int durationMs,
+    bool Function()? shouldCancel,
+  }) async {
+    if (cid <= 0 || durationMs <= 0 || shouldCancel?.call() == true) {
+      return null;
+    }
+    try {
+      final file = File(filePath);
+      if (!file.existsSync()) return null;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty || shouldCancel?.call() == true) return null;
+      final trend = await compute(_buildFromBytes, (
+        bytes: bytes,
+        cid: cid,
+        durationMs: durationMs,
+      ));
+      return shouldCancel?.call() == true ? null : trend;
+    } catch (error) {
+      if (kDebugMode) debugPrint('DanmakuDensityTrend file: $error');
+      return null;
+    }
+  }
+
+  static Future<List<double>?> _buildFromBytes(
+    ({Uint8List bytes, int cid, int durationMs}) data,
+  ) => build(
+    cid: data.cid,
+    durationMs: data.durationMs,
+    elems: DmSegMobileReply.fromBuffer(data.bytes).elems,
+  );
 
   /// 拉取指定分 P 的全部弹幕。趋势图和数量展示共用这份请求结果，
   /// 避免在同一页面重复下载所有分段。
@@ -80,10 +119,7 @@ abstract final class DanmakuDensityTrend {
     if (durationMs <= 0 || cid <= 0) return null;
 
     final int stepMs = math
-        .max(
-          _minStepMs,
-          durationMs ~/ _targetPointCount,
-        )
+        .max(_minStepMs, durationMs ~/ _targetPointCount)
         .toInt();
     final pointCount = (durationMs / stepMs).ceil() + 1;
     if (pointCount <= 1) return null;

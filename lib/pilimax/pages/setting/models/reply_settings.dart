@@ -109,6 +109,15 @@ List<SettingsModel> get replySettings => [
       ReplyGrpc.enableFilter = value.isEnabled;
     },
   ),
+  getListBanWordModel(
+    title: '评论用户名称关键词过滤',
+    key: SettingBoxKey.banWordForReplyUpName,
+    onChanged: (value) {
+      ReplyGrpc.replyUpNameRegExp = value;
+      ReplyGrpc.enableUpNameFilter = value.isEnabled;
+    },
+    banScope: '评论作者的原始昵称（不含本地备注）',
+  ),
   getListUidWithNameModel(
     title: '评论屏蔽用户',
     getUidsMap: () => Pref.replyBlockedMids,
@@ -198,7 +207,9 @@ List<SettingsModel> get replySettings => [
             '* 屏蔽用户后，该用户发布的评论将不会显示。\n'
             '* 评论区屏蔽用户优先于白名单生效。\n'
             '* 白名单用户与动态流/推荐流共享，白名单优先于带货屏蔽、@过滤和其它常规过滤。\n'
-            '* 关键词过滤支持正则表达式，多个关键词使用|分隔。\n'
+            '* 每行一条关键词或正则表达式，忽略大小写，命中任一即过滤。\n'
+            '* 评论关键词匹配正文，用户名称关键词匹配作者原始昵称，不匹配本地备注。\n'
+            '* 正文和名称关键词过滤均受白名单及已开启的 UP 主相关保留设置豁免。\n'
             '* 等级过滤：屏蔽低于所设等级的用户发布的评论，0 为关闭。\n'
             '* @数量过滤按评论中被@用户数触发；只含@过滤只匹配正文内容均为@用户的评论。\n'
             '* 设置立即生效，刷新评论区即可看到过滤结果。',

@@ -41,6 +41,7 @@ import 'package:PiliMax/utils/page_utils.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
+import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/utils/utils.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart' hide DraggableScrollableSheet;
@@ -308,24 +309,16 @@ class _AudioPageState extends State<AudioPage> {
   }
 
   Future<void> _preparePlaybackForExit() async {
-    final syncFuture = () async {
-      try {
-        await _controller.syncBackToVideoPlayer();
-      } catch (_) {}
-    }();
-    final pauseFuture = () async {
-      try {
-        await _controller.onPause();
-      } catch (_) {}
-    }();
     try {
-      await Future.wait<void>([
-        syncFuture,
-        pauseFuture,
-      ]).timeout(_exitPreparationTimeout);
+      await _controller.syncBackToVideoPlayer().timeout(
+        _exitPreparationTimeout,
+      );
     } catch (_) {
       // The visual exit is independent from playback synchronization.
     }
+    try {
+      await _controller.onPause();
+    } catch (_) {}
   }
 
   void _showPlaylist() {
@@ -761,7 +754,9 @@ class _AudioPageState extends State<AudioPage> {
                     dense: true,
                     leading: const Icon(Icons.volume_up, size: 20),
                     title: Text(
-                      '播放器音量: ${player.getProperty('volume').subLength(3)}%',
+                      Pref.enableAppVolume
+                          ? '应用内音量开启时不生效'
+                          : '播放器音量: ${Pref.playerVolume.toStringAsFixed(0)}%',
                       style: const TextStyle(fontSize: 14),
                     ),
                     onTap: () {
@@ -769,7 +764,10 @@ class _AudioPageState extends State<AudioPage> {
                       showPlayerVolumeDialog(
                         context,
                         () {},
-                        onChanged: player.setVolume,
+                        onChanged: (value) => _controller.setVolumeCapped(
+                          player,
+                          value / 100,
+                        ),
                       );
                     },
                   ),

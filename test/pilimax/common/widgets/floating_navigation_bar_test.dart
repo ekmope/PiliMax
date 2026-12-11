@@ -34,12 +34,13 @@ void main() {
     Widget Function(Widget bar)? wrapBar,
     TextDirection textDirection = TextDirection.ltr,
     bool disableAnimations = false,
+    bool enabled = true,
   }) {
     final bar = FloatingNavigationBar(
       glassStyle: style,
       selectedIndex: selectedIndex,
       destinations: items ?? destinations,
-      onDestinationSelected: onSelected,
+      onDestinationSelected: enabled ? onSelected ?? (_) {} : null,
       labelBehavior: labelBehavior,
       bottomLift: bottomLift,
     );
@@ -386,6 +387,7 @@ void main() {
           bottomNavigationBar: FloatingNavigationBar(
             glassStyle: GlassStyle.liquid,
             destinations: destinations,
+            onDestinationSelected: (_) {},
           ),
         ),
       ),
@@ -569,6 +571,7 @@ void main() {
     final indicator = find.byKey(
       const ValueKey('floatingNavigationIndicator'),
     );
+    final committedCenter = tester.getCenter(indicator).dx;
     final gesture = await tester.startGesture(
       Offset(shell.left + shell.width / 4, shell.center.dy),
     );
@@ -579,7 +582,7 @@ void main() {
     expect(selected, isEmpty);
     expect(
       tester.getCenter(indicator).dx,
-      moreOrLessEquals(shell.left + shell.width / 4),
+      moreOrLessEquals(committedCenter),
     );
   });
 
@@ -645,6 +648,58 @@ void main() {
           .getSemanticsData();
       expect(data.flagsCollection.isEnabled, Tristate.isFalse);
       expect(data.hasAction(SemanticsAction.tap), isFalse);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('destinations are not actionable without a selection callback', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        host(
+          enabled: false,
+          items: const [
+            FloatingNavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.bolt_outlined),
+              label: 'Dynamic',
+            ),
+          ],
+        ),
+      );
+
+      final navigationBar = tester.widget<NavigationBar>(
+        find.byKey(const ValueKey('floatingNavigationSemanticsBar')),
+      );
+      expect(
+        (navigationBar.destinations[0] as FloatingNavigationDestination)
+            .enabled,
+        isFalse,
+      );
+      expect(
+        (navigationBar.destinations[1] as NavigationDestination).enabled,
+        isFalse,
+      );
+
+      final dynamicSemantics = tester
+          .getSemantics(find.bySemanticsLabel(RegExp('Dynamic')))
+          .getSemanticsData();
+      expect(dynamicSemantics.flagsCollection.isEnabled, Tristate.isFalse);
+      expect(dynamicSemantics.hasAction(SemanticsAction.tap), isFalse);
+
+      await tester.tap(find.text('Dynamic'));
+      await tester.pumpAndSettle();
+
+      final homeSemantics = tester
+          .getSemantics(find.bySemanticsLabel(RegExp('Home')))
+          .getSemanticsData();
+      expect(homeSemantics.flagsCollection.isSelected, Tristate.isTrue);
     } finally {
       semantics.dispose();
     }

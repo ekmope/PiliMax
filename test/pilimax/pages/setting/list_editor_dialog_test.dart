@@ -1,4 +1,5 @@
 import 'package:PiliMax/pilimax/pages/setting/widgets/list_editor_dialog.dart';
+import 'package:PiliMax/pilimax/utils/filter_pattern_compiler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -7,6 +8,26 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   setUp(() => Get.testMode = true);
   tearDown(Get.reset);
+
+  testWidgets('first keyword can be added from an empty stored filter', (tester) async {
+    List<String>? result;
+    final initial = FilterPatternCompiler.parseStoredRules('');
+    await _openEditor(
+      tester,
+      initialItems: initial,
+      validator: FilterPatternCompiler.validateRule,
+      onResult: (value) => result = value,
+    );
+    await tester.enterText(find.byType(TextField), 'new-channel');
+    await tester.tap(find.byTooltip('添加'));
+    await tester.pump();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(result, ['new-channel']);
+    expect(initial, isEmpty);
+    expect(FilterPatternCompiler.compileRules(result!).hasMatch('NEW-CHANNEL'), isTrue);
+  });
 
   testWidgets('shows existing invalid rules and saves corrected visible text', (
     tester,

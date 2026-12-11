@@ -42,7 +42,7 @@ abstract final class AndroidMmkvStorageCodec {
     if (value is RuleFilter) {
       return {
         '@appType': 'RuleFilter',
-        'dmFilterString': value.dmFilterString,
+        'dmFilterString': value.dmFilterString.toList(),
         'dmRegExp': value.dmRegExp.map((item) => item.pattern).toList(),
         'dmUid': value.dmUid.toList(),
       };

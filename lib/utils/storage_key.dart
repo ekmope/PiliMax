@@ -7,6 +7,9 @@ const int kLiquidGlassStrengthDefault = 70;
 const int kMaxLiquidGlassStrength = 100;
 
 abstract final class SettingBoxKey {
+  static const String fullscreenLayout = 'fullscreenLayout';
+  static const String videoPaneRatio = 'videoPaneRatio';
+
   static const String btmProgressBehavior = 'btmProgressBehavior',
       defaultVideoQa = 'defaultVideoQa',
       defaultVideoQaCellular = 'defaultVideoQaCellular',
@@ -65,6 +68,7 @@ abstract final class SettingBoxKey {
       enableInAppPipToSystemPip = 'enableInAppPipToSystemPip',
       enableAndroidRouteRestore = 'enableAndroidRouteRestore',
       enableAutoLongPressSpeed = 'enableAutoLongPressSpeed',
+      enableLongPressSpeedLock = 'enableLongPressSpeedLock',
       useRelativeSlide = 'useRelativeSlide',
       sliderDuration = 'sliderOffset',
       enableQuickDouble = 'enableQuickDouble',
@@ -73,6 +77,7 @@ abstract final class SettingBoxKey {
       continuePlayInBackground = 'continuePlayInBackground',
       appRcmd = 'appRcmd',
       rcmdMode = 'rcmdMode',
+      rcmdLoadLimit = 'rcmdLoadLimit',
       enableSaveLastData = 'enableSaveLastData',
       minDurationForRcmd = 'minDurationForRcmd',
       minPlayForRcmd = 'minPlayForRcmd',
@@ -129,6 +134,7 @@ abstract final class SettingBoxKey {
       cdnSpeedTest = 'cdnSpeedTest',
       horizontalPreview = 'horizontalPreview',
       banWordForReply = 'banWordForReply',
+      banWordForReplyUpName = 'banWordForReplyUpName',
       banWordForZone = 'banWordForZone',
       savedRcmdTip = 'savedRcmdTip',
       openInBrowser = 'openInBrowser',
@@ -143,6 +149,7 @@ abstract final class SettingBoxKey {
       searchSuggestion = 'searchSuggestion',
       showDecorate = 'showDynDecorate',
       showMedal = 'showMedal',
+      showCacheBtn = 'showCacheBtn',
       showRcmdReason = 'showRcmdReason',
       enableLivePhoto = 'enableLivePhoto',
       showSeekPreview = 'showSeekPreview',
@@ -304,6 +311,7 @@ abstract final class SettingBoxKey {
       danmakuEnlargeThreshold = 'danmakuEnlargeThreshold',
       danmakuEnlargeLogBase = 'danmakuEnlargeLogBase',
       danmakuWeight = 'danmakuWeight',
+      danmakuFilterEnabled = 'danmakuFilterEnabled',
       danmakuBlockType = 'danmakuBlockType',
       danmakuShowArea = 'danmakuShowArea',
       danmakuOpacity = 'danmakuOpacity',

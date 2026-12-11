@@ -15,11 +15,11 @@ import 'package:PiliMax/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliMax/services/shutdown_timer_service.dart'
     show shutdownTimerService;
 import 'package:PiliMax/utils/android/android_helper.dart';
-import 'package:PiliMax/utils/extension/string_ext.dart';
 import 'package:PiliMax/utils/ios/pip_helper.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
+import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -339,7 +339,9 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                         children: [
                           const Icon(Icons.volume_up, size: 17),
                           Text(
-                            '播放器音量: ${player.getProperty('volume').subLength(3)}%',
+                            Pref.enableAppVolume
+                                ? '应用内音量开启时不生效'
+                                : '播放器音量: ${Pref.playerVolume.toStringAsFixed(0)}%',
                             style: const TextStyle(fontSize: 14),
                           ),
                         ],
@@ -347,7 +349,11 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                       onTap: () => showPlayerVolumeDialog(
                         context,
                         () {},
-                        onChanged: player.setVolume,
+                        onChanged: (value) =>
+                            widget.plPlayerController.setVolumeCapped(
+                              player,
+                              value / 100,
+                            ),
                       ),
                     ),
                 ],

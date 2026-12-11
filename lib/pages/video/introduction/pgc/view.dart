@@ -24,6 +24,7 @@ import 'package:PiliMax/pilimax/pages/video/video_layout_metrics.dart';
 import 'package:PiliMax/utils/extension/get_ext.dart';
 import 'package:PiliMax/utils/num_utils.dart';
 import 'package:PiliMax/utils/page_utils.dart';
+import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
@@ -471,13 +472,14 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
             semanticsLabel: '转发',
             text: NumUtils.numFormat(stat.share),
           ),
-          ActionItem(
-            icon: const Icon(CustomIcons.download),
-            onTap: () => videoDetailCtr.onDownload(context),
-            selectStatus: false,
-            semanticsLabel: '缓存',
-            text: '缓存',
-          ),
+          if (Pref.showCacheBtn)
+            ActionItem(
+              icon: const Icon(CustomIcons.download),
+              onTap: () => videoDetailCtr.onDownload(context),
+              selectStatus: false,
+              semanticsLabel: '缓存',
+              text: '缓存',
+            ),
         ],
       ),
     );

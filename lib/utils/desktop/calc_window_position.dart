@@ -7,27 +7,39 @@ import 'package:nativeapi/nativeapi.dart' as nativeapi;
 
 const _displayManager = nativeapi.DisplayManager.instance;
 
-nativeapi.Rectangle calcWindowBounds() {
+({nativeapi.Rectangle bounds, bool shouldMaximize}) calcWindowBounds() {
   final windowSize = Pref.windowSize;
-  final position = calcWindowPosition(windowSize);
-  return nativeapi.Rectangle(
-    x: position.dx,
-    y: position.dy,
-    width: windowSize.width,
-    height: windowSize.height,
+  final display = _currentDisplay();
+  final position = calcWindowPosition(windowSize, display);
+  return (
+    bounds: nativeapi.Rectangle(
+      x: position.dx,
+      y: position.dy,
+      width: windowSize.width,
+      height: windowSize.height,
+    ),
+    shouldMaximize:
+        display != null &&
+        shouldMaximizeRestoredWindow(
+          windowSize,
+          display.size.toSize(),
+        ),
   );
 }
 
-Offset calcWindowPosition(Size windowSize) {
+nativeapi.Display? _currentDisplay() {
   final displays = _displayManager.getAll();
   final cursorPosition = _displayManager.getCursorPosition().toOffset();
-  final display =
-      displays.firstWhereOrNull(
+  return displays.firstWhereOrNull(
         (item) => (item.position.toOffset() & item.size.toSize()).contains(
           cursorPosition,
         ),
       ) ??
       _displayManager.getPrimary();
+}
+
+Offset calcWindowPosition(Size windowSize, [nativeapi.Display? targetDisplay]) {
+  final display = targetDisplay ?? _currentDisplay();
   if (display == null) return Offset.zero;
 
   final workArea = display.workArea.toRect();

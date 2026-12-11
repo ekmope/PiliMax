@@ -83,6 +83,8 @@ class WindowController {
   void _savePosition() {
     final window = _window;
     if (window == null ||
+        window.isFullScreen ||
+        window.isMaximized ||
         (PlPlayerController.instance?.updatePipBounds(window) ?? false)) {
       return;
     }
@@ -93,6 +95,8 @@ class WindowController {
   void _saveBounds() {
     final window = _window;
     if (window == null ||
+        window.isFullScreen ||
+        window.isMaximized ||
         (PlPlayerController.instance?.updatePipBounds(window) ?? false)) {
       return;
     }

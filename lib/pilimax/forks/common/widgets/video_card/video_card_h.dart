@@ -9,10 +9,12 @@ import 'package:PiliMax/pilimax/common/widgets/video_card/video_detail_hero.dart
 import 'package:PiliMax/pilimax/common/widgets/video_card/watch_later_button.dart';
 import 'package:PiliMax/common/widgets/video_popup_menu.dart';
 import 'package:PiliMax/http/search.dart';
+import 'package:PiliMax/models/common/stat_type.dart';
 import 'package:PiliMax/models/horizontal_video_model.dart';
 import 'package:PiliMax/models_new/video/video_detail/dimension.dart';
 import 'package:PiliMax/utils/date_utils.dart';
 import 'package:PiliMax/utils/duration_utils.dart';
+import 'package:PiliMax/utils/num_utils.dart';
 import 'package:PiliMax/utils/page_utils.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,6 +32,7 @@ class VideoCardH extends StatefulWidget {
     this.onViewLater,
     this.onRemove,
     this.heroTag,
+    this.adaptive = false,
   });
   final HorizontalVideoModel videoItem;
   final VoidCallback? onTap;
@@ -37,6 +40,7 @@ class VideoCardH extends StatefulWidget {
   final ValueChanged<int>? onViewLater;
   final VoidCallback? onRemove;
   final String? heroTag;
+  final bool adaptive;
 
   @override
   State<VideoCardH> createState() => _VideoCardHState();
@@ -207,166 +211,170 @@ class _VideoCardHState extends State<VideoCardH> {
                   child: Row(
                     crossAxisAlignment: .start,
                     children: [
-                      VideoDetailHero.source(
-                        borderRadius:
-                            VideoCardHLayoutMetrics.thumbnailBorderRadius,
-                        clipStaticChild: true,
-                        flightChild: AspectRatio(
-                          aspectRatio: Style.aspectRatio,
-                          child: LayoutBuilder(
-                            builder: (context, boxConstraints) =>
-                                NetworkImgLayer(
-                                  clip: false,
-                                  src: videoItem.cover,
-                                  width: boxConstraints.maxWidth,
-                                  height: boxConstraints.maxHeight,
-                                  fadeInDuration: Duration.zero,
-                                  fadeOutDuration: Duration.zero,
-                                ),
-                          ),
-                        ),
-                        flightOverlays: [
-                          if (videoItem.badge case final badge?)
-                            VideoDetailHeroFlightOverlay(
-                              top: 6,
-                              right: 6,
-                              child: PBadge(
-                                isStack: false,
-                                text: badge,
-                                type: switch (badge) {
-                                  '充电专属' => .error,
-                                  _ => .primary,
-                                },
-                              ),
-                            ),
-                          if (videoItem.progress case final progress?
-                              when progress != 0)
-                            VideoDetailHeroFlightOverlay(
-                              right: 6,
-                              bottom: 8,
-                              child: PBadge(
-                                isStack: false,
-                                text: progress == -1
-                                    ? '已看完'
-                                    : '${DurationUtils.formatDuration(progress)}/${DurationUtils.formatDuration(videoItem.duration)}',
-                                type: .gray,
-                              ),
-                            )
-                          else if (videoItem.duration > 0)
-                            VideoDetailHeroFlightOverlay(
-                              right: 6,
-                              bottom: 6,
-                              child: PBadge(
-                                isStack: false,
-                                text: DurationUtils.formatDuration(
-                                  videoItem.duration,
-                                ),
-                                type: .gray,
-                              ),
-                            ),
-                          if (videoItem.progress case final progress?
-                              when progress != 0)
-                            VideoDetailHeroFlightOverlay(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: VideoProgressIndicator(
-                                color: theme.colorScheme.primary,
-                                backgroundColor:
-                                    theme.colorScheme.secondaryContainer,
-                                progress: progress == -1
-                                    ? 1
-                                    : progress / videoItem.duration,
-                              ),
-                            ),
-                        ],
-                        child: AspectRatio(
-                          aspectRatio: Style.aspectRatio,
-                          child: LayoutBuilder(
-                            builder: (context, boxConstraints) {
-                              final double maxWidth = boxConstraints.maxWidth;
-                              final double maxHeight = boxConstraints.maxHeight;
-
-                              final progress = videoItem.progress;
-
-                              return Stack(
-                                clipBehavior: .none,
-                                children: [
+                      SizedBox(
+                        height: widget.adaptive
+                            ? VideoCardHLayoutMetrics.thumbnailHeight
+                            : null,
+                        child: VideoDetailHero.source(
+                          borderRadius:
+                              VideoCardHLayoutMetrics.thumbnailBorderRadius,
+                          clipStaticChild: true,
+                          flightChild: AspectRatio(
+                            aspectRatio: Style.aspectRatio,
+                            child: LayoutBuilder(
+                              builder: (context, boxConstraints) =>
                                   NetworkImgLayer(
                                     clip: false,
                                     src: videoItem.cover,
-                                    width: maxWidth,
-                                    height: maxHeight,
+                                    width: boxConstraints.maxWidth,
+                                    height: boxConstraints.maxHeight,
+                                    fadeInDuration: Duration.zero,
+                                    fadeOutDuration: Duration.zero,
                                   ),
-                                  if (videoItem.badge case final badge?)
-                                    PBadge(
-                                      text: badge,
-                                      top: 6.0,
-                                      right: 6.0,
-                                      type: switch (badge) {
-                                        '充电专属' => .error,
-                                        _ => .primary,
-                                      },
+                            ),
+                          ),
+                          flightOverlays: [
+                            if (videoItem.badge case final badge?)
+                              VideoDetailHeroFlightOverlay(
+                                top: 6,
+                                right: 6,
+                                child: PBadge(
+                                  isStack: false,
+                                  text: badge,
+                                  type: switch (badge) {
+                                    '充电专属' => .error,
+                                    _ => .primary,
+                                  },
+                                ),
+                              ),
+                            if (videoItem.progress case final progress?
+                                when progress != 0)
+                              VideoDetailHeroFlightOverlay(
+                                right: 6,
+                                bottom: 8,
+                                child: PBadge(
+                                  isStack: false,
+                                  text: progress == -1
+                                      ? '已看完'
+                                      : '${DurationUtils.formatDuration(progress)}/${DurationUtils.formatDuration(videoItem.duration)}',
+                                  type: .gray,
+                                ),
+                              )
+                            else if (videoItem.duration > 0)
+                              VideoDetailHeroFlightOverlay(
+                                right: 6,
+                                bottom: 6,
+                                child: PBadge(
+                                  isStack: false,
+                                  text: DurationUtils.formatDuration(
+                                    videoItem.duration,
+                                  ),
+                                  type: .gray,
+                                ),
+                              ),
+                            if (videoItem.progress case final progress?
+                                when progress != 0)
+                              VideoDetailHeroFlightOverlay(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: VideoProgressIndicator(
+                                  color: theme.colorScheme.primary,
+                                  backgroundColor:
+                                      theme.colorScheme.secondaryContainer,
+                                  progress: progress == -1
+                                      ? 1
+                                      : progress / videoItem.duration,
+                                ),
+                              ),
+                          ],
+                          child: AspectRatio(
+                            aspectRatio: Style.aspectRatio,
+                            child: LayoutBuilder(
+                              builder: (context, boxConstraints) {
+                                final double maxWidth = boxConstraints.maxWidth;
+                                final double maxHeight =
+                                    boxConstraints.maxHeight;
+
+                                final progress = videoItem.progress;
+
+                                return Stack(
+                                  clipBehavior: .none,
+                                  children: [
+                                    NetworkImgLayer(
+                                      clip: false,
+                                      src: videoItem.cover,
+                                      width: maxWidth,
+                                      height: maxHeight,
                                     ),
-                                  if (progress != null && progress != 0) ...[
-                                    PBadge(
-                                      text: progress == -1
-                                          ? '已看完'
-                                          : '${DurationUtils.formatDuration(progress)}/${DurationUtils.formatDuration(videoItem.duration)}',
-                                      right: 6,
-                                      bottom: 8,
-                                      type: .gray,
-                                    ),
-                                    Positioned(
-                                      left: 0,
-                                      bottom: 0,
-                                      right: 0,
-                                      child: VideoProgressIndicator(
-                                        color: theme.colorScheme.primary,
-                                        backgroundColor: theme
-                                            .colorScheme
-                                            .secondaryContainer,
-                                        progress: progress == -1
-                                            ? 1
-                                            : progress / videoItem.duration,
+                                    if (videoItem.badge case final badge?)
+                                      PBadge(
+                                        text: badge,
+                                        top: 6.0,
+                                        right: 6.0,
+                                        type: switch (badge) {
+                                          '充电专属' => .error,
+                                          _ => .primary,
+                                        },
                                       ),
-                                    ),
-                                  ] else if (videoItem.duration > 0)
-                                    PBadge(
-                                      text: DurationUtils.formatDuration(
-                                        videoItem.duration,
+                                    if (progress != null && progress != 0) ...[
+                                      PBadge(
+                                        text: progress == -1
+                                            ? '已看完'
+                                            : '${DurationUtils.formatDuration(progress)}/${DurationUtils.formatDuration(videoItem.duration)}',
+                                        right: 6,
+                                        bottom: 8,
+                                        type: .gray,
                                       ),
-                                      right: 6.0,
-                                      bottom: 6.0,
-                                      type: .gray,
-                                    ),
-                                  if (!PlatformUtils.isMobile &&
-                                      videoItem.bvid != null)
-                                    Positioned(
-                                      top: 4,
-                                      right: 4,
-                                      child: Visibility(
-                                        visible: _isHovering,
-                                        maintainState: true,
-                                        child: QuickWatchLaterButton(
-                                          target: WatchLaterTarget.from(
-                                            bvid: videoItem.bvid,
-                                            aid: videoItem.aid,
-                                            fallback: videoItem,
+                                      Positioned(
+                                        left: 0,
+                                        bottom: 0,
+                                        right: 0,
+                                        child: VideoProgressIndicator(
+                                          color: theme.colorScheme.primary,
+                                          backgroundColor: theme
+                                              .colorScheme
+                                              .secondaryContainer,
+                                          progress: progress == -1
+                                              ? 1
+                                              : progress / videoItem.duration,
+                                        ),
+                                      ),
+                                    ] else if (videoItem.duration > 0)
+                                      PBadge(
+                                        text: DurationUtils.formatDuration(
+                                          videoItem.duration,
+                                        ),
+                                        right: 6.0,
+                                        bottom: 6.0,
+                                        type: .gray,
+                                      ),
+                                    if (!PlatformUtils.isMobile &&
+                                        videoItem.bvid != null)
+                                      Positioned(
+                                        top: 4,
+                                        right: 4,
+                                        child: Visibility(
+                                          visible: _isHovering,
+                                          maintainState: true,
+                                          child: QuickWatchLaterButton(
+                                            target: WatchLaterTarget.from(
+                                              bvid: videoItem.bvid,
+                                              aid: videoItem.aid,
+                                              fallback: videoItem,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                ],
-                              );
-                            },
+                                  ],
+                                );
+                              },
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(
-                        width: VideoCardHLayoutMetrics.contentGap,
-                      ),
-                      content(theme),
+                      const SizedBox(width: VideoCardHLayoutMetrics.contentGap),
+                      content(theme, adaptive: widget.adaptive),
                     ],
                   ),
                 ),
@@ -389,7 +397,7 @@ class _VideoCardHState extends State<VideoCardH> {
     );
   }
 
-  Widget content(ThemeData theme) {
+  Widget content(ThemeData theme, {required bool adaptive}) {
     String pubdate = DateFormatUtils.dateFormat(videoItem.pubdate!);
     if (pubdate != '') pubdate += '  ';
     return Expanded(
@@ -436,11 +444,7 @@ class _VideoCardHState extends State<VideoCardH> {
                 textAlign: .start,
                 overflow: .ellipsis,
                 child: titleSpan != null
-                    ? Text.rich(
-                        overflow: .ellipsis,
-                        maxLines: 2,
-                        titleSpan,
-                      )
+                    ? Text.rich(overflow: .ellipsis, maxLines: 2, titleSpan)
                     : Text(
                         videoItem.title,
                         textAlign: .start,
@@ -451,28 +455,98 @@ class _VideoCardHState extends State<VideoCardH> {
               );
             }),
           ),
-          Text(
-            "$pubdate${videoItem.owner.name}",
-            maxLines: 1,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1,
-              color: theme.colorScheme.outline,
-              overflow: .clip,
+          if (adaptive)
+            _adaptiveMetadata(theme, pubdate)
+          else ...[
+            Text(
+              "$pubdate${videoItem.owner.name}",
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1,
+                color: theme.colorScheme.outline,
+                overflow: .clip,
+              ),
             ),
-          ),
-          if (videoItem.isLive != true) ...[
-            const SizedBox(height: 3),
-            Row(
-              spacing: 8,
-              children: [
-                StatWidget(type: .play, value: videoItem.stat.view),
-                StatWidget(type: .danmaku, value: videoItem.stat.danmu),
-              ],
-            ),
+            if (videoItem.isLive != true) ...[
+              const SizedBox(height: 3),
+              Row(
+                spacing: 8,
+                children: [
+                  StatWidget(type: .play, value: videoItem.stat.view),
+                  StatWidget(type: .danmaku, value: videoItem.stat.danmu),
+                ],
+              ),
+            ],
           ],
         ],
       ),
+    );
+  }
+
+  Widget _adaptiveMetadata(ThemeData theme, String pubdate) {
+    final owner = '$pubdate${videoItem.owner.name ?? ''}'.trimRight();
+    final textColor = theme.colorScheme.outline;
+    final statColor = textColor.withValues(alpha: 0.8);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final safeWidth =
+            (constraints.maxWidth - VideoPopupMenu.defaultTapTargetSize - 6)
+                .clamp(0.0, constraints.maxWidth)
+                .toDouble();
+        final style = TextStyle(
+          fontSize: 12,
+          height: 1,
+          color: textColor,
+          overflow: TextOverflow.ellipsis,
+        );
+
+        Widget stat(StatType type, dynamic value) => Expanded(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                type.iconData,
+                semanticLabel: type.label,
+                size: 13,
+                color: statColor,
+              ),
+              const SizedBox(width: 2),
+              Expanded(
+                child: Text(
+                  NumUtils.numFormat(value),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style.copyWith(color: statColor),
+                ),
+              ),
+            ],
+          ),
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: safeWidth,
+              child: Text(owner, maxLines: 1, style: style),
+            ),
+            if (videoItem.isLive != true && safeWidth >= 28) ...[
+              const SizedBox(height: 3),
+              SizedBox(
+                width: safeWidth,
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    stat(.play, videoItem.stat.view),
+                    if (safeWidth >= 150) stat(.danmaku, videoItem.stat.danmu),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

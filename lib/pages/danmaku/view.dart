@@ -73,6 +73,7 @@ class _PlDanmakuState extends State<PlDanmaku> {
     playerController
       ..addStatusLister(playerListener)
       ..addPositionListener(videoPositionListen);
+    DanmakuOptions.filterChanges.addListener(_onFiltersChanged);
   }
 
   @override
@@ -100,8 +101,22 @@ class _PlDanmakuState extends State<PlDanmaku> {
     }
   }
 
+  void _onFiltersChanged() {
+    // Rules can be saved while their management route is being disposed.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _controller == null) return;
+      _controller!.clear();
+      latestAddedPosition = -1;
+      videoPositionListen(
+        Duration(milliseconds: playerController.positionInMilliseconds),
+        refresh: true,
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   @pragma('vm:notify-debugger-on-exception')
-  void videoPositionListen(Duration position) {
+  void videoPositionListen(Duration position, {bool refresh = false}) {
     if (_controller == null || !playerController.enableShowDanmaku.value) {
       return;
     }
@@ -110,7 +125,7 @@ class _PlDanmakuState extends State<PlDanmaku> {
       return;
     }
 
-    if (!playerController.playerStatus.isPlaying) {
+    if (!refresh && !playerController.playerStatus.isPlaying) {
       return;
     }
 
@@ -208,6 +223,7 @@ class _PlDanmakuState extends State<PlDanmaku> {
 
   @override
   void dispose() {
+    DanmakuOptions.filterChanges.removeListener(_onFiltersChanged);
     if (kDebugMode) {
       debugPrint(
         '[PlDanmaku] dispose state=${identityHashCode(this)} cid=${widget.cid}',

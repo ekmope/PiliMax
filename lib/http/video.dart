@@ -29,6 +29,7 @@ import 'package:PiliMax/models_new/video/video_play_info/data.dart';
 import 'package:PiliMax/models_new/video/video_relation/data.dart';
 import 'package:PiliMax/models_new/video/video_shot/data.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
+import 'package:PiliMax/pilimax/forks/utils/accounts/account.dart';
 import 'package:PiliMax/utils/app_sign.dart';
 import 'package:PiliMax/utils/extension/string_ext.dart';
 import 'package:PiliMax/pilimax/utils/filter_pattern_compiler.dart';
@@ -269,7 +270,9 @@ abstract final class VideoHttp {
     String? language,
     bool voiceBalance = false,
     bool fallback = false,
+    Account? account,
   }) async {
+    final requestAccount = account ?? Accounts.video;
     final dmImgStr = Utils.base64EncodeRandomString(16, 64);
     final dmCoverImgStr = Utils.base64EncodeRandomString(32, 128);
     final params = await WbiSign.makSign({
@@ -307,6 +310,7 @@ abstract final class VideoHttp {
       final res = await Request().get(
         fallback ? videoType.fallbackApi : videoType.api,
         queryParameters: params,
+        options: Options(extra: {'account': requestAccount}),
       );
 
       if (res.data['code'] == 0) {
@@ -340,6 +344,7 @@ abstract final class VideoHttp {
                 language: language,
                 voiceBalance: voiceBalance,
                 fallback: true,
+                account: requestAccount,
               );
             } else {
               final reason = result['not_playable_reason'];
@@ -376,6 +381,7 @@ abstract final class VideoHttp {
           language: language,
           voiceBalance: voiceBalance,
           fallback: fallback,
+          account: requestAccount,
         );
       }
       return Error(_parseVideoErr(res.data['code'], res.data['message']));
@@ -962,7 +968,9 @@ abstract final class VideoHttp {
     required int cid,
     dynamic seasonId,
     dynamic epId,
+    Account? account,
   }) async {
+    final requestAccount = account ?? Accounts.heartbeat;
     assert(aid != null || bvid != null);
     final res = await Request().get(
       Api.playInfo,
@@ -973,6 +981,7 @@ abstract final class VideoHttp {
         'season_id': ?seasonId,
         'ep_id': ?epId,
       }),
+      options: Options(extra: {'account': requestAccount}),
     );
     if (res.data['code'] == 0) {
       return Success(PlayInfoData.fromJson(res.data['data']));

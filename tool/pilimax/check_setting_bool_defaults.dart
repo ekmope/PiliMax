@@ -51,6 +51,7 @@ void main() {
   // check still catches stale generic readers without rejecting valid pages.
   const specializedUiKeys = <String>{
     'enableFullScreenSC',
+    'danmakuFilterEnabled',
   };
   final uiKeys = {...modelUiKeys, ...specializedUiKeys};
   final prefSource = File('lib/utils/storage_pref.dart').readAsStringSync();
@@ -99,6 +100,9 @@ void main() {
     'dynamicsCategoryTabBar': 'false',
     'slideDismissReplyPage': 'Platform.isIOS',
     'floatingNavBar': 'false',
+    'showCacheBtn': 'true',
+    'enableLongPressSpeedLock': 'true',
+    'danmakuFilterEnabled': 'true',
   };
   for (final entry in reviewedDefaults.entries) {
     final actual = _normalizedDefaultFor(prefSource, entry.key);

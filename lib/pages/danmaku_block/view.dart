@@ -4,11 +4,13 @@ import 'package:PiliMax/common/widgets/dialog/export_import.dart';
 import 'package:PiliMax/common/widgets/keep_alive_wrapper.dart';
 import 'package:PiliMax/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliMax/common/widgets/scroll_physics.dart';
+import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/models/common/dm_block_type.dart';
 import 'package:PiliMax/models/user/danmaku_block.dart';
 import 'package:PiliMax/models/user/danmaku_rule.dart';
 import 'package:PiliMax/pages/danmaku_block/controller.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
+import 'package:PiliMax/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/utils.dart';
@@ -36,9 +38,12 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
 
   @override
   void dispose() {
-    final ruleFilter = RuleFilter.fromRuleTypeEntries(_controller.rules);
-    plPlayerController.filters = ruleFilter;
-    GStorage.localCache.put(LocalCacheKey.danmakuFilterRules, ruleFilter);
+    if (_controller.hasLoadedRules) {
+      final ruleFilter = RuleFilter.fromRuleTypeEntries(_controller.rules);
+      plPlayerController.filters = ruleFilter;
+      GStorage.localCache.put(LocalCacheKey.danmakuFilterRules, ruleFilter);
+      DanmakuOptions.notifyFiltersChanged();
+    }
     super.dispose();
   }
 
@@ -52,13 +57,34 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
           IconButton(
             tooltip: '导入/导出',
             icon: const Icon(Icons.import_export),
-            onPressed: () => showImportExportDialog<List<dynamic>>(
-              context,
-              title: '弹幕屏蔽规则',
-              onExport: () =>
-                  Utils.jsonEncoder.convert(_controller.exportRules()),
-              onImport: _controller.importDanmakuFilter,
-              localFileName: () => 'danmaku_block',
+            onPressed: () {
+              if (!_controller.ensureRulesLoaded()) return;
+              showImportExportDialog<List<dynamic>>(
+                context,
+                title: '弹幕屏蔽规则',
+                onExport: () =>
+                    Utils.jsonEncoder.convert(_controller.exportRules()),
+                onImport: _controller.importDanmakuFilter,
+                localFileName: () => 'danmaku_block',
+              );
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, right: 12),
+            child: Tooltip(
+              message: '启用个人屏蔽规则',
+              child: Semantics(
+                label: '个人屏蔽规则',
+                child: Switch(
+                  value: DanmakuOptions.danmakuFilterEnabled,
+                  onChanged: (value) {
+                    setState(() {
+                      DanmakuOptions.danmakuFilterEnabled = value;
+                    });
+                    DanmakuOptions.saveFilterEnabled();
+                  },
+                ),
+              ),
             ),
           ),
         ],
@@ -68,29 +94,42 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
               .map(
                 (e) => Obx(
                   () => Tab(
-                    text: '${e.label}(${_controller.rules[e.index].length})',
+                    text: _controller.hasLoadedRules
+                        ? '${e.label}(${_controller.rules[e.index].length})'
+                        : e.label,
                   ),
                 ),
               )
               .toList(),
         ),
       ),
-      body: tabBarView(
-        controller: _controller.tabController,
-        children: DmBlockType.values
-            .map(
-              (e) => KeepAliveWrapper(
-                child: Obx(
-                  () => tabViewBuilder(e.index, _controller.rules[e.index]),
-                ),
-              ),
-            )
-            .toList(),
+      body: Obx(
+        () => switch (_controller.syncState.value) {
+          Loading() => m3eLoading,
+          Error(:final errMsg) => scrollErrorWidget(
+            errMsg: errMsg ?? '',
+            onReload: _controller.queryDanmakuFilter,
+          ),
+          Success() => tabBarView(
+            controller: _controller.tabController,
+            children: DmBlockType.values
+                .map(
+                  (e) => KeepAliveWrapper(
+                    child: Obx(
+                      () => tabViewBuilder(e.index, _controller.rules[e.index]),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        },
       ),
       floatingActionButton: FloatingActionButton(
         tooltip: '添加',
-        onPressed: () =>
-            _showAddDialog(DmBlockType.values[_controller.tabController.index]),
+        onPressed: () {
+          if (!_controller.ensureRulesLoaded()) return;
+          _showAddDialog(DmBlockType.values[_controller.tabController.index]);
+        },
         child: const Icon(Icons.add),
       ),
     );
@@ -114,11 +153,8 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
           onPressed: () => showConfirmDialog(
             context: context,
             title: const Text('确定删除该规则？'),
-            onConfirm: () => _controller.danmakuFilterDel(
-              tabIndex,
-              itemIndex,
-              item.id,
-            ),
+            onConfirm: () =>
+                _controller.danmakuFilterDel(tabIndex, itemIndex, item.id),
           ),
         );
         return ListTile(
@@ -156,6 +192,7 @@ class _DanmakuBlockPageState extends State<DanmakuBlockPage> {
     int? itemIndex,
     int? itemId,
   }) {
+    if (!_controller.ensureRulesLoaded()) return;
     assert((itemIndex == null) == (itemId == null));
     String filter = initFilter;
     final hintText = switch (type) {

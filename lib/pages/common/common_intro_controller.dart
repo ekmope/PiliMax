@@ -91,6 +91,22 @@ abstract class CommonIntroController extends GetxController
   // 同时观看
   final bool isShowOnlineTotal = Pref.enableOnlineTotal;
   final bool isShowDmCount = Pref.enableDmCount;
+  final Set<Object> _fullscreenOnlineOwners = {};
+  bool get _needsOnlineTotal => isShowOnlineTotal || _fullscreenOnlineOwners.isNotEmpty;
+
+  void setFullscreenOnlineTotal(bool show, {Object? owner}) {
+    final token = owner ?? this;
+    final wasNeeded = _needsOnlineTotal;
+    final changed = show
+        ? _fullscreenOnlineOwners.add(token)
+        : _fullscreenOnlineOwners.remove(token);
+    if (!changed) return;
+    if (!wasNeeded && _needsOnlineTotal) {
+      startTimer();
+    } else if (wasNeeded && !_needsOnlineTotal) {
+      cancelTimer();
+    }
+  }
   late final RxString total = '1'.obs;
   Timer? timer;
 
@@ -120,7 +136,7 @@ abstract class CommonIntroController extends GetxController
   }
 
   void startTimer() {
-    if (isShowOnlineTotal) {
+    if (_needsOnlineTotal) {
       queryOnlineTotal();
       timer ??= Timer.periodic(const Duration(minutes: 1), (Timer timer) {
         queryOnlineTotal();
@@ -135,17 +151,20 @@ abstract class CommonIntroController extends GetxController
 
   // 查看同时在看人数
   Future<void> queryOnlineTotal({bool Function()? isCurrent}) async {
-    if (!isShowOnlineTotal) {
+    if (!_needsOnlineTotal || isClosed) {
       return;
     }
     if (isCurrent?.call() == false) {
       return;
     }
+    final requestBvid = bvid;
+    final requestCid = cid.value;
     final result = await VideoHttp.onlineTotal(
-      aid: IdUtils.bv2av(bvid),
-      bvid: bvid,
-      cid: cid.value,
+      aid: IdUtils.bv2av(requestBvid),
+      bvid: requestBvid,
+      cid: requestCid,
     );
+    if (isClosed || !_needsOnlineTotal || bvid != requestBvid || cid.value != requestCid) return;
     if (isCurrent?.call() == false) {
       return;
     }
@@ -156,6 +175,7 @@ abstract class CommonIntroController extends GetxController
 
   @override
   void onClose() {
+    _fullscreenOnlineOwners.clear();
     cancelTimer();
     super.onClose();
   }

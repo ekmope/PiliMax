@@ -338,6 +338,7 @@ abstract final class GStorage {
       SettingBoxKey.banWordForRecommend,
       SettingBoxKey.banWordForRecommendUpName,
       SettingBoxKey.banWordForReply,
+      SettingBoxKey.banWordForReplyUpName,
       SettingBoxKey.banWordForZone,
       SettingBoxKey.banWordForDyn,
     ]) {
@@ -436,7 +437,7 @@ abstract final class GStorage {
       'danmakuFilterRules' =>
         value is RuleFilter
             ? {
-                'dmFilterString': value.dmFilterString,
+                'dmFilterString': value.dmFilterString.toList(),
                 'dmRegExp': value.dmRegExp.map((e) => e.pattern).toList(),
                 'dmUid': value.dmUid.toList(),
               }

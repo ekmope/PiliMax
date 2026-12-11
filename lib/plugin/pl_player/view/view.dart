@@ -45,6 +45,7 @@ import 'package:PiliMax/plugin/pl_player/models/bottom_control_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/data_status.dart';
 import 'package:PiliMax/plugin/pl_player/models/double_tap_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_mode.dart';
+import 'package:PiliMax/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliMax/plugin/pl_player/models/gesture_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_status.dart';
 import 'package:PiliMax/plugin/pl_player/models/video_fit_type.dart';
@@ -205,6 +206,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   int? tmpSubtitlePaddingB;
   StreamSubscription? _controlsListener;
+  StreamSubscription? _layoutListener;
   void _onControlChanged(bool val) {
     final visible = val && !plPlayerController.controlsLock.value;
     if (!visible) plPlayerController.clearHoverPreview();
@@ -263,6 +265,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _controlsListener = plPlayerController.showControls.listen(
       _onControlChanged,
     );
+    _layoutListener = plPlayerController.fullscreenLayout.listen((_) {
+      if (mounted) setState(() {});
+    });
 
     _transformationController = TransformationController()
       ..addListener(_onTransformChanged);
@@ -344,7 +349,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     }
 
     _doubleTapGestureRecognizer = DoubleTapGestureRecognizer()
-      ..onDoubleTapDown = _onDoubleTapDown;
+      ..onDoubleTapDown = _onDoubleTapDown
+      ..onDoubleTap = _onDoubleTap
+      ..onDoubleTapCancel = _onDoubleTapCancel;
 
     _scaleGestureRecognizer = PlayerScaleGestureRecognizer(
       debugOwner: this,
@@ -359,6 +366,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      unawaited(plPlayerController.releaseSpeedLock());
       plPlayerController.clearHoverPreview(restartControls: true);
     }
     // The native iOS PiP controller owns playback while its window is active.
@@ -414,6 +422,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   @override
   void dispose() {
+    _pendingMacFullScreenToggle = null;
     _pendingTouchFullScreenToggle = null;
     _activeTouchPointers.clear();
     plPlayerController.clearHoverPreview();
@@ -426,6 +435,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _scaleGestureRecognizer.dispose();
     _brightnessListener?.cancel();
     _controlsListener?.cancel();
+    _layoutListener?.cancel();
     _animationController.dispose();
     _transformationController
       ..removeListener(_onTransformChanged)
@@ -872,7 +882,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     height: 35,
                     padding: const EdgeInsets.only(left: 30),
                     value: speed,
-                    onTap: () => plPlayerController.setPlaybackSpeed(speed),
+                    onTap: () => plPlayerController.setManualPlaybackSpeed(speed),
                     child: Text(
                       "${speed}X",
                       style: const TextStyle(color: Colors.white, fontSize: 13),
@@ -1011,9 +1021,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
     final flag =
         isFullScreen || plPlayerController.isDesktopPip || maxWidth >= 500;
-    final List<BottomControlType> userSpecifyItemRight = [
+    List<BottomControlType> userSpecifyItemRight = [
       if (plPlayerController.showViewPoints) .viewPoints,
-      if (isNotFileSource && plPlayerController.showDmChart) .dmChart,
+      if ((isNotFileSource || plPlayerController.dmChartSource.enableLocalDensity) &&
+          plPlayerController.showDmChart) .dmChart,
       if (plPlayerController.isAnim) .superResolution,
       if (isNotFileSource && anySeason) .episode,
       if (flag) .fit,
@@ -1023,6 +1034,17 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       if (isNotFileSource && flag) .qa,
       if (!plPlayerController.isDesktopPip) .fullscreen,
     ];
+    if (plPlayerController.usesFullscreenLayout) {
+      final layout = plPlayerController.fullscreenLayout.value;
+      final available = userSpecifyItemRight.toSet();
+      userSpecifyItemRight = [
+        for (final item in layout.items(PlayerLayoutRegion.bottom))
+          if (layout.shows(item))
+            if (BottomControlType.values.byName(item.name) case final control)
+              if (available.contains(control)) control,
+        .fullscreen,
+      ];
+    }
     return PlayerBar(
       left: Row(
         mainAxisSize: .min,
@@ -1356,12 +1378,37 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   void _onDoubleTapDown(TapDownDetails details) {
+    _pendingMacFullScreenToggle = null;
     switch (details.kind) {
       case ui.PointerDeviceKind.mouse when PlatformUtils.isDesktop:
-        plPlayerController.triggerFullScreen(status: !isFullScreen);
+        final target = !isFullScreen;
+        if (Platform.isMacOS) {
+          // macOS can begin the window transition before the second click is
+          // released, causing the recognizer to lose its completed gesture.
+          _pendingMacFullScreenToggle = target;
+        } else {
+          plPlayerController.triggerFullScreen(status: target);
+        }
       default:
         onDoubleTapDownMobile(details);
     }
+  }
+
+  void _onDoubleTap() {
+    final target = _pendingMacFullScreenToggle;
+    _pendingMacFullScreenToggle = null;
+    if (target == null) return;
+    scheduleMicrotask(() {
+      if (mounted &&
+          !plPlayerController.controlsLock.value &&
+          isFullScreen != target) {
+        plPlayerController.triggerFullScreen(status: target);
+      }
+    });
+  }
+
+  void _onDoubleTapCancel() {
+    _pendingMacFullScreenToggle = null;
   }
 
   LongPressGestureRecognizer? _longPressRecognizer;
@@ -1373,14 +1420,59 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         )
         ..onLongPressStart = ((_) =>
             plPlayerController.setLongPressStatus(true))
+        ..onLongPressMoveUpdate = ((details) => plPlayerController.onLongPressMove(
+          details.offsetFromOrigin.dy,
+          context.size?.height ?? maxHeight,
+        ))
         ..onLongPressEnd = ((_) => plPlayerController.setLongPressStatus(false))
         ..onLongPressCancel = (() =>
-            plPlayerController.setLongPressStatus(false));
+            plPlayerController.setLongPressStatus(false, isCancel: true));
   late final ImmediateTapGestureRecognizer _tapGestureRecognizer;
   late final DoubleTapGestureRecognizer _doubleTapGestureRecognizer;
   late final PlayerScaleGestureRecognizer _scaleGestureRecognizer;
 
   StreamSubscription<bool>? _danmakuListener;
+
+  (IconData?, String) _speedLockToastContent = (null, '');
+
+  Widget _speedLockToast() => Obx(() {
+    final hint = plPlayerController.speedLockHint.value;
+    final ordinaryPress = plPlayerController.longPressStatus.value && hint.isNone;
+    final visible = !hint.isNone || ordinaryPress;
+    if (visible) {
+      final speed = '${plPlayerController.playbackSpeed}倍速';
+      _speedLockToastContent = switch (hint) {
+        .swipeUpToLock => (Icons.keyboard_double_arrow_up, '上滑锁定$speed'),
+        .releaseToLock => (Icons.lock_rounded, '松手锁定$speed'),
+        .lockedConfirm => (null, '已经锁定$speed'),
+        .swipeDownToUnlock => (Icons.keyboard_double_arrow_down, '下滑退出$speed'),
+        .releaseToUnlock => (Icons.lock_open_rounded, '松手退出$speed'),
+        .unlockedConfirm => (null, '已经恢复$speed'),
+        .none => (null, '$speed中'),
+      };
+    }
+    final (icon, text) = _speedLockToastContent;
+    return AnimatedOpacity(
+      curve: Curves.easeInOut,
+      opacity: visible ? 1 : 0,
+      duration: const Duration(milliseconds: 150),
+      child: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: const BoxDecoration(
+          color: Color(0x88000000),
+          borderRadius: BorderRadius.all(Radius.circular(16)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            if (icon != null) Icon(icon, size: 16, color: Colors.white),
+            Text(text, style: const TextStyle(color: Colors.white, fontSize: 13)),
+          ],
+        ),
+      ),
+    );
+  });
 
   static const _kOffsetThreshold = 25.0;
   bool _isPositionAllowed(Offset offset) {
@@ -1394,6 +1486,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   (bool, bool)? _pendingFullScreenToggle;
+  bool? _pendingMacFullScreenToggle;
   final Set<int> _activeTouchPointers = {};
   bool _isDesktopTouchPan = false;
   ({int pointer, bool target, bool wasFullScreen})?
@@ -1596,6 +1689,38 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     );
   }
 
+  Widget _buildLayoutSide(PlayerLayoutRegion region) {
+    final isLeft = region == PlayerLayoutRegion.left;
+    return ViewSafeArea(
+      left: isLeft && !plPlayerController.removeSafeArea,
+      right: !isLeft && !plPlayerController.removeSafeArea,
+      child: Align(
+        alignment: isLeft ? Alignment.centerLeft : Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 34),
+          child: Obx(() {
+            final layout = plPlayerController.fullscreenLayout.value;
+            final locked = plPlayerController.controlsLock.value;
+            final items = layout.items(region).where(
+              (item) => layout.shows(item) || (item == .lock && locked),
+            );
+            return Offstage(
+              offstage: !plPlayerController.showControls.value,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 20,
+                children: [
+                  for (final item in items)
+                    item == .lock ? _buildLockBtn() : _buildScreenshotBtn(),
+                ],
+              ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     maxWidth = widget.maxWidth;
@@ -1670,33 +1795,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       translation: isFullScreen
                           ? const Offset(0.0, 1.2)
                           : const Offset(0.0, 0.8),
-                      child: Obx(
-                        () => AnimatedOpacity(
-                          curve: Curves.easeInOut,
-                          opacity: plPlayerController.longPressStatus.value
-                              ? 1.0
-                              : 0.0,
-                          duration: const Duration(milliseconds: 150),
-                          child: Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: const BoxDecoration(
-                              color: Color(0x88000000),
-                              borderRadius: BorderRadius.all(
-                                Radius.circular(16),
-                              ),
-                            ),
-                            child: Obx(
-                              () => Text(
-                                '${plPlayerController.enableAutoLongPressSpeed ? (plPlayerController.longPressStatus.value ? plPlayerController.lastPlaybackSpeed : plPlayerController.playbackSpeed) * 2 : plPlayerController.longPressSpeed}倍速中',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: _speedLockToast(),
                     ),
                   ),
                 ),
@@ -2130,7 +2229,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   () => mounted,
                 ),
 
-              if (isFullScreen || plPlayerController.isDesktopPip) ...[
+              if (plPlayerController.usesFullscreenLayout) ...[
+                _buildLayoutSide(PlayerLayoutRegion.left),
+                _buildLayoutSide(PlayerLayoutRegion.right),
+              ] else if (isFullScreen || plPlayerController.isDesktopPip) ...[
                 // 锁
                 if (plPlayerController.showFsLockBtn && !lockBtnOnRight)
                   ViewSafeArea(

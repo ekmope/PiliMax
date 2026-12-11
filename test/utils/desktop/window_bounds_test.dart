@@ -5,6 +5,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nativeapi/nativeapi.dart' as nativeapi;
 
 void main() {
+  group('shouldMaximizeRestoredWindow', () {
+    test('fullscreen remnants and rotated oversized bounds maximize', () {
+      expect(
+        shouldMaximizeRestoredWindow(
+          const Size(1920, 1080),
+          const Size(1920, 1080),
+        ),
+        isTrue,
+      );
+      expect(
+        shouldMaximizeRestoredWindow(
+          const Size(1080, 1920),
+          const Size(1920, 1080),
+        ),
+        isTrue,
+      );
+    });
+    test('a half-screen tile or invalid geometry stays normal', () {
+      expect(
+        shouldMaximizeRestoredWindow(
+          const Size(960, 1080),
+          const Size(1920, 1080),
+        ),
+        isFalse,
+      );
+      expect(
+        shouldMaximizeRestoredWindow(const Size(1180, 720), Size.zero),
+        isFalse,
+      );
+      expect(
+        shouldMaximizeRestoredWindow(
+          const Size(double.nan, 720),
+          const Size(1920, 1080),
+        ),
+        isFalse,
+      );
+    });
+  });
   group('fitWindowSizeToWorkArea', () {
     test('小屏 1024×640：默认 1180×720 收敛到工作区', () {
       expect(

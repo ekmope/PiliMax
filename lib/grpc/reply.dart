@@ -23,6 +23,16 @@ abstract final class ReplyGrpc {
   );
   static CompiledFilterPattern replyRegExp = _initialFilter;
   static bool enableFilter = _initialFilter.isEnabled;
+  static final _initialUpNameFilter = FilterPatternCompiler.compileStoredSafely(
+    Pref.banWordForReplyUpName,
+    onError: (error, stackTrace) => Utils.reportError(
+      error,
+      stackTrace,
+      'ReplyGrpc.invalidStoredUpNamePattern',
+    ),
+  );
+  static CompiledFilterPattern replyUpNameRegExp = _initialUpNameFilter;
+  static bool enableUpNameFilter = _initialUpNameFilter.isEnabled;
   static Map<int, String> replyBlockedMids = Pref.replyBlockedMids;
   static int replyMinLevel = Pref.replyMinLevel;
   static bool keepUpOwnerReply = Pref.keepUpOwnerReply;
@@ -147,7 +157,10 @@ abstract final class ReplyGrpc {
     return _shouldBlockByAtCount(reply) ||
         _shouldBlockAtOnly(reply) ||
         (replyMinLevel > 0 && reply.member.level.toInt() < replyMinLevel) ||
-        (enableFilter && replyRegExp.hasMatch(reply.content.message));
+        (enableFilter && replyRegExp.hasMatch(reply.content.message)) ||
+        (enableUpNameFilter &&
+            reply.member.name.isNotEmpty &&
+            replyUpNameRegExp.hasMatch(reply.member.name));
   }
 
   static Future<LoadingState<MainListReply>> mainList({

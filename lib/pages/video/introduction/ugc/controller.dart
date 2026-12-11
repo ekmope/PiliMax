@@ -746,9 +746,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
         ..bvid = bvid
         ..aid = aid
         ..cid.value = cid;
-      if (fromAudioPage &&
-          audioPosition != null &&
-          audioPosition > Duration.zero) {
+      if (fromAudioPage && audioPosition != null) {
         videoDetailCtr
           ..playedTime = audioPosition
           ..defaultST = audioPosition;
@@ -975,7 +973,10 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
 
       if (episodes.isEmpty) {
         if (playRepeat == PlayRepeat.listCycle) {
-          videoDetailCtr.plPlayerController.play(repeat: true);
+          videoDetailCtr.plPlayerController.play(
+            repeat: true,
+            userInitiated: manual,
+          );
           return true;
         }
         if (playRepeat == PlayRepeat.autoPlayRelated &&

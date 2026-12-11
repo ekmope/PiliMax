@@ -28,6 +28,7 @@ import 'package:PiliMax/plugin/pl_player/models/double_tap_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/duration.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_layout.dart';
+import 'package:PiliMax/plugin/pl_player/models/toolbar_preferences.dart';
 import 'package:PiliMax/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/playback_resume.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_repeat.dart';
@@ -191,14 +192,49 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   final RxBool isFullScreen = false.obs;
   late final Rx<FullscreenLayout> fullscreenLayout = Pref.fullscreenLayout.obs;
+  late final Rx<ToolbarPreferences> toolbarPreferences =
+      Pref.toolbarPreferences.obs;
+  StreamSubscription<BoxEvent>? _toolbarSettingsSubscription;
   bool editingFullscreenLayout = false;
 
   bool get usesFullscreenLayout => isFullScreen.value && !isLive && !isPipMode;
 
   Future<void> saveFullscreenLayout(FullscreenLayout layout) async {
     await Pref.saveFullscreenLayout(layout);
-    fullscreenLayout.value = layout;
+    reloadToolbarPreferences();
   }
+
+  ToolbarScene get toolbarScene => isLive
+      ? (isFullScreen.value ? .liveFullscreen : .liveNormal)
+      : (isFullScreen.value ? .videoFullscreen : .videoNormal);
+
+  bool showToolbarItem(ToolbarItem item, {bool defaultVisible = true}) =>
+      isPipMode
+      ? defaultVisible
+      : toolbarPreferences.value.shows(
+          toolbarScene,
+          item,
+          defaultVisible: defaultVisible,
+        );
+
+  void reloadToolbarPreferences() {
+    toolbarPreferences.value = Pref.toolbarPreferences;
+    fullscreenLayout.value = Pref.fullscreenLayout;
+  }
+
+  Future<void> saveToolbarPreferences(ToolbarPreferences toolbar) async {
+    await Pref.saveToolbarPreferences(toolbar);
+    reloadToolbarPreferences();
+  }
+
+  Future<void> saveFullscreenLayoutAndToolbar(
+    FullscreenLayout layout,
+    ToolbarPreferences toolbar,
+  ) async {
+    await Pref.saveFullscreenLayoutAndToolbar(layout, toolbar);
+    reloadToolbarPreferences();
+  }
+
   final RxBool isEnteringFullScreen = false.obs;
   final RxBool isExitingFullScreen = false.obs;
 
@@ -1029,6 +1065,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // 添加一个私有构造函数
   PlPlayerController._() {
+    _toolbarSettingsSubscription = GStorage.setting
+        .watch()
+        .where(
+          (event) =>
+              event.key == SettingBoxKey.playerToolbar ||
+              event.key == SettingBoxKey.fullscreenLayout ||
+              event.key == SettingBoxKey.showFSActionItem ||
+              event.key == SettingBoxKey.showFsLockBtn ||
+              event.key == SettingBoxKey.showFsLockBtnRight ||
+              event.key == SettingBoxKey.showFsScreenshotBtn ||
+              event.key == SettingBoxKey.showBatteryLevel ||
+              event.key == SettingBoxKey.enableOnlineTotal ||
+              event.key == SettingBoxKey.enableDmCount,
+        )
+        .listen((_) => reloadToolbarPreferences());
     _sourceCoordinator = PlPlayerSourceCoordinator<Player>(
       currentPlayer: () => _videoPlayerController,
       onSourceInvalidated: _handleSourceInvalidated,
@@ -3062,12 +3113,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (knownDuration > Duration.zero && position > knownDuration) {
       position = knownDuration;
     }
-    bool isCurrent() => requestRevision == _seekRequestRevision &&
+    bool isCurrent() =>
+        requestRevision == _seekRequestRevision &&
         _isPlayerOperationCurrent(
-      generation,
-      player,
-      requireActive: true,
-    );
+          generation,
+          player,
+          requireActive: true,
+        );
     for (final listener in _seekListeners) {
       listener(position);
     }
@@ -3632,7 +3684,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// 设置长按倍速状态 live模式下禁用
   Future<void> setLongPressStatus(bool val, {bool isCancel = false}) async {
     if (longPressStatus.value == val) return;
-    if (val && (isLive || controlsLock.value || !playerStatus.isPlaying)) return;
+    if (val && (isLive || controlsLock.value || !playerStatus.isPlaying)) {
+      return;
+    }
     _cancelSpeedLockHintTimer();
     final target = val
         ? _speedLock.begin(
@@ -3649,12 +3703,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _publishSpeedLockState();
     if (val) HapticFeedback.lightImpact();
     if (target != null) await _changePlaybackSpeed(target);
-    if (!val && (speedLockHint.value == SpeedLockHint.lockedConfirm ||
-        speedLockHint.value == SpeedLockHint.unlockedConfirm)) {
+    if (!val &&
+        (speedLockHint.value == SpeedLockHint.lockedConfirm ||
+            speedLockHint.value == SpeedLockHint.unlockedConfirm)) {
       HapticFeedback.mediumImpact();
       final hint = speedLockHint.value;
       _speedLockHintTimer = Timer(const Duration(seconds: 2), () {
-        if (speedLockHint.value == hint) speedLockHint.value = SpeedLockHint.none;
+        if (speedLockHint.value == hint) {
+          speedLockHint.value = SpeedLockHint.none;
+        }
       });
     }
   }
@@ -4049,6 +4106,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     _playerCount = 0;
+    unawaited(_toolbarSettingsSubscription?.cancel());
+    _toolbarSettingsSubscription = null;
     _pipCaptureRequest++;
     _pipReadyRequest++;
     _disposePipTransitionImage(_pipTransitionFrame);

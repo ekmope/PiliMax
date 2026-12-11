@@ -8,9 +8,11 @@ import 'package:PiliMax/common/widgets/marquee.dart';
 import 'package:PiliMax/pages/live_room/controller.dart';
 import 'package:PiliMax/pages/setting/models/play_settings.dart'
     show showPlayerVolumeDialog;
+import 'package:PiliMax/pages/setting/pages/toolbar_settings.dart';
 import 'package:PiliMax/pages/video/widgets/header_control.dart';
 import 'package:PiliMax/pages/video/widgets/header_mixin.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
+import 'package:PiliMax/plugin/pl_player/models/toolbar_preferences.dart';
 import 'package:PiliMax/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliMax/services/shutdown_timer_service.dart'
     show shutdownTimerService;
@@ -68,13 +70,42 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
   @override
   bool get isPortrait => widget.isPortrait;
 
+  bool _shows(ToolbarItem item, {bool defaultVisible = true}) =>
+      plPlayerController.showToolbarItem(item, defaultVisible: defaultVisible);
+
+  bool get _supportsPip =>
+      (Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
+      (Platform.isIOS && IOSPipHelper.isAvailable) ||
+      (PlatformUtils.isDesktop && !isFullScreen);
+
+  void _enterPip() {
+    if (PlatformUtils.isDesktop) {
+      plPlayerController.toggleDesktopPip();
+    } else {
+      plPlayerController.enterPip();
+    }
+  }
+
+  void _showSleepTimer() => shutdownTimerService.showScheduleExitDialog(
+    context,
+    isFullScreen: isFullScreen,
+    isLive: true,
+  );
+
   @override
   Widget build(BuildContext context) {
     final isFullScreen = this.isFullScreen;
     showCurrTimeIfNeeded(isFullScreen);
     final liveController = widget.liveController;
-    final showCastButton =
-        PlatformUtils.isDesktop || !MediaQuery.isPortraitOf(context);
+    final showCastButton = _shows(
+      ToolbarItem.cast,
+      defaultVisible:
+          PlatformUtils.isDesktop || !MediaQuery.isPortraitOf(context),
+    );
+    final showSendDm = _shows(
+      ToolbarItem.sendDm,
+      defaultVisible: isFullScreen || PlatformUtils.isDesktop,
+    );
     Widget child;
     child = Obx(
       key: titleKey,
@@ -93,21 +124,24 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           child,
-          Row(
-            spacing: 10,
-            children: [
-              if (widget.upName case final upName?)
-                Text(
-                  upName,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.white,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 10,
+              children: [
+                if (widget.upName case final upName?)
+                  Text(
+                    upName,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Colors.white,
+                    ),
                   ),
-                ),
-              liveController.watchedWidget,
-              widget.onlineWidget,
-              liveController.timeWidget,
-            ],
+                liveController.watchedWidget,
+                widget.onlineWidget,
+                liveController.timeWidget,
+              ],
+            ),
           ),
         ],
       );
@@ -119,247 +153,342 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
       primary: false,
       automaticallyImplyLeading: false,
       titleSpacing: 14,
-      title: Row(
-        children: [
-          if (isFullScreen || plPlayerController.isDesktopPip)
-            ComBtn(
-              height: 30,
-              tooltip: '返回',
-              icon: const Icon(FontAwesomeIcons.arrowLeft, size: 15),
-              onTap: () {
-                if (plPlayerController.isDesktopPip) {
-                  plPlayerController.exitDesktopPip();
-                } else {
-                  plPlayerController.triggerFullScreen(status: false);
-                }
-              },
-            ),
-          child,
-          ...?timeBatteryWidgets,
-          const SizedBox(width: 10),
-          if (PlatformUtils.isDesktop && !plPlayerController.isDesktopPip)
-            Obx(() {
-              final isAlwaysOnTop = plPlayerController.isAlwaysOnTop.value;
-              return ComBtn(
+      title: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            if (isFullScreen || plPlayerController.isDesktopPip)
+              ComBtn(
                 height: 30,
-                tooltip: '${isAlwaysOnTop ? '取消' : ''}置顶',
-                icon: isAlwaysOnTop
-                    ? const Icon(
-                        size: 18,
-                        Icons.push_pin,
-                        color: Colors.white,
-                      )
-                    : const Icon(
-                        size: 18,
-                        Icons.push_pin_outlined,
-                        color: Colors.white,
-                      ),
-                onTap: () => plPlayerController.setAlwaysOnTop(!isAlwaysOnTop),
-              );
-            }),
-          if (isFullScreen || PlatformUtils.isDesktop)
-            ComBtn(
-              height: 30,
-              tooltip: '发弹幕',
-              icon: const Icon(
-                size: 18,
-                Icons.comment_outlined,
-                color: Colors.white,
+                tooltip: '返回',
+                icon: const Icon(FontAwesomeIcons.arrowLeft, size: 15),
+                onTap: () {
+                  if (plPlayerController.isDesktopPip) {
+                    plPlayerController.exitDesktopPip();
+                  } else {
+                    plPlayerController.triggerFullScreen(status: false);
+                  }
+                },
               ),
-              onTap: widget.onSendDanmaku,
-            ),
-          if ((Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
-              (Platform.isIOS && IOSPipHelper.isAvailable) ||
-              (PlatformUtils.isDesktop && !isFullScreen))
-            ComBtn(
-              height: 30,
-              tooltip: '画中画',
-              onTap: () {
-                if (PlatformUtils.isDesktop) {
-                  plPlayerController.toggleDesktopPip();
-                } else {
-                  plPlayerController.enterPip();
-                }
-              },
-              icon: const Icon(
-                size: 18,
-                Icons.picture_in_picture_outlined,
-                color: Colors.white,
+            child,
+            ...?timeBatteryWidgets,
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth * 0.65,
               ),
-            ),
-          if (showCastButton)
-            ComBtn(
-              height: 30,
-              tooltip: '投屏',
-              onTap: liveController.onCast,
-              icon: const Icon(
-                size: 18,
-                Icons.cast,
-                color: Colors.white,
-              ),
-            ),
-          Obx(
-            () {
-              final onlyPlayAudio = plPlayerController.onlyPlayAudio.value;
-              return ComBtn(
-                height: 30,
-                tooltip: '仅播放音频',
-                onTap: widget.onPlayAudio,
-                icon: onlyPlayAudio
-                    ? const Icon(
-                        size: 18,
-                        MdiIcons.musicCircle,
-                        color: Colors.white,
-                      )
-                    : const Icon(
-                        size: 18,
-                        MdiIcons.musicCircleOutline,
-                        color: Colors.white,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (PlatformUtils.isDesktop &&
+                        !plPlayerController.isDesktopPip &&
+                        _shows(ToolbarItem.pin))
+                      Obx(() {
+                        final isAlwaysOnTop =
+                            plPlayerController.isAlwaysOnTop.value;
+                        return ComBtn(
+                          height: 30,
+                          tooltip: '${isAlwaysOnTop ? '取消' : ''}置顶',
+                          icon: isAlwaysOnTop
+                              ? const Icon(
+                                  size: 18,
+                                  Icons.push_pin,
+                                  color: Colors.white,
+                                )
+                              : const Icon(
+                                  size: 18,
+                                  Icons.push_pin_outlined,
+                                  color: Colors.white,
+                                ),
+                          onTap: () =>
+                              plPlayerController.setAlwaysOnTop(!isAlwaysOnTop),
+                        );
+                      }),
+                    if (showSendDm)
+                      ComBtn(
+                        height: 30,
+                        tooltip: '发弹幕',
+                        icon: const Icon(
+                          size: 18,
+                          Icons.comment_outlined,
+                          color: Colors.white,
+                        ),
+                        onTap: widget.onSendDanmaku,
                       ),
-              );
-            },
-          ),
-          if (PlatformUtils.isMobile)
-            Obx(() {
-              final continuePlayInBackground =
-                  plPlayerController.continuePlayInBackground.value;
-              return ComBtn(
-                height: 30,
-                tooltip: '${continuePlayInBackground ? '关闭' : ''}后台播放',
-                onTap: liveController.toggleBackgroundPlay,
-                icon: continuePlayInBackground
-                    ? const Icon(
-                        size: 18,
-                        Icons.play_circle,
-                        color: Colors.white,
-                      )
-                    : const Icon(
-                        size: 18,
-                        Icons.play_circle_outline,
-                        color: Colors.white,
+                    if (_supportsPip && _shows(ToolbarItem.pip))
+                      ComBtn(
+                        height: 30,
+                        tooltip: '画中画',
+                        onTap: _enterPip,
+                        icon: const Icon(
+                          size: 18,
+                          Icons.picture_in_picture_outlined,
+                          color: Colors.white,
+                        ),
                       ),
-              );
-            }),
-          ComBtn(
-            height: 30,
-            tooltip: '定时关闭',
-            onTap: () => shutdownTimerService.showScheduleExitDialog(
-              context,
-              isFullScreen: isFullScreen,
-              isLive: true,
-            ),
-            icon: const Icon(
-              size: 18,
-              Icons.schedule,
-              color: Colors.white,
-            ),
-          ),
-          if (plPlayerController.videoPlayerController case final player?)
-            SizedBox.square(
-              dimension: 30,
-              child: PopupMenuButton(
-                iconSize: 18,
-                padding: .zero,
-                iconColor: Colors.white,
-                itemBuilder: (context) => [
-                  if (!plPlayerController.isDesktopPip &&
-                      !plPlayerController.isPipMode)
-                    PopupMenuItem(
-                      height: 42,
-                      onTap: () {
-                        SchedulerBinding.instance.addPostFrameCallback((_) {
-                          if (!mounted) return;
-                          final request = liveController.onRequestInAppPip
-                              ?.call();
-                          if (request != null) unawaited(request);
-                        });
-                      },
-                      child: const Row(
-                        spacing: 8,
-                        children: [
-                          Icon(Icons.picture_in_picture_alt_outlined, size: 20),
-                          Text('应用内画中画', style: TextStyle(fontSize: 14)),
-                        ],
+                    if (showCastButton)
+                      ComBtn(
+                        height: 30,
+                        tooltip: '投屏',
+                        onTap: liveController.onCast,
+                        icon: const Icon(
+                          size: 18,
+                          Icons.cast,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                  PopupMenuItem(
-                    height: 35,
-                    onTap: _showLiveStreamDialog,
-                    child: const Row(
-                      spacing: 8,
-                      children: [
-                        Icon(Icons.alt_route, size: 17),
-                        Text('切换路线', style: TextStyle(fontSize: 14)),
-                      ],
-                    ),
-                  ),
-                  if (!showCastButton)
-                    PopupMenuItem(
-                      height: 42,
-                      onTap: liveController.onCast,
-                      child: const Row(
-                        spacing: 8,
-                        children: [
-                          Icon(Icons.cast, size: 20),
-                          Text('投屏', style: TextStyle(fontSize: 14)),
-                        ],
+                    if (_shows(ToolbarItem.audio))
+                      Obx(
+                        () {
+                          final onlyPlayAudio =
+                              plPlayerController.onlyPlayAudio.value;
+                          return ComBtn(
+                            height: 30,
+                            tooltip: '仅播放音频',
+                            onTap: widget.onPlayAudio,
+                            icon: onlyPlayAudio
+                                ? const Icon(
+                                    size: 18,
+                                    MdiIcons.musicCircle,
+                                    color: Colors.white,
+                                  )
+                                : const Icon(
+                                    size: 18,
+                                    MdiIcons.musicCircleOutline,
+                                    color: Colors.white,
+                                  ),
+                          );
+                        },
                       ),
-                    ),
-                  PopupMenuItem(
-                    height: 35,
-                    child: const Row(
-                      spacing: 8,
-                      children: [
-                        Icon(Icons.info_outline, size: 17),
-                        Text('播放信息', style: TextStyle(fontSize: 14)),
-                      ],
-                    ),
-                    onTap: () => HeaderControlState.showPlayerInfo(
-                      context,
-                      player: player,
-                    ),
-                  ),
-                  if (!plPlayerController.onlyPlayAudio.value)
-                    PopupMenuItem(
-                      height: 42,
-                      onTap: showVideoPictureParameters,
-                      child: const Row(
-                        spacing: 8,
-                        children: [
-                          Icon(Icons.tune, size: 20),
-                          Text('视频参数', style: TextStyle(fontSize: 14)),
-                        ],
+                    if (PlatformUtils.isMobile &&
+                        _shows(ToolbarItem.background))
+                      Obx(() {
+                        final continuePlayInBackground =
+                            plPlayerController.continuePlayInBackground.value;
+                        return ComBtn(
+                          height: 30,
+                          tooltip:
+                              '${continuePlayInBackground ? '关闭' : ''}后台播放',
+                          onTap: liveController.toggleBackgroundPlay,
+                          icon: continuePlayInBackground
+                              ? const Icon(
+                                  size: 18,
+                                  Icons.play_circle,
+                                  color: Colors.white,
+                                )
+                              : const Icon(
+                                  size: 18,
+                                  Icons.play_circle_outline,
+                                  color: Colors.white,
+                                ),
+                        );
+                      }),
+                    if (_shows(ToolbarItem.sleep))
+                      ComBtn(
+                        height: 30,
+                        tooltip: '定时关闭',
+                        onTap: _showSleepTimer,
+                        icon: const Icon(
+                          size: 18,
+                          Icons.schedule,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                  if (PlatformUtils.isMobile)
-                    PopupMenuItem(
-                      height: 35,
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          const Icon(Icons.volume_up, size: 17),
-                          Text(
-                            Pref.enableAppVolume
-                                ? '应用内音量开启时不生效'
-                                : '播放器音量: ${Pref.playerVolume.toStringAsFixed(0)}%',
-                            style: const TextStyle(fontSize: 14),
+                    if (_shows(ToolbarItem.more))
+                      if (plPlayerController.videoPlayerController
+                          case final player?)
+                        SizedBox.square(
+                          dimension: 30,
+                          child: PopupMenuButton(
+                            tooltip: '更多',
+                            iconSize: 18,
+                            padding: .zero,
+                            iconColor: Colors.white,
+                            itemBuilder: (context) => [
+                              PopupMenuItem(
+                                height: 42,
+                                onTap: () => showToolbarSettings(
+                                  this.context,
+                                  initialScene: plPlayerController.toolbarScene,
+                                ),
+                                child: const Row(
+                                  spacing: 8,
+                                  children: [
+                                    Icon(Icons.tune, size: 20),
+                                    Text(
+                                      '顶部工具栏项目',
+                                      style: TextStyle(fontSize: 14),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (PlatformUtils.isDesktop &&
+                                  !plPlayerController.isDesktopPip &&
+                                  !_shows(ToolbarItem.pin))
+                                PopupMenuItem(
+                                  onTap: () =>
+                                      plPlayerController.setAlwaysOnTop(
+                                        !plPlayerController.isAlwaysOnTop.value,
+                                      ),
+                                  child: Text(
+                                    '${plPlayerController.isAlwaysOnTop.value ? '取消' : ''}窗口置顶',
+                                  ),
+                                ),
+                              if (!plPlayerController.isDesktopPip &&
+                                  !plPlayerController.isPipMode)
+                                PopupMenuItem(
+                                  height: 42,
+                                  onTap: () {
+                                    SchedulerBinding.instance
+                                        .addPostFrameCallback((_) {
+                                          if (!mounted) return;
+                                          final request = liveController
+                                              .onRequestInAppPip
+                                              ?.call();
+                                          if (request != null) {
+                                            unawaited(request);
+                                          }
+                                        });
+                                  },
+                                  child: const Row(
+                                    spacing: 8,
+                                    children: [
+                                      Icon(
+                                        Icons.picture_in_picture_alt_outlined,
+                                        size: 20,
+                                      ),
+                                      Text(
+                                        '应用内画中画',
+                                        style: TextStyle(fontSize: 14),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              PopupMenuItem(
+                                height: 35,
+                                onTap: _showLiveStreamDialog,
+                                child: const Row(
+                                  spacing: 8,
+                                  children: [
+                                    Icon(Icons.alt_route, size: 17),
+                                    Text(
+                                      '切换路线',
+                                      style: TextStyle(fontSize: 14),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!showCastButton)
+                                PopupMenuItem(
+                                  height: 42,
+                                  onTap: liveController.onCast,
+                                  child: const Row(
+                                    spacing: 8,
+                                    children: [
+                                      Icon(Icons.cast, size: 20),
+                                      Text(
+                                        '投屏',
+                                        style: TextStyle(fontSize: 14),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              if (!_shows(ToolbarItem.audio))
+                                PopupMenuItem(
+                                  onTap: widget.onPlayAudio,
+                                  child: const Text('切换仅播放音频'),
+                                ),
+                              if (PlatformUtils.isMobile &&
+                                  !_shows(ToolbarItem.background))
+                                PopupMenuItem(
+                                  onTap: liveController.toggleBackgroundPlay,
+                                  child: Text(
+                                    '${plPlayerController.continuePlayInBackground.value ? '关闭' : '开启'}后台播放',
+                                  ),
+                                ),
+                              if (!_shows(ToolbarItem.sleep))
+                                PopupMenuItem(
+                                  onTap: _showSleepTimer,
+                                  child: const Text('定时关闭'),
+                                ),
+                              if (!showSendDm)
+                                PopupMenuItem(
+                                  onTap: widget.onSendDanmaku,
+                                  child: const Text('发弹幕'),
+                                ),
+                              if (_supportsPip && !_shows(ToolbarItem.pip))
+                                PopupMenuItem(
+                                  onTap: _enterPip,
+                                  child: const Text('画中画'),
+                                ),
+                              PopupMenuItem(
+                                height: 35,
+                                child: const Row(
+                                  spacing: 8,
+                                  children: [
+                                    Icon(Icons.info_outline, size: 17),
+                                    Text(
+                                      '播放信息',
+                                      style: TextStyle(fontSize: 14),
+                                    ),
+                                  ],
+                                ),
+                                onTap: () => HeaderControlState.showPlayerInfo(
+                                  context,
+                                  player: player,
+                                ),
+                              ),
+                              if (!plPlayerController.onlyPlayAudio.value)
+                                PopupMenuItem(
+                                  height: 42,
+                                  onTap: showVideoPictureParameters,
+                                  child: const Row(
+                                    spacing: 8,
+                                    children: [
+                                      Icon(Icons.tune, size: 20),
+                                      Text(
+                                        '视频参数',
+                                        style: TextStyle(fontSize: 14),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              if (PlatformUtils.isMobile)
+                                PopupMenuItem(
+                                  height: 35,
+                                  child: Row(
+                                    spacing: 8,
+                                    children: [
+                                      const Icon(Icons.volume_up, size: 17),
+                                      Text(
+                                        Pref.enableAppVolume
+                                            ? '应用内音量开启时不生效'
+                                            : '播放器音量: ${Pref.playerVolume.toStringAsFixed(0)}%',
+                                        style: const TextStyle(fontSize: 14),
+                                      ),
+                                    ],
+                                  ),
+                                  onTap: () => showPlayerVolumeDialog(
+                                    context,
+                                    () {},
+                                    onChanged: (value) => widget
+                                        .plPlayerController
+                                        .setVolumeCapped(
+                                          player,
+                                          value / 100,
+                                        ),
+                                  ),
+                                ),
+                            ],
                           ),
-                        ],
-                      ),
-                      onTap: () => showPlayerVolumeDialog(
-                        context,
-                        () {},
-                        onChanged: (value) =>
-                            widget.plPlayerController.setVolumeCapped(
-                              player,
-                              value / 100,
-                            ),
-                      ),
-                    ),
-                ],
+                        ),
+                  ],
+                ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

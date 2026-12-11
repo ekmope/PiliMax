@@ -14,11 +14,14 @@ import 'package:PiliMax/pilimax/utils/filter_pattern_compiler.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts/account.dart';
 import 'package:PiliMax/pilimax/services/settings_transfer_service.dart';
+import 'package:PiliMax/plugin/pl_player/models/fullscreen_layout.dart';
+import 'package:PiliMax/plugin/pl_player/models/toolbar_preferences.dart';
 import 'package:PiliMax/utils/accounts/account_adapter.dart';
 import 'package:PiliMax/pilimax/utils/accounts/account_storage.dart';
 import 'package:PiliMax/utils/accounts/account_type_adapter.dart';
 import 'package:PiliMax/utils/accounts/cookie_jar_adapter.dart';
 import 'package:PiliMax/utils/path_utils.dart';
+import 'package:PiliMax/utils/platform_utils.dart';
 import 'package:PiliMax/utils/set_int_adapter.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/pilimax/utils/storage_init_resource_tracker.dart';
@@ -367,6 +370,11 @@ abstract final class GStorage {
     final settingSnapshot = setting.toMap();
     final videoSnapshot = video.toMap();
     final localCacheSnapshot = localCache.toMap();
+    _syncImportedToolbarVisibility(
+      settingValues,
+      settingSnapshot,
+      replaceExisting: replaceExisting,
+    );
     try {
       if (replaceExisting) {
         await _replaceBox(setting, settingValues);
@@ -398,6 +406,51 @@ abstract final class GStorage {
       }
       Error.throwWithStackTrace(error, stackTrace);
     }
+  }
+
+  /// Older backups only know the fullscreen layout or its action-row switch.
+  /// During a merge, synchronize just those imported visibility choices so
+  /// existing explicit toolbar overrides cannot silently mask the import.
+  static void _syncImportedToolbarVisibility(
+    Map<dynamic, dynamic> imported,
+    Map<dynamic, dynamic> previous, {
+    required bool replaceExisting,
+  }) {
+    if (replaceExisting ||
+        imported.containsKey(SettingBoxKey.playerToolbar) ||
+        !previous.containsKey(SettingBoxKey.playerToolbar)) {
+      return;
+    }
+    final fallback = FullscreenLayout.defaults(
+      isMobile: PlatformUtils.isMobile,
+    );
+    var toolbar = ToolbarPreferences.fromJson(
+      previous[SettingBoxKey.playerToolbar],
+      legacyFullscreen: FullscreenLayout.fromJson(
+        previous[SettingBoxKey.fullscreenLayout],
+        fallback: fallback,
+      ),
+    );
+    final layout = imported[SettingBoxKey.fullscreenLayout];
+    if (layout is Map && layout['version'] == 1 && layout['hidden'] is List) {
+      toolbar = toolbar.withFullscreenLayout(
+        FullscreenLayout.fromJson(layout, fallback: fallback),
+      );
+    } else if (imported[SettingBoxKey.showFSActionItem]
+        case final bool visible) {
+      for (final entry in toolbarLayoutControls.entries) {
+        if (entry.value.region == PlayerLayoutRegion.actions) {
+          toolbar = toolbar.set(
+            ToolbarScene.videoFullscreen,
+            entry.key,
+            visible,
+          );
+        }
+      }
+    } else {
+      return;
+    }
+    imported[SettingBoxKey.playerToolbar] = toolbar.toJson();
   }
 
   static Future<void> _replaceBox(Box box, Map<dynamic, dynamic> values) async {

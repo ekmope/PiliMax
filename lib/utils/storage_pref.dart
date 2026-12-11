@@ -36,6 +36,7 @@ import 'package:PiliMax/plugin/pl_player/models/audio_output_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/bottom_progress_behavior.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_layout.dart';
+import 'package:PiliMax/plugin/pl_player/models/toolbar_preferences.dart';
 import 'package:PiliMax/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliMax/utils/extension/iterable_ext.dart';
@@ -1161,7 +1162,7 @@ abstract final class Pref {
   static bool get hasFullscreenLayout =>
       _setting.containsKey(SettingBoxKey.fullscreenLayout);
 
-  static FullscreenLayout get fullscreenLayout {
+  static FullscreenLayout get _storedFullscreenLayout {
     final legacy = FullscreenLayout.legacy(
       isMobile: PlatformUtils.isMobile,
       showActions: showFSActionItem,
@@ -1180,8 +1181,31 @@ abstract final class Pref {
     );
   }
 
+  static ToolbarPreferences get toolbarPreferences =>
+      ToolbarPreferences.fromJson(
+        _setting.get(SettingBoxKey.playerToolbar),
+        legacyFullscreen: _storedFullscreenLayout,
+      );
+
+  static FullscreenLayout get fullscreenLayout =>
+      toolbarPreferences.applyToFullscreen(_storedFullscreenLayout);
+
   static Future<void> saveFullscreenLayout(FullscreenLayout layout) =>
-      _setting.put(SettingBoxKey.fullscreenLayout, layout.toJson());
+      saveFullscreenLayoutAndToolbar(layout, toolbarPreferences);
+
+  static Future<void> saveFullscreenLayoutAndToolbar(
+    FullscreenLayout layout,
+    ToolbarPreferences toolbar,
+  ) {
+    final synced = toolbar.withFullscreenLayout(layout);
+    return _setting.putAll({
+      SettingBoxKey.fullscreenLayout: layout.toJson(),
+      SettingBoxKey.playerToolbar: synced.toJson(),
+    });
+  }
+
+  static Future<void> saveToolbarPreferences(ToolbarPreferences toolbar) =>
+      _setting.put(SettingBoxKey.playerToolbar, toolbar.toJson());
 
   static bool get enableShrinkVideoSize =>
       _setting.get(SettingBoxKey.enableShrinkVideoSize, defaultValue: true);

@@ -28,6 +28,7 @@ import 'package:PiliMax/pilimax/pages/ai_chat/view.dart';
 import 'package:PiliMax/pages/live_room/controller.dart';
 import 'package:PiliMax/pages/common/common_intro_controller.dart';
 import 'package:PiliMax/pages/danmaku/view.dart';
+import 'package:PiliMax/pages/setting/pages/toolbar_settings.dart';
 import 'package:PiliMax/pages/episode_panel/view.dart';
 import 'package:PiliMax/pages/video/ai_conclusion/view.dart';
 import 'package:PiliMax/pages/video/controller.dart';
@@ -62,6 +63,7 @@ import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_status.dart';
+import 'package:PiliMax/plugin/pl_player/models/toolbar_preferences.dart';
 import 'package:PiliMax/plugin/pl_player/utils/fullscreen.dart';
 import 'package:PiliMax/plugin/pl_player/view/view.dart';
 import 'package:PiliMax/pilimax/services/live_pip_overlay_service.dart';
@@ -2747,8 +2749,8 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
 
     // Only the audio page writes this handoff. Ordinary child-page returns
     // leave the current player position untouched.
-    final audioSyncPosition =
-        videoDetailController.consumePendingAudioSyncPosition();
+    final audioSyncPosition = videoDetailController
+        .consumePendingAudioSyncPosition();
 
     // 检查并恢复播放器实例
     // 场景：1. 播放器被销毁（小窗关闭） 2. 播放器被抢占（在其它页面播放了新的视频/直播）
@@ -3108,27 +3110,31 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
               Center(child: playBtn),
               Align(
                 alignment: .centerRight,
-                child: videoDetailController.playedTime == null
-                    ? _moreBtn(themeData.colorScheme.onSurface)
-                    : SizedBox(
-                        width: 42,
-                        height: 34,
-                        child: IconButton(
-                          tooltip: "更多设置",
-                          style: const ButtonStyle(
-                            padding: WidgetStatePropertyAll(EdgeInsets.zero),
-                          ),
-                          onPressed: () =>
-                              (videoDetailController.headerCtrKey.currentState
-                                      as HeaderControlState?)
-                                  ?.showSettingSheet(),
-                          icon: Icon(
-                            Icons.more_vert_outlined,
-                            size: 19,
-                            color: themeData.colorScheme.onSurface,
+                child: Obx(
+                  () => !_showCoverToolbarMore
+                      ? const SizedBox.shrink()
+                      : videoDetailController.playedTime == null
+                      ? _moreBtn(themeData.colorScheme.onSurface)
+                      : SizedBox(
+                          width: 42,
+                          height: 34,
+                          child: IconButton(
+                            tooltip: "更多设置",
+                            style: const ButtonStyle(
+                              padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                            ),
+                            onPressed: () =>
+                                (videoDetailController.headerCtrKey.currentState
+                                        as HeaderControlState?)
+                                    ?.showSettingSheet(),
+                            icon: Icon(
+                              Icons.more_vert_outlined,
+                              size: 19,
+                              color: themeData.colorScheme.onSurface,
+                            ),
                           ),
                         ),
-                      ),
+                ),
               ),
             ],
           ),
@@ -3542,6 +3548,14 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     );
   }
 
+  bool get _showCoverToolbarMore {
+    final controller = videoDetailController.plPlayerController;
+    // Keep an Rx dependency even when PiP retains the legacy toolbar.
+    final preferences = controller.toolbarPreferences.value;
+    return controller.isPipMode ||
+        preferences.shows(ToolbarScene.videoNormal, ToolbarItem.more);
+  }
+
   Widget get manualPlayerWidget => Obx(() {
     if (!videoDetailController.autoPlay) {
       return Stack(
@@ -3592,10 +3606,13 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
                 ],
               ),
               actions: [
-                _moreBtn(
-                  Colors.white,
-                  shadows: const [Shadow(blurRadius: 1.5, color: Colors.black)],
-                ),
+                if (_showCoverToolbarMore)
+                  _moreBtn(
+                    Colors.white,
+                    shadows: const [
+                      Shadow(blurRadius: 1.5, color: Colors.black),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -3618,6 +3635,13 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       StaticPopupMenuButton(
         icon: Icon(size: 22, Icons.more_vert, color: color, shadows: shadows),
         itemBuilder: (BuildContext context) => <PopupMenuEntry>[
+          PopupMenuItem(
+            onTap: () => showToolbarSettings(
+              this.context,
+              initialScene: ToolbarScene.videoNormal,
+            ),
+            child: const Text('播放器顶部工具栏项目'),
+          ),
           if (_canAdjustPageRatio)
             PopupMenuItem(
               onTap: _showPageRatio,

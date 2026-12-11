@@ -6,6 +6,7 @@ import 'package:PiliMax/models/common/super_chat_type.dart';
 import 'package:PiliMax/models/common/video/subtitle_pref_type.dart';
 import 'package:PiliMax/pages/setting/models/model.dart';
 import 'package:PiliMax/pages/setting/pages/fullscreen_sc.dart';
+import 'package:PiliMax/pages/setting/pages/toolbar_settings.dart';
 import 'package:PiliMax/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/pages/setting/widgets/slider_dialog.dart';
@@ -26,6 +27,12 @@ import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 List<SettingsModel> get playSettings => [
+  NormalModel(
+    title: '播放器顶部工具栏项目',
+    subtitle: '分别设置视频、直播在全屏与非全屏时显示的操作按钮',
+    leading: const Icon(Icons.tune),
+    onTap: (context, _) => showToolbarSettings(context),
+  ),
   const SwitchModel(
     title: '弹幕开关',
     subtitle: '是否展示弹幕',

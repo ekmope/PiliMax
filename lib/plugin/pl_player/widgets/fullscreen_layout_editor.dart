@@ -3,6 +3,7 @@ import 'package:PiliMax/common/widgets/player_bar.dart';
 import 'package:PiliMax/common/widgets/progress_bar/audio_video_progress_bar.dart';
 import 'package:PiliMax/common/widgets/view_safe_area.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_layout.dart';
+import 'package:PiliMax/plugin/pl_player/models/toolbar_preferences.dart';
 import 'package:PiliMax/plugin/pl_player/widgets/player_control_face.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/services.dart';
@@ -32,6 +33,8 @@ class FullscreenLayoutEditor extends StatefulWidget {
     required this.isMobile,
     required this.supportsPip,
     required this.onSave,
+    this.initialToolbar,
+    this.onSaveWithToolbar,
     this.title = '视频标题',
     this.removeSafeArea = false,
   });
@@ -40,6 +43,12 @@ class FullscreenLayoutEditor extends StatefulWidget {
   final bool isMobile;
   final bool supportsPip;
   final Future<void> Function(FullscreenLayout layout) onSave;
+  final ToolbarPreferences? initialToolbar;
+  final Future<void> Function(
+    FullscreenLayout layout,
+    ToolbarPreferences toolbar,
+  )?
+  onSaveWithToolbar;
   final String title;
   final bool removeSafeArea;
 
@@ -49,6 +58,8 @@ class FullscreenLayoutEditor extends StatefulWidget {
 
 class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
   late FullscreenLayout _draft = widget.initial;
+  late ToolbarPreferences _toolbarDraft =
+      widget.initialToolbar ?? ToolbarPreferences.defaults();
   bool _saving = false;
   String? _error;
   PlayerLayoutControl? _dragging;
@@ -92,7 +103,11 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
       _error = null;
     });
     try {
-      await widget.onSave(_draft);
+      if (widget.onSaveWithToolbar case final save?) {
+        await save(_draft, _toolbarDraft);
+      } else {
+        await widget.onSave(_draft);
+      }
       if (!mounted) return;
       if (route?.isCurrent == true) {
         Navigator.of(context).pop();
@@ -121,7 +136,11 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
     });
   }
 
-  Widget _check(PlayerLayoutControl item, Widget child, {bool feedback = false}) {
+  Widget _check(
+    PlayerLayoutControl item,
+    Widget child, {
+    bool feedback = false,
+  }) {
     final selected = _draft.shows(item);
     return Semantics(
       key: feedback ? null : ValueKey('layout-${item.name}'),
@@ -149,7 +168,9 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
                         border: Border.all(
                           color: selected ? Colors.white70 : Colors.white30,
                         ),
-                        borderRadius: const BorderRadius.all(Radius.circular(5)),
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(5),
+                        ),
                       ),
                     ),
                   ),
@@ -160,7 +181,10 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
                 right: 0,
                 child: IgnorePointer(
                   child: DecoratedBox(
-                    decoration: const BoxDecoration(color: Colors.black, shape: BoxShape.circle),
+                    decoration: const BoxDecoration(
+                      color: Colors.black,
+                      shape: BoxShape.circle,
+                    ),
                     child: Icon(
                       selected ? Icons.check_circle : Icons.circle_outlined,
                       color: selected ? _accent : Colors.white70,
@@ -264,7 +288,9 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
             ? null
             : DecoratedBox(
                 decoration: BoxDecoration(
-                  border: Border.all(color: candidates.isEmpty ? Colors.white38 : _accent),
+                  border: Border.all(
+                    color: candidates.isEmpty ? Colors.white38 : _accent,
+                  ),
                   borderRadius: const BorderRadius.all(Radius.circular(5)),
                 ),
               ),
@@ -280,7 +306,11 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
       if (items.isEmpty) _endSlot(region),
     ];
     return side
-        ? Column(mainAxisSize: MainAxisSize.min, spacing: 20, children: children)
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 20,
+            children: children,
+          )
         : Row(mainAxisSize: MainAxisSize.min, children: children);
   }
 
@@ -302,6 +332,72 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
     child: SizedBox(width: width, height: 34, child: child),
   );
 
+  Widget _toolbarControl(
+    ToolbarItem item,
+    IconData icon, {
+    bool defaultVisible = true,
+  }) {
+    if (widget.onSaveWithToolbar == null) {
+      return _fixed(Icon(icon, size: 19, color: Colors.white), item.label);
+    }
+    final selected = _toolbarDraft.shows(
+      ToolbarScene.videoFullscreen,
+      item,
+      defaultVisible: defaultVisible,
+    );
+    return Semantics(
+      key: ValueKey('toolbar-${item.name}'),
+      label: '显示${item.label}',
+      toggled: selected,
+      button: true,
+      child: Tooltip(
+        message: '${selected ? '隐藏' : '显示'}${item.label}',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _saving
+              ? null
+              : () => setState(() {
+                  _toolbarDraft = _toolbarDraft.set(
+                    ToolbarScene.videoFullscreen,
+                    item,
+                    !selected,
+                  );
+                }),
+          child: Container(
+            width: 42,
+            height: 34,
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: selected ? Colors.white70 : Colors.white30,
+              ),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Stack(
+              children: [
+                Center(
+                  child: Opacity(
+                    opacity: selected ? 1 : 0.35,
+                    child: Icon(icon, size: 19, color: Colors.white),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: Icon(
+                    selected ? Icons.check_circle : Icons.circle_outlined,
+                    size: 12,
+                    color: selected ? _accent : Colors.white70,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _header() {
     final header = _draft.items(PlayerLayoutRegion.header);
     final right = <Widget>[
@@ -310,94 +406,163 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
         const SizedBox(width: 2),
         _standalone(PlayerLayoutControl.clock),
       ],
-      for (final item in header.take(3).where(_supported)) _slot(item, PlayerLayoutRegion.header),
-      _fixed(const Icon(Icons.comment_outlined, size: 19, color: Colors.white), '发弹幕'),
-      _fixed(const Icon(CustomIcons.dm_on, size: 20, color: Colors.white), '弹幕开关'),
-      _fixed(const Icon(CustomIcons.dm_settings, size: 20, color: Colors.white), '弹幕设置'),
-      for (final item in header.skip(3).where(_supported)) _slot(item, PlayerLayoutRegion.header),
-      _fixed(const Icon(Icons.more_vert_outlined, size: 19, color: Colors.white), '更多'),
-    ];
-    return PlayerBar(
-      left: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _fixed(const Icon(FontAwesomeIcons.arrowLeft, size: 15, color: Colors.white), '返回'),
-          if (!_isPortrait)
-            _fixed(const Icon(FontAwesomeIcons.house, size: 15, color: Colors.white), '返回主页'),
-        ],
-      ),
-      title: Padding(
-        padding: const EdgeInsets.only(right: 10),
-        child: Text(
-          widget.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white, fontSize: 16),
+      if (widget.onSaveWithToolbar != null)
+        _toolbarControl(ToolbarItem.localAd, Icons.smart_display_outlined),
+      for (final item in header.take(3).where(_supported))
+        _slot(item, PlayerLayoutRegion.header),
+      if (widget.onSaveWithToolbar != null) ...[
+        _toolbarControl(
+          ToolbarItem.audio,
+          Icons.headphones_outlined,
+          defaultVisible: false,
         ),
+        _toolbarControl(ToolbarItem.cast, Icons.cast, defaultVisible: false),
+      ],
+      _toolbarControl(ToolbarItem.sendDm, Icons.comment_outlined),
+      _toolbarControl(ToolbarItem.toggleDm, CustomIcons.dm_on),
+      _toolbarControl(ToolbarItem.dmSettings, CustomIcons.dm_settings),
+      for (final item in header.skip(3).where(_supported))
+        _slot(item, PlayerLayoutRegion.header),
+      _toolbarControl(ToolbarItem.more, Icons.more_vert_outlined),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) => PlayerBar(
+        left: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _fixed(
+              const Icon(
+                FontAwesomeIcons.arrowLeft,
+                size: 15,
+                color: Colors.white,
+              ),
+              '返回',
+            ),
+            if (!_isPortrait)
+              _fixed(
+                const Icon(
+                  FontAwesomeIcons.house,
+                  size: 15,
+                  color: Colors.white,
+                ),
+                '返回主页',
+              ),
+          ],
+        ),
+        title: Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: Text(
+            widget.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 16),
+          ),
+        ),
+        right: widget.onSaveWithToolbar == null
+            ? Row(mainAxisSize: MainAxisSize.min, children: right)
+            : ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth:
+                      (constraints.maxWidth - (_isPortrait ? 42 : 84) - 60)
+                          .clamp(0.0, double.infinity),
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: right),
+                ),
+              ),
       ),
-      right: Row(mainAxisSize: MainAxisSize.min, children: right),
     );
   }
 
   Widget _actions() => Align(
     alignment: Alignment.centerRight,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final item in _draft.items(PlayerLayoutRegion.actions).where(_supported))
-          _slot(item, PlayerLayoutRegion.actions),
-      ],
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final item
+              in _draft.items(PlayerLayoutRegion.actions).where(_supported))
+            _slot(item, PlayerLayoutRegion.actions),
+        ],
+      ),
     ),
   );
 
   Widget _center() => Center(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 76),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-            '点击勾选显示或隐藏，长按拖动调整同区顺序\n锁定与截图可拖至左侧或右侧',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.6),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            '因视频属性不同，部分功能可能不会展示在屏幕上',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white54, fontSize: 12),
-          ),
-          const SizedBox(height: 18),
-          if (_error != null) ...[
-            Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+    child: SingleChildScrollView(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: (MediaQuery.sizeOf(context).width / 8).clamp(16.0, 76.0),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              '点击勾选显示或隐藏，长按拖动调整同区顺序\n锁定与截图可拖至左侧或右侧',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+                height: 1.6,
+              ),
+            ),
             const SizedBox(height: 8),
-          ],
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
-                onPressed: _saving ? null : () => setState(() {
-                  _draft = FullscreenLayout.defaults(isMobile: widget.isMobile);
-                  _error = null;
-                }),
-                child: const Text('恢复默认'),
+            const Text(
+              '因视频属性不同，部分功能可能不会展示在屏幕上',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white54, fontSize: 12),
+            ),
+            const SizedBox(height: 18),
+            if (_error != null) ...[
+              Text(
+                _error!,
+                style: const TextStyle(color: Colors.redAccent, fontSize: 12),
               ),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
-                onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: _accent, foregroundColor: Colors.black),
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? '保存中…' : '完成编辑'),
-              ),
+              const SizedBox(height: 8),
             ],
-          ),
-        ],
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _saving
+                      ? null
+                      : () => setState(() {
+                          _draft = FullscreenLayout.defaults(
+                            isMobile: widget.isMobile,
+                          );
+                          _toolbarDraft = _toolbarDraft.resetScene(
+                            ToolbarScene.videoFullscreen,
+                          );
+                          _error = null;
+                        }),
+                  child: const Text('恢复默认'),
+                ),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _accent,
+                    foregroundColor: Colors.black,
+                  ),
+                  onPressed: _saving ? null : _save,
+                  child: Text(_saving ? '保存中…' : '完成编辑'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -438,29 +603,49 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
   );
 
   Widget _bottom() {
-    final controls = _draft.items(PlayerLayoutRegion.bottom).where(_supported).toList();
+    final controls = _draft
+        .items(PlayerLayoutRegion.bottom)
+        .where(_supported)
+        .toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
       child: PlayerBar(
         left: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _fixed(const Center(child: AnimatedIcon(
-              icon: AnimatedIcons.play_pause,
-              progress: AlwaysStoppedAnimation(0),
-              size: 20,
-              color: Colors.white,
-            )), '播放'),
+            _fixed(
+              const Center(
+                child: AnimatedIcon(
+                  icon: AnimatedIcons.play_pause,
+                  progress: AlwaysStoppedAnimation(0),
+                  size: 20,
+                  color: Colors.white,
+                ),
+              ),
+              '播放',
+            ),
             _time(),
-            _fixed(const Icon(Icons.skip_previous, size: 22, color: Colors.white), '上一集', width: _isPortrait ? 35 : 42),
-            _fixed(const Icon(Icons.skip_next, size: 22, color: Colors.white), '下一集', width: _isPortrait ? 35 : 42),
+            _fixed(
+              const Icon(Icons.skip_previous, size: 22, color: Colors.white),
+              '上一集',
+              width: _isPortrait ? 35 : 42,
+            ),
+            _fixed(
+              const Icon(Icons.skip_next, size: 22, color: Colors.white),
+              '下一集',
+              width: _isPortrait ? 35 : 42,
+            ),
           ],
         ),
         right: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final item in controls) _slot(item, PlayerLayoutRegion.bottom),
-            _fixed(const Icon(Icons.fullscreen_exit, size: 24, color: Colors.white), '退出全屏', width: _isPortrait ? 35 : 42),
+            _fixed(
+              const Icon(Icons.fullscreen_exit, size: 24, color: Colors.white),
+              '退出全屏',
+              width: _isPortrait ? 35 : 42,
+            ),
           ],
         ),
       ),
@@ -479,21 +664,52 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.topCenter,
             child: SizedBox(
-              width: constraints.maxWidth.clamp(_isPortrait ? 460 : 600, double.infinity),
+              width: widget.onSaveWithToolbar != null
+                  ? constraints.maxWidth
+                  : constraints.maxWidth.clamp(
+                      _isPortrait ? 460 : 600,
+                      double.infinity,
+                    ),
               child: Stack(
                 children: [
-                  Column(children: [_header(), const SizedBox(height: 6), _actions()]),
-                  Positioned(
-                    top: 29,
-                    left: _isPortrait ? 42 : 84,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _standalone(PlayerLayoutControl.online),
-                        _standalone(PlayerLayoutControl.dmCount),
-                      ],
-                    ),
+                  Column(
+                    children: [
+                      _header(),
+                      if (widget.onSaveWithToolbar != null)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              left: _isPortrait ? 42 : 84,
+                            ),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _standalone(PlayerLayoutControl.online),
+                                  _standalone(PlayerLayoutControl.dmCount),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 6),
+                      _actions(),
+                    ],
                   ),
+                  if (widget.onSaveWithToolbar == null)
+                    Positioned(
+                      top: 29,
+                      left: _isPortrait ? 42 : 84,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _standalone(PlayerLayoutControl.online),
+                          _standalone(PlayerLayoutControl.dmCount),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -518,7 +734,10 @@ class _FullscreenLayoutEditorState extends State<FullscreenLayoutEditor> {
         bottom: 0,
         left: 0,
         right: 0,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [_progress(), _bottom()]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [_progress(), _bottom()],
+        ),
       ),
     ],
   );

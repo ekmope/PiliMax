@@ -8,6 +8,7 @@ const int kMaxLiquidGlassStrength = 100;
 
 abstract final class SettingBoxKey {
   static const String fullscreenLayout = 'fullscreenLayout';
+  static const String playerToolbar = 'playerToolbar';
   static const String videoPaneRatio = 'videoPaneRatio';
 
   static const String btmProgressBehavior = 'btmProgressBehavior',

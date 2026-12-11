@@ -29,6 +29,7 @@ import 'package:PiliMax/pages/danmaku/danmaku_model.dart';
 import 'package:PiliMax/pages/setting/models/play_settings.dart'
     show showPlayerVolumeDialog;
 import 'package:PiliMax/pages/setting/widgets/popup_item.dart';
+import 'package:PiliMax/pages/setting/pages/toolbar_settings.dart';
 import 'package:PiliMax/pages/setting/widgets/cdn_select_dialog.dart';
 import 'package:PiliMax/pages/video/controller.dart';
 import 'package:PiliMax/pages/video/introduction/local/controller.dart';
@@ -41,6 +42,7 @@ import 'package:PiliMax/pages/video/widgets/local_ad_segments_dialog.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/data_source.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_layout.dart';
+import 'package:PiliMax/plugin/pl_player/models/toolbar_preferences.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_status.dart';
 import 'package:PiliMax/plugin/pl_player/utils/danmaku_options.dart';
@@ -115,6 +117,7 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
 
   Timer? _clock;
   StreamSubscription? _layoutSubscription;
+  StreamSubscription? _toolbarSubscription;
   StreamSubscription? _fullscreenSubscription;
   RxString now = ''.obs;
 
@@ -130,7 +133,13 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
       }
     });
     _fullscreenSubscription = plPlayerController.isFullScreen.listen((_) {
-      if (mounted) _refreshLayout();
+      if (mounted) {
+        setState(() {});
+        _refreshLayout();
+      }
+    });
+    _toolbarSubscription = plPlayerController.toolbarPreferences.listen((_) {
+      if (mounted) setState(() {});
     });
   }
 
@@ -159,6 +168,7 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     _layoutSubscription?.cancel();
+    _toolbarSubscription?.cancel();
     _fullscreenSubscription?.cancel();
     stopBatteryInfoListener();
     stopClock();
@@ -572,7 +582,8 @@ class HeaderControlState extends State<HeaderControl>
 
   Future<void> _editFullscreenLayout() async {
     final controller = plPlayerController;
-    if (!controller.usesFullscreenLayout || controller.editingFullscreenLayout) {
+    if (!controller.usesFullscreenLayout ||
+        controller.editingFullscreenLayout) {
       return;
     }
     final player = controller.videoPlayerController;
@@ -598,6 +609,7 @@ class HeaderControlState extends State<HeaderControl>
         pageBuilder: (context, animation, secondaryAnimation) =>
             FullscreenLayoutEditor(
               initial: controller.fullscreenLayout.value,
+              initialToolbar: controller.toolbarPreferences.value,
               title: introController.videoDetail.value.title ?? '视频标题',
               removeSafeArea: controller.removeSafeArea,
               isMobile: PlatformUtils.isMobile,
@@ -605,6 +617,7 @@ class HeaderControlState extends State<HeaderControl>
                   (Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
                   (Platform.isIOS && IOSPipHelper.isAvailable),
               onSave: controller.saveFullscreenLayout,
+              onSaveWithToolbar: controller.saveFullscreenLayoutAndToolbar,
             ),
       );
     } finally {
@@ -679,6 +692,16 @@ class HeaderControlState extends State<HeaderControl>
           child: ListView(
             padding: const EdgeInsets.symmetric(vertical: 14),
             children: [
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.tune, size: 20),
+                title: const Text('播放器顶部工具栏项目', style: titleStyle),
+                onTap: () {
+                  final scene = plPlayerController.toolbarScene;
+                  Get.back();
+                  showToolbarSettings(this.context, initialScene: scene);
+                },
+              ),
               if (plPlayerController.usesFullscreenLayout)
                 ListTile(
                   dense: true,
@@ -2391,7 +2414,12 @@ class HeaderControlState extends State<HeaderControl>
 
     Iterable<Widget> headerControls(Iterable<PlayerLayoutControl> items) sync* {
       for (final item in items) {
-        if (layout!.shows(item)) {
+        if (plPlayerController.showToolbarItem(
+          toolbarLayoutControls.entries
+              .firstWhere((entry) => entry.value == item)
+              .key,
+          defaultVisible: layout!.shows(item),
+        )) {
           if (headerWidgets[item] case final child?) yield child;
         }
       }
@@ -2462,204 +2490,266 @@ class HeaderControlState extends State<HeaderControl>
       child: Column(
         mainAxisSize: .min,
         children: [
-          PlayerBar(
-            left: Row(
-              mainAxisSize: .min,
-              children: [
-                SizedBox(
-                  width: btnWidth,
-                  height: btnHeight,
-                  child: IconButton(
-                    tooltip: '返回',
-                    style: btnStyle,
-                    icon: const Icon(
-                      FontAwesomeIcons.arrowLeft,
-                      size: 15,
-                      color: Colors.white,
-                    ),
-                    onPressed: _handleBack,
-                  ),
-                ),
-                if (!plPlayerController.isDesktopPip &&
-                    (!isFullScreen || !isPortrait))
+          LayoutBuilder(
+            builder: (context, constraints) => PlayerBar(
+              left: Row(
+                mainAxisSize: .min,
+                children: [
                   SizedBox(
                     width: btnWidth,
                     height: btnHeight,
                     child: IconButton(
-                      tooltip: '返回主页',
+                      tooltip: '返回',
                       style: btnStyle,
                       icon: const Icon(
-                        FontAwesomeIcons.house,
+                        FontAwesomeIcons.arrowLeft,
                         size: 15,
                         color: Colors.white,
                       ),
-                      onPressed: plPlayerController.onCloseAll,
+                      onPressed: _handleBack,
                     ),
                   ),
-              ],
-            ),
-            right: Row(
-              mainAxisSize: .min,
-              children: [
-                // show current datetime
-                ...?timeBatteryWidgets,
-                if (!isFileSource &&
-                    Pref.enableLocalAdDetection &&
-                    videoDetailCtr.supportsLocalAdDetection)
-                  SizedBox(
-                    width: btnWidth,
-                    height: btnHeight,
-                    child: IconButton(
-                      tooltip: '本地广告片段',
-                      style: btnStyle,
-                      onPressed: _showLocalAdSegments,
-                      icon: const Icon(
-                        Icons.smart_display_outlined,
-                        size: 20,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                if (layout != null)
-                  ...headerControls(
-                    layout.items(PlayerLayoutRegion.header).take(3),
-                  )
-                else
-                  ?headerWidgets[PlayerLayoutControl.pin],
-                if (!isFileSource) ...[
-                  if (!isFSOrPip) ...[
-                    if (videoDetailCtr.isUgc)
-                      SizedBox(
-                        width: btnWidth,
-                        height: btnHeight,
-                        child: IconButton(
-                          tooltip: '听音频',
-                          style: btnStyle,
-                          onPressed: videoDetailCtr.toAudioPage,
-                          icon: const Icon(
-                            Icons.headphones_outlined,
-                            size: 19,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
+                  if (!plPlayerController.isDesktopPip &&
+                      (!isFullScreen || !isPortrait))
                     SizedBox(
                       width: btnWidth,
                       height: btnHeight,
                       child: IconButton(
-                        tooltip: '投屏',
+                        tooltip: '返回主页',
                         style: btnStyle,
-                        onPressed: videoDetailCtr.onCast,
                         icon: const Icon(
-                          Icons.cast,
-                          size: 19,
+                          FontAwesomeIcons.house,
+                          size: 15,
                           color: Colors.white,
                         ),
+                        onPressed: plPlayerController.onCloseAll,
                       ),
                     ),
-                  ],
                 ],
-                if (layout == null) ...[
-                  ?headerWidgets[PlayerLayoutControl.sponsorSubmit],
-                  ?headerWidgets[PlayerLayoutControl.sponsorInfo],
-                ],
-                if (!isPortrait || isFullScreen || PlatformUtils.isDesktop) ...[
-                  SizedBox(
-                    width: btnWidth,
-                    height: btnHeight,
-                    child: IconButton(
-                      tooltip: '发弹幕',
-                      style: btnStyle,
-                      onPressed: videoDetailCtr.showShootDanmakuSheet,
-                      icon: const Icon(
-                        Icons.comment_outlined,
-                        size: 19,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: btnWidth,
-                    height: btnHeight,
-                    child: Obx(() {
-                      final enableShowDanmaku =
-                          plPlayerController.enableShowDanmaku.value;
-                      return IconButton(
-                        tooltip: "${enableShowDanmaku ? '关闭' : '开启'}弹幕",
-                        style: btnStyle,
-                        onPressed: () {
-                          final newVal = !enableShowDanmaku;
-                          plPlayerController.enableShowDanmaku.value = newVal;
-                          if (!plPlayerController.tempPlayerConf) {
-                            setting.put(
-                              SettingBoxKey.enableShowDanmaku,
-                              newVal,
-                            );
-                          }
-                        },
-                        icon: enableShowDanmaku
-                            ? const Icon(
-                                size: 20,
-                                CustomIcons.dm_on,
-                                color: Colors.white,
-                              )
-                            : const Icon(
-                                size: 20,
-                                CustomIcons.dm_off,
+              ),
+              right: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth:
+                      (constraints.maxWidth -
+                              btnWidth * 2 -
+                              (title == null ? 0 : 80))
+                          .clamp(0.0, double.infinity),
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: .min,
+                    children: [
+                      // show current datetime
+                      ...?timeBatteryWidgets,
+                      if (!isFileSource &&
+                          Pref.enableLocalAdDetection &&
+                          videoDetailCtr.supportsLocalAdDetection &&
+                          plPlayerController.showToolbarItem(
+                            ToolbarItem.localAd,
+                          ))
+                        SizedBox(
+                          width: btnWidth,
+                          height: btnHeight,
+                          child: IconButton(
+                            tooltip: '本地广告片段',
+                            style: btnStyle,
+                            onPressed: _showLocalAdSegments,
+                            icon: const Icon(
+                              Icons.smart_display_outlined,
+                              size: 20,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      if (layout != null)
+                        ...headerControls(
+                          layout.items(PlayerLayoutRegion.header).take(3),
+                        )
+                      else if (plPlayerController.showToolbarItem(
+                        ToolbarItem.pin,
+                      ))
+                        ?headerWidgets[PlayerLayoutControl.pin],
+                      if (!isFileSource) ...[
+                        if (videoDetailCtr.isUgc &&
+                            plPlayerController.showToolbarItem(
+                              ToolbarItem.audio,
+                              defaultVisible: !isFSOrPip,
+                            ))
+                          SizedBox(
+                            width: btnWidth,
+                            height: btnHeight,
+                            child: IconButton(
+                              tooltip: '听音频',
+                              style: btnStyle,
+                              onPressed: videoDetailCtr.toAudioPage,
+                              icon: const Icon(
+                                Icons.headphones_outlined,
+                                size: 19,
                                 color: Colors.white,
                               ),
-                      );
-                    }),
-                  ),
-                ],
-                SizedBox(
-                  width: btnWidth,
-                  height: btnHeight,
-                  child: IconButton(
-                    tooltip: '弹幕设置',
-                    style: btnStyle,
-                    onPressed: showSetDanmaku,
-                    icon: const Icon(
-                      size: 20,
-                      CustomIcons.dm_settings,
-                      color: Colors.white,
-                    ),
+                            ),
+                          ),
+                        if (plPlayerController.showToolbarItem(
+                          ToolbarItem.cast,
+                          defaultVisible: !isFSOrPip,
+                        ))
+                          SizedBox(
+                            width: btnWidth,
+                            height: btnHeight,
+                            child: IconButton(
+                              tooltip: '投屏',
+                              style: btnStyle,
+                              onPressed: videoDetailCtr.onCast,
+                              icon: const Icon(
+                                Icons.cast,
+                                size: 19,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                      ],
+                      if (layout == null) ...[
+                        if (plPlayerController.showToolbarItem(
+                          ToolbarItem.sponsorSubmit,
+                        ))
+                          ?headerWidgets[PlayerLayoutControl.sponsorSubmit],
+                        if (plPlayerController.showToolbarItem(
+                          ToolbarItem.sponsorInfo,
+                        ))
+                          ?headerWidgets[PlayerLayoutControl.sponsorInfo],
+                      ],
+                      if (plPlayerController.showToolbarItem(
+                        ToolbarItem.sendDm,
+                        defaultVisible:
+                            !isPortrait ||
+                            isFullScreen ||
+                            PlatformUtils.isDesktop,
+                      ))
+                        SizedBox(
+                          width: btnWidth,
+                          height: btnHeight,
+                          child: IconButton(
+                            tooltip: '发弹幕',
+                            style: btnStyle,
+                            onPressed: videoDetailCtr.showShootDanmakuSheet,
+                            icon: const Icon(
+                              Icons.comment_outlined,
+                              size: 19,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      if (plPlayerController.showToolbarItem(
+                        ToolbarItem.toggleDm,
+                        defaultVisible:
+                            !isPortrait ||
+                            isFullScreen ||
+                            PlatformUtils.isDesktop,
+                      ))
+                        SizedBox(
+                          width: btnWidth,
+                          height: btnHeight,
+                          child: Obx(() {
+                            final enableShowDanmaku =
+                                plPlayerController.enableShowDanmaku.value;
+                            return IconButton(
+                              tooltip: "${enableShowDanmaku ? '关闭' : '开启'}弹幕",
+                              style: btnStyle,
+                              onPressed: () {
+                                final newVal = !enableShowDanmaku;
+                                plPlayerController.enableShowDanmaku.value =
+                                    newVal;
+                                if (!plPlayerController.tempPlayerConf) {
+                                  setting.put(
+                                    SettingBoxKey.enableShowDanmaku,
+                                    newVal,
+                                  );
+                                }
+                              },
+                              icon: enableShowDanmaku
+                                  ? const Icon(
+                                      size: 20,
+                                      CustomIcons.dm_on,
+                                      color: Colors.white,
+                                    )
+                                  : const Icon(
+                                      size: 20,
+                                      CustomIcons.dm_off,
+                                      color: Colors.white,
+                                    ),
+                            );
+                          }),
+                        ),
+                      if (plPlayerController.showToolbarItem(
+                        ToolbarItem.dmSettings,
+                      ))
+                        SizedBox(
+                          width: btnWidth,
+                          height: btnHeight,
+                          child: IconButton(
+                            tooltip: '弹幕设置',
+                            style: btnStyle,
+                            onPressed: showSetDanmaku,
+                            icon: const Icon(
+                              size: 20,
+                              CustomIcons.dm_settings,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      if (layout != null)
+                        ...headerControls(
+                          layout.items(PlayerLayoutRegion.header).skip(3),
+                        )
+                      else if (plPlayerController.showToolbarItem(
+                        ToolbarItem.pip,
+                      ))
+                        ?headerWidgets[PlayerLayoutControl.pip],
+                      if (plPlayerController.showToolbarItem(ToolbarItem.more))
+                        SizedBox(
+                          width: btnWidth,
+                          height: btnHeight,
+                          child: IconButton(
+                            tooltip: "更多设置",
+                            style: btnStyle,
+                            onPressed: showSettingSheet,
+                            icon: const Icon(
+                              Icons.more_vert_outlined,
+                              size: 19,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                if (layout != null)
-                  ...headerControls(
-                    layout.items(PlayerLayoutRegion.header).skip(3),
-                  )
-                else
-                  ?headerWidgets[PlayerLayoutControl.pip],
-                SizedBox(
-                  width: btnWidth,
-                  height: btnHeight,
-                  child: IconButton(
-                    tooltip: "更多设置",
-                    style: btnStyle,
-                    onPressed: showSettingSheet,
-                    icon: const Icon(
-                      Icons.more_vert_outlined,
-                      size: 19,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
+              ),
+              title: title,
             ),
-            title: title,
           ),
           if (showFSActionItem)
-            Row(
-              mainAxisAlignment: .end,
-              crossAxisAlignment: .start,
-              children: [
-                for (final item
-                    in layout?.items(PlayerLayoutRegion.actions) ??
-                        actionWidgets.keys)
-                  if (layout?.shows(item) ?? true) actionWidgets[item]!,
-              ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisAlignment: .end,
+                  crossAxisAlignment: .start,
+                  children: [
+                    for (final item
+                        in layout?.items(PlayerLayoutRegion.actions) ??
+                            actionWidgets.keys)
+                      if (plPlayerController.showToolbarItem(
+                        toolbarLayoutControls.entries
+                            .firstWhere((entry) => entry.value == item)
+                            .key,
+                        defaultVisible: layout?.shows(item) ?? true,
+                      ))
+                        actionWidgets[item]!,
+                  ],
+                ),
+              ),
             ),
           // 计入人数行的高度，收起顶部控制栏时避免溢出内容残留。
           if (showOnline || showDmCount)

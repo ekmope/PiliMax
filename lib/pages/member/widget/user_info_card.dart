@@ -31,7 +31,6 @@ import 'package:PiliMax/utils/app_scheme.dart';
 import 'package:PiliMax/utils/bili_colors.dart';
 import 'package:PiliMax/utils/bili_utils.dart';
 import 'package:PiliMax/utils/color_utils.dart';
-import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/extension/string_ext.dart';
 import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/utils/image_utils.dart';
@@ -688,7 +687,6 @@ class UserInfoCard extends StatelessWidget {
       return child;
     }
     final controller = headerControllerBuilder();
-    final memCacheWidth = width.cacheSize(context);
     return GestureDetector(
       behavior: .opaque,
       onTap: () => PageUtils.imageView(
@@ -716,7 +714,6 @@ class UserInfoCard extends StatelessWidget {
                     alignment: Alignment(0.0, img.dy),
                     height: kHeaderHeight,
                     width: width,
-                    memCacheWidth: memCacheWidth,
                     imageUrl: ImageUtils.thumbnailUrl(img.header),
                     fadeInDuration: const Duration(milliseconds: 120),
                     fadeOutDuration: const Duration(milliseconds: 120),
@@ -772,7 +769,6 @@ class UserInfoCard extends StatelessWidget {
           height: kHeaderHeight,
           gaplessPlayback: true,
           width: width,
-          memCacheWidth: width.cacheSize(context),
           imageUrl: ImageUtils.thumbnailUrl(imgUrl),
           placeholder: (_, _) =>
               const SizedBox(width: .infinity, height: kHeaderHeight),
@@ -819,7 +815,7 @@ class UserInfoCard extends StatelessWidget {
           if (icon != null) ...[
             CachedNetworkImage(
               height: 20,
-              memCacheHeight: 20.cacheSize(context),
+              isCacheWidth: false,
               imageUrl: ImageUtils.thumbnailUrl(icon),
               placeholder: (_, _) => const SizedBox.shrink(),
               fadeInDuration: .zero,

@@ -6,7 +6,6 @@ import 'package:PiliMax/models_new/article/article_view/ops.dart';
 import 'package:PiliMax/common/widgets/sliver/sliver_reverse.dart';
 import 'package:PiliMax/pages/dynamics/widgets/vote.dart';
 import 'package:PiliMax/utils/app_scheme.dart';
-import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/image_utils.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
@@ -74,7 +73,6 @@ class ArticleOpus extends StatelessWidget {
                         width: width,
                         height: height,
                         gaplessPlayback: true,
-                        memCacheWidth: width.cacheSize(context),
                         imageUrl: ImageUtils.thumbnailUrl(card.url, 60),
                         placeholder: (_, _) => const SizedBox.shrink(),
                       ),

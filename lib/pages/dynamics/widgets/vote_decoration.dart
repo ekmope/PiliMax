@@ -77,10 +77,23 @@ class _VoteDecorationPainter extends BoxPainter {
       final borderRadius = BorderRadius.horizontal(
         left: _decoration.borderRadius.topLeft,
       );
-      canvas.drawRRect(
-        borderRadius.resolve(textDirection).toRRect(rect),
-        paint,
-      );
+      final resolvedRadius = borderRadius.resolve(textDirection);
+      final cornerWidth = borderRadius.topLeft.x;
+      if (cornerWidth <= 0 || rect.width >= cornerWidth) {
+        canvas.drawRRect(resolvedRadius.toRRect(rect), paint);
+      } else {
+        final roundedRect = Rect.fromLTWH(
+          rect.left,
+          rect.top,
+          cornerWidth,
+          rect.height,
+        );
+        canvas
+          ..save()
+          ..clipRect(rect)
+          ..drawRRect(resolvedRadius.toRRect(roundedRect), paint)
+          ..restore();
+      }
     }
   }
 

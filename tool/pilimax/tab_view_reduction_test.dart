@@ -2,10 +2,11 @@ import 'package:PiliMax/pilimax/common/widgets/flutter/page/page_view.dart'
     as directional_page;
 import 'package:PiliMax/pilimax/common/widgets/flutter/page/tabs.dart'
     as directional_tabs;
-import 'package:PiliMax/pilimax/common/widgets/flutter/tabs.dart' as custom_tabs;
+import 'package:PiliMax/pilimax/common/widgets/flutter/tabs.dart'
+    as custom_tabs;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   for (final kind in _ViewKind.values) {

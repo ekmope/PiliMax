@@ -20,8 +20,8 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 version: 2.2.1+1
 
 environment:
-  sdk: ">=3.13.0"
-  flutter: 3.47.9
+  sdk: ">=3.14.0"
+  flutter: 3.50.3
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -135,18 +135,18 @@ dependencies:
     git:
       url: https://github.com/bggRGjQaUbCoE/getx.git
       ref: dev
-  hashlib: ^2.4.2
+  hashlib: ^4.2.0
   hive_ce: ^2.23.3
   html: ^0.15.4
   http2: ^3.1.0
-  image_cropper: ^13.0.0
+  image_cropper: ^14.0.0
   image_picker: ^1.1.2
   intl: ^0.20.2
   jni: ^1.0.0
   json_annotation: ^4.11.0
   live_photo_maker: ^0.0.6
   logger: ^2.5.0
-  material_color_utilities: ^0.13.0
+  material_color_utilities: ^0.13.1
   material_design_icons_flutter:
     git:
       url: https://github.com/bggRGjQaUbCoE/material_design_icons_flutter.git
@@ -157,7 +157,7 @@ dependencies:
   media_kit_libs_video: 1.0.5
   media_kit_video: 1.2.5
   mime: ^2.0.0
-  nativeapi: ^0.5.10
+  nativeapi: ^0.6.3
   native_device_orientation:
     git:
       url: https://github.com/bggRGjQaUbCoE/flutter_native_device_orientation.git
@@ -170,12 +170,16 @@ dependencies:
   permission_handler_android: ^14.0.0
   permission_handler_apple: ^9.6.5
   permission_handler_platform_interface: ^4.4.0
+  piliplus_share:
+    git:
+      url: https://github.com/bggRGjQaUbCoE/piliplus_share.git
+      ref: main
   pretty_qr_code: ^3.3.0
   protobuf: ^6.0.0
   re_highlight: ^0.0.3
   saver_gallery: ^5.0.2
   screen_brightness_platform_interface: ^2.1.0
-  screen_retriever: ^0.3.0
+  screen_retriever: ^0.4.2
   share_plus: ^13.1.0
   stream_transform: ^2.1.1
   super_sliver_list:
@@ -183,7 +187,7 @@ dependencies:
       url: https://github.com/bggRGjQaUbCoE/super_sliver_list.git
       ref: mod
   synchronized: ^3.6.1+1
-  tray_manager: ^0.8.2
+  tray_manager: ^0.9.2
   url_launcher: ^6.3.1
   uuid: ^4.5.1
   vector_math: ^2.2.0
@@ -199,10 +203,19 @@ dependencies:
   window_manager:
     git:
       url: https://github.com/leanflutter/window_manager.git
-      # Newer main requires Flutter 3.50 / Dart 3.14; retain the compatible fork.
-      ref: 80acd536a1ea1c121c36e32d30e638a295087ed1
+      # Keep the Git source while pairing its nativeapi 0.6 API with Flutter 3.50.
+      ref: f948e94acace57f9cbaec6f51fbf70e729406a60
 
 dependency_overrides:
+  # Latest patch releases retain the APIs used by Flutter 3.50.3's pinned SDK packages.
+  material_color_utilities: ^0.13.1
+  test_api: ^0.7.16
+  # battery_plus still allows upower 0.7 only; 0.8 updates the dbus constraint
+  # to the dbus 0.8 override already required by PiliMax.
+  upower: ^0.8.0
+  # Keep XML at the newest release allowed by vector_graphics_compiler's
+  # audited upper bound while the other XML consumers accept 7.x.
+  xml: 7.0.1
   # launcher_icons uses the compatible logging API; this also unlocks the
   # current SVG compiler, whose SDK discovery requires cli_util 0.6.
   cli_util: ^0.6.0

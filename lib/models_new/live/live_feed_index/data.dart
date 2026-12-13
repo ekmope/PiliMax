@@ -1,4 +1,5 @@
 import 'package:PiliMax/models_new/live/live_feed_index/card_list.dart';
+import 'package:PiliMax/utils/global_data.dart';
 
 class LiveIndexData {
   List<LiveCardList>? cardList;
@@ -26,6 +27,8 @@ class LiveIndexData {
             areaItem = LiveCardList.fromJson(json);
             break;
           case 'small_card_v1':
+            final uid = json['card_data']?['small_card_v1']?['uid'];
+            if (uid is int && GlobalData().blackMids.contains(uid)) continue;
             (cardList ??= <LiveCardList>[]).add(LiveCardList.fromJson(json));
             break;
         }

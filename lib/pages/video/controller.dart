@@ -98,7 +98,8 @@ import 'package:collection/collection.dart';
 import 'package:dio/dio.dart' show CancelToken, Options;
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart'
     show ExtendedNestedScrollViewState;
-import 'package:flutter/foundation.dart' show compute, kDebugMode;
+import 'package:flutter/foundation.dart'
+    show compute, kDebugMode, visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
@@ -108,6 +109,17 @@ import 'package:media_kit/media_kit.dart' hide Subtitle;
 import 'package:path/path.dart' as path;
 
 part 'local_ad_detection.dart';
+
+@visibleForTesting
+int resolveDownloadPanelTargetCid({
+  required bool isUgc,
+  required bool hasUgcSeason,
+  required int? seasonCid,
+  required int currentCid,
+}) {
+  if (isUgc && hasUgcSeason) return seasonCid ?? currentCid;
+  return currentCid;
+}
 
 typedef _VideoUrlQueryKey = ({
   String bvid,
@@ -266,7 +278,8 @@ class VideoDetailController extends GetxController
   }) {
     if ((!_acceptingAudioSync && !isReturning) ||
         isClosed ||
-        (sessionGeneration != null && sessionGeneration != _audioSyncGeneration) ||
+        (sessionGeneration != null &&
+            sessionGeneration != _audioSyncGeneration) ||
         (bvid != null && bvid != this.bvid) ||
         (cid != null && cid != this.cid.value)) {
       return;
@@ -283,6 +296,7 @@ class VideoDetailController extends GetxController
     _pendingAudioSyncPosition = null;
     return position;
   }
+
   String get playedTimePos {
     final pos = playedTime?.inMilliseconds;
     return pos == null || pos == 0 ? '' : '?t=${pos / 1000}';
@@ -1520,7 +1534,9 @@ class VideoDetailController extends GetxController
 
       if ((Pref.enableDmCount ||
               (plPlayerController.usesFullscreenLayout &&
-                  plPlayerController.fullscreenLayout.value.shows(PlayerLayoutControl.dmCount))) &&
+                  plPlayerController.fullscreenLayout.value.shows(
+                    PlayerLayoutControl.dmCount,
+                  ))) &&
           dmCount.value == null) {
         _getDmCount();
       }
@@ -1929,7 +1945,10 @@ class VideoDetailController extends GetxController
             defaultST = Duration(milliseconds: progress);
           } else if (defaultST == null && playedTime == null) {
             final progressData = playInfoFuture == null
-                ? (lastPlayTime: data.lastPlayTime, lastPlayCid: data.lastPlayCid)
+                ? (
+                    lastPlayTime: data.lastPlayTime,
+                    lastPlayCid: data.lastPlayCid,
+                  )
                 : switch (await playInfoFuture) {
                     Success(:final response) => (
                       lastPlayTime: response.lastPlayTime,
@@ -2490,14 +2509,15 @@ class VideoDetailController extends GetxController
     final requestEpId = epId;
     final requestSeasonId = seasonId;
     final requestTimeLength = data.timeLength;
-    bool isCurrentQuery() => recordingMid == Accounts.heartbeat.mid &&
+    bool isCurrentQuery() =>
+        recordingMid == Accounts.heartbeat.mid &&
         _isCurrentPlayInfoQuery(
-      generation: queryGeneration,
-      bvid: requestBvid,
-      cid: requestCid,
-      epId: requestEpId,
-      seasonId: requestSeasonId,
-    );
+          generation: queryGeneration,
+          bvid: requestBvid,
+          cid: requestCid,
+          epId: requestEpId,
+          seasonId: requestSeasonId,
+        );
 
     vttSubtitles.clear();
     await setSubtitle(0);
@@ -2512,12 +2532,13 @@ class VideoDetailController extends GetxController
     final playInfoRequest = _getPlayInfo();
     final guest = !Accounts.heartbeat.isLogin;
     Future<List<Subtitle>?>? dmTracks;
-    Future<List<Subtitle>?> loadDmTracks() => dmTracks ??= _loadDmSubtitleTracks(
-      requestAid,
-      requestCid,
-      isCurrentQuery,
-      showFailure: guest,
-    );
+    Future<List<Subtitle>?> loadDmTracks() =>
+        dmTracks ??= _loadDmSubtitleTracks(
+          requestAid,
+          requestCid,
+          isCurrentQuery,
+          showFailure: guest,
+        );
     if (Pref.enableLocalAdDetection && supportsLocalAdDetection) {
       unawaited(
         _scanLocalAds(
@@ -2866,7 +2887,10 @@ class VideoDetailController extends GetxController
   }
 
   Future<void> ensureDmCount() async {
-    if (!isClosed && !isFileSource && dmCount.value == null && videoState.value) {
+    if (!isClosed &&
+        !isFileSource &&
+        dmCount.value == null &&
+        videoState.value) {
       await _getDmCount();
     }
   }
@@ -2882,8 +2906,11 @@ class VideoDetailController extends GetxController
     final requestCid = cid.value;
     final requestFile = isFileSource;
     final entryDir = requestFile ? entry.entryDirPath : null;
-    bool shouldCancel() => taskId != _dmTrendTaskId || isClosed ||
-        requestCid != cid.value || requestFile != isFileSource ||
+    bool shouldCancel() =>
+        taskId != _dmTrendTaskId ||
+        isClosed ||
+        requestCid != cid.value ||
+        requestFile != isFileSource ||
         (requestFile && entryDir != entry.entryDirPath);
 
     if (requestFile) {
@@ -2907,7 +2934,8 @@ class VideoDetailController extends GetxController
       );
       if (shouldCancel()) return;
       dmTrend.value = local?.isNotEmpty == true
-          ? Success(local!) : const Error(null);
+          ? Success(local!)
+          : const Error(null);
       return;
     }
 
@@ -3140,9 +3168,13 @@ class VideoDetailController extends GetxController
           .followedBy(downloadService.waitDownloadQueue)
           .map((e) => e.cid)
           .toSet();
-      final index = episodes.indexWhere(
-        (e) => e.cid == (seasonCid ?? cid.value),
+      final targetCid = resolveDownloadPanelTargetCid(
+        isUgc: isUgc,
+        hasUgcSeason: videoDetail?.ugcSeason != null,
+        seasonCid: seasonCid,
+        currentCid: cid.value,
       );
+      final index = episodes.indexWhere((e) => e.cid == targetCid);
 
       showModalBottomSheet(
         context: context,

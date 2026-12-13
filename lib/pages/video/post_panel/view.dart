@@ -15,8 +15,7 @@ import 'package:PiliMax/pages/video/controller.dart';
 import 'package:PiliMax/pages/video/post_panel/popup_menu_text.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/utils/duration_utils.dart';
-import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart'
-    hide ExtendedVisibilityDetector;
+import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
 import 'package:PiliMax/pilimax/common/widgets/extended_visibility_detector.dart';
 import 'package:PiliMax/common/widgets/view_insets_safe_area.dart';
 import 'package:PiliMax/utils/platform_utils.dart';

@@ -40,7 +40,6 @@ import 'package:PiliMax/utils/color_utils.dart';
 import 'package:PiliMax/utils/danmaku_utils.dart';
 import 'package:PiliMax/utils/date_utils.dart';
 import 'package:PiliMax/utils/duration_utils.dart';
-import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/extension/string_ext.dart';
 import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/utils/feed_back.dart';
@@ -351,7 +350,7 @@ class ReplyItemGrpc extends StatelessWidget {
               height: height,
               child: CachedNetworkImage(
                 height: height,
-                memCacheHeight: height.cacheSize(context),
+                isCacheWidth: false,
                 imageUrl: ImageUtils.safeThumbnailUrl(garb.cardImage),
                 placeholder: (_, _) => const SizedBox.shrink(),
               ),
@@ -876,7 +875,7 @@ class ReplyItemGrpc extends StatelessWidget {
           WidgetSpan(
             child: CachedNetworkImage(
               height: 19,
-              memCacheHeight: 19.cacheSize(context),
+              isCacheWidth: false,
               color: colorScheme.primary,
               imageUrl: ImageUtils.thumbnailUrl(url.prefixIcon),
               placeholder: (_, _) => const SizedBox.shrink(),

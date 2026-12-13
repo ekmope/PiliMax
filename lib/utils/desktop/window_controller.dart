@@ -7,8 +7,7 @@ import 'package:PiliMax/utils/device_utils.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
-import 'package:nativeapi/nativeapi.dart' as nativeapi;
-import 'package:window_manager/window_manager.dart';
+import 'package:nativeapi/nativeapi.dart';
 
 class WindowController {
   WindowController._();
@@ -16,8 +15,8 @@ class WindowController {
   static WindowController get instance => _instance;
   static final WindowController _instance = WindowController._();
 
-  nativeapi.Window? _window;
-  nativeapi.Window? get window => _window;
+  Window? _window;
+  Window? get window => _window;
   int? _windowListenerId;
   double? _opacity;
   bool _isMaximized = false;
@@ -75,7 +74,8 @@ class WindowController {
           WindowPropertyChangedEvent() ||
           WindowOcclusionChangedEvent():
         break;
-      case nativeapi.WindowDockedEvent() || nativeapi.WindowUndockedEvent():
+      case WindowDockedEvent() || WindowUndockedEvent():
+      case WindowScaleFactorChangedEvent():
         break;
     }
   }

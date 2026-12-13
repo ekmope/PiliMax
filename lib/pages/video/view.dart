@@ -2940,7 +2940,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
           onlyOneScrollInBody: true,
           physics: platformClampingPhysics,
           scrollBehavior: const NoOverscrollIndicator(),
-          pinnedHeaderSliverHeightBuilder: () {
+          pinnedHeaderSliverHeightBuilder: (_) {
             double pinnedHeight = this.isFullScreen || !isPortrait
                 ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
                 : videoDetailController.isExpanding ||

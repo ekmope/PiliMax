@@ -72,7 +72,7 @@ void main() {
     ) async {
       final image = await mount(tester);
       expect(image.imageUrl, '$cover@320h_10q.webp');
-      expect(image.memCacheHeight, 304);
+      expect(image.isCacheWidth, isFalse);
       expect(image.width, 180);
       expect(image.height, 101.25);
     },
@@ -85,7 +85,7 @@ void main() {
     ) async {
       final image = await mount(tester, width: 160, height: 240, quality: 80);
       expect(image.imageUrl, '$cover@512w_80q.webp');
-      expect(image.memCacheWidth, 480);
+      expect(image.isCacheWidth, isTrue);
     },
   );
 

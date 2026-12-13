@@ -23,7 +23,6 @@ import 'package:PiliMax/utils/bili_utils.dart';
 import 'package:PiliMax/utils/date_utils.dart';
 import 'package:PiliMax/pilimax/utils/download_dialog_utils.dart';
 import 'package:PiliMax/utils/duration_utils.dart';
-import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/utils/feed_back.dart';
 import 'package:PiliMax/utils/global_data.dart';
@@ -246,7 +245,7 @@ class AuthorPanel extends StatelessWidget {
             child: Center(
               child: CachedNetworkImage(
                 height: height,
-                memCacheHeight: height.cacheSize(context),
+                isCacheWidth: false,
                 imageUrl: ImageUtils.safeThumbnailUrl(
                   moduleAuthor.decorate!.cardUrl,
                 ),

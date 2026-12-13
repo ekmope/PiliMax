@@ -65,7 +65,7 @@ class SliverHotKeyword extends StatelessWidget {
                               padding: const .only(left: 4),
                               child: CachedNetworkImage(
                                 height: 15,
-                                memCacheHeight: cacheHeight,
+                                isCacheWidth: false,
                                 imageUrl: ImageUtils.thumbnailUrl(i.icon!),
                                 placeholder: (_, _) => const SizedBox.shrink(),
                               ),

@@ -12,7 +12,6 @@ import 'package:PiliMax/pages/dynamics/widgets/live_panel.dart';
 import 'package:PiliMax/pages/dynamics/widgets/live_panel_sub.dart';
 import 'package:PiliMax/pages/dynamics/widgets/live_rcmd_panel.dart';
 import 'package:PiliMax/pages/dynamics/widgets/video_panel.dart';
-import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/id_utils.dart';
 import 'package:PiliMax/utils/image_utils.dart';
 import 'package:PiliMax/utils/page_utils.dart';
@@ -173,7 +172,6 @@ Widget module(
                         width: 45,
                         height: 45,
                         fit: BoxFit.cover,
-                        memCacheWidth: 45.cacheSize(context),
                         imageUrl: ImageUtils.safeThumbnailUrl(common.cover),
                         fadeInDuration: Duration.zero,
                         fadeOutDuration: Duration.zero,
@@ -186,7 +184,6 @@ Widget module(
                           width: 45,
                           height: 45,
                           fit: BoxFit.cover,
-                          memCacheWidth: 45.cacheSize(context),
                           imageUrl: ImageUtils.safeThumbnailUrl(common.cover),
                         ),
                       ),
@@ -199,7 +196,6 @@ Widget module(
                         width: 45,
                         height: 45,
                         fit: BoxFit.cover,
-                        memCacheWidth: 45.cacheSize(context),
                         imageUrl: ImageUtils.safeThumbnailUrl(common.cover),
                       ),
                     ),

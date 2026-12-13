@@ -97,7 +97,7 @@ class _MemberPageState extends State<MemberPage> {
             key: _userController.scrollKey,
             onlyOneScrollInBody: true,
             scrollBehavior: const NoOverscrollIndicator(),
-            pinnedHeaderSliverHeightBuilder: () =>
+            pinnedHeaderSliverHeightBuilder: (_) =>
                 kToolbarHeight + MediaQuery.viewPaddingOf(context).top,
             headerSliverBuilder: (context, innerBoxIsScrolled) {
               if (response != null) {

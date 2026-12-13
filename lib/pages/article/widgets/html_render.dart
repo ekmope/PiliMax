@@ -1,7 +1,6 @@
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/widgets/image_viewer/hero.dart';
 import 'package:PiliMax/models/common/image_preview_type.dart';
-import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/image_utils.dart';
 import 'package:PiliMax/utils/page_utils.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
@@ -44,7 +43,6 @@ Widget htmlRender({
             return CachedNetworkImage(
               width: maxWidth,
               gaplessPlayback: true,
-              memCacheWidth: maxWidth.cacheSize(context),
               height: height != null ? double.parse(height) : null,
               imageUrl: ImageUtils.thumbnailUrl(imgUrl),
               fit: BoxFit.contain,
@@ -63,7 +61,6 @@ Widget htmlRender({
                 width: width,
                 gaplessPlayback: true,
                 height: isEmote ? 22.0 : null,
-                memCacheWidth: width.cacheSize(context),
                 imageUrl: ImageUtils.thumbnailUrl(imgUrl, 60),
                 fadeInDuration: const Duration(milliseconds: 120),
                 fadeOutDuration: const Duration(milliseconds: 120),

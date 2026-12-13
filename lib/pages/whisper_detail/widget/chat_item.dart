@@ -19,7 +19,6 @@ import 'package:PiliMax/models/common/image_preview_type.dart';
 import 'package:PiliMax/utils/app_scheme.dart';
 import 'package:PiliMax/utils/date_utils.dart';
 import 'package:PiliMax/utils/duration_utils.dart';
-import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/id_utils.dart';
 import 'package:PiliMax/utils/image_utils.dart';
 import 'package:PiliMax/utils/page_utils.dart';
@@ -982,7 +981,6 @@ class ChatItem extends StatelessWidget {
           child: CachedNetworkImage(
             width: maxWidth,
             gaplessPlayback: true,
-            memCacheWidth: maxWidth.cacheSize(context),
             imageUrl: ImageUtils.thumbnailUrl(content['pic_url']),
             placeholder: (_, _) => const SizedBox.shrink(),
           ),

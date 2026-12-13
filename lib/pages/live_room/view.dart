@@ -1020,7 +1020,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
                     width: maxWidth,
                     height: maxHeight,
                     gaplessPlayback: true,
-                    memCacheWidth: maxWidth.cacheSize(context),
                     imageUrl: ImageUtils.safeThumbnailUrl(appBackground),
                     placeholder: (_, _) => const SizedBox.shrink(),
                   );

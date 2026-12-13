@@ -69,18 +69,15 @@ class NetworkImgLayer extends StatelessWidget {
     required bool isEmote,
     required bool isAvatar,
   }) {
-    int? memCacheWidth, memCacheHeight;
-    if (cacheWidth ?? width <= height) {
-      memCacheWidth = width.cacheSize(context);
-    } else {
-      memCacheHeight = height.cacheSize(context);
-    }
+    final useCacheWidth = cacheWidth ?? width <= height;
+    final thumbnailWidth = useCacheWidth ? width.cacheSize(context) : null;
+    final thumbnailHeight = useCacheWidth ? null : height.cacheSize(context);
     var imageUrl = ImageUtils.thumbnailUrl(src, quality);
     if (useThumbnailSize && type == ImageType.def && quality != 100) {
       imageUrl = BiliImageThumbnail.forLayout(
         imageUrl,
-        width: memCacheWidth,
-        height: memCacheHeight,
+        width: thumbnailWidth,
+        height: thumbnailHeight,
       );
     }
     return CachedNetworkImage(
@@ -88,8 +85,7 @@ class NetworkImgLayer extends StatelessWidget {
       imageUrl: imageUrl,
       width: width,
       height: height,
-      memCacheWidth: memCacheWidth,
-      memCacheHeight: memCacheHeight,
+      isCacheWidth: useCacheWidth,
       fit: fit,
       alignment: alignment,
       fadeOutDuration: fadeOutDuration,

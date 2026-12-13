@@ -26,7 +26,6 @@ import 'package:PiliMax/utils/app_scheme.dart';
 import 'package:PiliMax/utils/article_route_data.dart';
 import 'package:PiliMax/utils/date_utils.dart';
 import 'package:PiliMax/utils/extension/get_ext.dart';
-import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliMax/utils/grid.dart';
 import 'package:PiliMax/utils/image_utils.dart';
@@ -633,15 +632,11 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
             itemCount: length,
             itemBuilder: (context, index) {
               final pic = pics[index];
-              int? memCacheWidth, memCacheHeight;
+              var isCacheWidth = true;
               if (pic.isLongPic ?? false) {
-                memCacheWidth = maxWidth.cacheSize(context);
+                isCacheWidth = true;
               } else if (pic.width != null && pic.height != null) {
-                if (pic.width! > pic.height!) {
-                  memCacheWidth = maxWidth.cacheSize(context);
-                } else {
-                  memCacheHeight = height.cacheSize(context);
-                }
+                isCacheWidth = pic.width! > pic.height!;
               }
               return GestureDetector(
                 behavior: .opaque,
@@ -671,8 +666,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                         height: height,
                         width: maxWidth,
                         gaplessPlayback: true,
-                        memCacheWidth: memCacheWidth,
-                        memCacheHeight: memCacheHeight,
+                        isCacheWidth: isCacheWidth,
                         fit: pic.isLongPic == true ? BoxFit.cover : null,
                         imageUrl: ImageUtils.thumbnailUrl(pic.url, 60),
                         fadeInDuration: const Duration(milliseconds: 120),

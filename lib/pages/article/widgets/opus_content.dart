@@ -173,8 +173,24 @@ class OpusContent extends StatelessWidget {
           ),
         );
       default:
+        if (item.link case final link?) {
+          final url = link.link;
+          return TextSpan(
+            text: link.showText ?? '',
+            style: _getStyle(
+              link.style,
+              colorScheme.primary,
+              link.effectiveFontSize,
+            ),
+            recognizer: url == null || url.isEmpty
+                ? null
+                : (NoDeadlineTapGestureRecognizer()
+                    ..onTap = () => PiliScheme.routePushFromUrl(url)),
+          );
+        }
         return _getSpan(
           item.word,
+          brightness: colorScheme.brightness,
           surfaceLuminance: surfaceLuminance,
           defaultColor: isQuote ? colorScheme.onSurfaceVariant : null,
         );
@@ -196,10 +212,11 @@ class OpusContent extends StatelessWidget {
   static TextSpan _getSpan(
     Word? word, {
     Color? defaultColor,
+    required Brightness brightness,
     required ValueGetter<double> surfaceLuminance,
   }) {
     Color? color;
-    if (word?.color case final c?) {
+    if (word?.adaptiveColor(brightness) case final c?) {
       final tmpColor = Color(c);
       double max = tmpColor.computeLuminance();
       double min = surfaceLuminance();
@@ -315,7 +332,6 @@ class OpusContent extends StatelessWidget {
                   width: width,
                   height: height,
                   gaplessPlayback: true,
-                  memCacheWidth: width.cacheSize(context),
                   imageUrl: ImageUtils.thumbnailUrl(pic.url!, 60),
                   fadeInDuration: const Duration(milliseconds: 120),
                   fadeOutDuration: const Duration(milliseconds: 120),
@@ -362,7 +378,6 @@ class OpusContent extends StatelessWidget {
                   height: height,
                   width: maxWidth,
                   gaplessPlayback: true,
-                  memCacheWidth: maxWidth.cacheSize(context),
                   imageUrl: ImageUtils.thumbnailUrl(pic.url!),
                   placeholder: (_, _) => const SizedBox.shrink(),
                 );
@@ -383,6 +398,7 @@ class OpusContent extends StatelessWidget {
                           if (item.word != null) {
                             return _getSpan(
                               item.word,
+                              brightness: colorScheme.brightness,
                               surfaceLuminance: getSurfaceLuminance,
                             );
                           }
@@ -1096,6 +1112,7 @@ class OpusContent extends StatelessWidget {
                         .map<TextSpan>(
                           (item) => _getSpan(
                             item.word,
+                            brightness: colorScheme.brightness,
                             surfaceLuminance: getSurfaceLuminance,
                           ),
                         )
@@ -1152,7 +1169,6 @@ Widget moduleBlockedItem(
     return CachedNetworkImage(
       width: width,
       gaplessPlayback: true,
-      memCacheWidth: width.cacheSize(context),
       fit: BoxFit.contain,
       imageUrl: ImageUtils.thumbnailUrl(
         isDarkMode ? moduleBlocked.icon!.imgDark : moduleBlocked.icon!.imgDay,
@@ -1188,7 +1204,7 @@ Widget moduleBlockedItem(
             CachedNetworkImage(
               height: 16,
               color: Colors.white,
-              memCacheHeight: 16.cacheSize(context),
+              isCacheWidth: false,
               placeholder: (_, _) => const SizedBox.shrink(),
               imageUrl: ImageUtils.safeThumbnailUrl(moduleBlocked.button!.icon),
             ),

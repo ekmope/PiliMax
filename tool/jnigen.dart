@@ -2,22 +2,23 @@ import 'dart:io' show Platform;
 
 import 'package:jnigen/jnigen.dart';
 
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   final packageRoot = Platform.script.resolve('../');
-  generateJniBindings(
-    Config(
-      outputConfig: OutputConfig(
-        dartConfig: DartCodeOutputConfig(
-          path: packageRoot.resolve('lib/utils/android/bindings.g.dart'),
-          structure: .singleFile,
-        ),
-      ),
-      androidSdkConfig: AndroidSdkConfig(addGradleDeps: true),
-      sourcePath: [packageRoot.resolve('android/app/src/main/java')],
+  final generator = JniGenerator(
+    input: Input(
       classes: [
         'com.PiliMax.android.AndroidHelper',
         'java.lang.Runnable',
       ],
+      androidSdk: AndroidSdk(addGradleDeps: true),
+      sourcePath: [packageRoot.resolve('android/app/src/main/java')],
+    ),
+    output: Output(
+      dart: DartOutput(
+        path: packageRoot.resolve('lib/utils/android/bindings.g.dart'),
+        structure: OutputStructure.singleFile,
+      ),
     ),
   );
+  await generator.generate();
 }

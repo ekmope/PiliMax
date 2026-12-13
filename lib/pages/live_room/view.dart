@@ -1,10 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
-import 'dart:ui';
 
 import 'package:PiliMax/common/assets.dart';
-import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/button/icon_button.dart';
 import 'package:PiliMax/common/widgets/custom_icon.dart';
 import 'package:PiliMax/common/widgets/extra_hittest_stack.dart';
@@ -30,6 +27,8 @@ import 'package:PiliMax/pages/live_room/superchat/superchat_panel.dart';
 import 'package:PiliMax/pages/live_room/widgets/bottom_control.dart';
 import 'package:PiliMax/pages/live_room/widgets/chat_panel.dart';
 import 'package:PiliMax/pages/live_room/widgets/header_control.dart';
+import 'package:PiliMax/pages/live_room/widgets/live_player_layout.dart';
+import 'package:PiliMax/pages/live_room/widgets/live_room_layout.dart';
 import 'package:PiliMax/pages/video/widgets/player_focus.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/data_status.dart';
@@ -687,11 +686,65 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     if (_liveRoomController.showSuperChat &&
         _liveRoomController.enableFSSC &&
         (isFullScreen || plPlayerController.isDesktopPip)) {
-      player = Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(child: player),
-          if (kDebugMode) ...[
+      final superChat = Obx(() {
+        final item = _liveRoomController.fsSC.value;
+        if (item == null) {
+          return const SizedBox.shrink();
+        }
+        try {
+          Widget child = ExtraHitTestStack(
+            key: ValueKey(item.id),
+            clipBehavior: Clip.none,
+            children: [
+              SuperChatCard(
+                item: item,
+                onRemove: () => _liveRoomController.fsSC.value = null,
+                onReport: () => _liveRoomController.reportSC(item),
+              ),
+              Positioned(
+                right: -6,
+                top: -6,
+                child: iconButton(
+                  size: 24,
+                  iconSize: 14,
+                  bgColor: const Color(0xEEFFFFFF),
+                  iconColor: Colors.black54,
+                  icon: const Icon(Icons.clear),
+                  onPressed: () => _liveRoomController.fsSC.value = null,
+                ),
+              ),
+            ],
+          );
+          if (_liveRoomController.fsSCOpacity != 1.0) {
+            child = Opacity(
+              opacity: _liveRoomController.fsSCOpacity,
+              child: child,
+            );
+          }
+          if (_liveRoomController.fsSCScale != 1.0) {
+            child = Transform.scale(
+              alignment: .bottomLeft,
+              scale: _liveRoomController.fsSCScale,
+              child: child,
+            );
+          }
+          return child;
+        } catch (_) {
+          if (kDebugMode) rethrow;
+          return const SizedBox.shrink();
+        }
+      });
+      player = LivePlayerLayout(
+        superChat: superChat,
+        superChatWidth: fullScreenSCWidth,
+        paddingLeft: padding.left,
+        player: player,
+      );
+      if (kDebugMode) {
+        player = Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(child: player),
             Positioned(
               top: 50,
               right: 0,
@@ -709,68 +762,13 @@ class _LiveRoomPageState extends State<LiveRoomPage>
               right: 0,
               top: 90,
               child: TextButton(
-                onPressed: () {
-                  _liveRoomController.fsSC.value = null;
-                },
+                onPressed: () => _liveRoomController.fsSC.value = null,
                 child: const Text('remove superchat'),
               ),
             ),
           ],
-          Positioned(
-            left: padding.left + 25,
-            bottom: 25,
-            width: fullScreenSCWidth,
-            child: Obx(() {
-              final item = _liveRoomController.fsSC.value;
-              if (item == null) {
-                return const SizedBox.shrink();
-              }
-              try {
-                Widget child = ExtraHitTestStack(
-                  key: ValueKey(item.id),
-                  clipBehavior: Clip.none,
-                  children: [
-                    SuperChatCard(
-                      item: item,
-                      onRemove: () => _liveRoomController.fsSC.value = null,
-                      onReport: () => _liveRoomController.reportSC(item),
-                    ),
-                    Positioned(
-                      right: -6,
-                      top: -6,
-                      child: iconButton(
-                        size: 24,
-                        iconSize: 14,
-                        bgColor: const Color(0xEEFFFFFF),
-                        iconColor: Colors.black54,
-                        icon: const Icon(Icons.clear),
-                        onPressed: () => _liveRoomController.fsSC.value = null,
-                      ),
-                    ),
-                  ],
-                );
-                if (_liveRoomController.fsSCOpacity != 1.0) {
-                  child = Opacity(
-                    opacity: _liveRoomController.fsSCOpacity,
-                    child: child,
-                  );
-                }
-                if (_liveRoomController.fsSCScale != 1.0) {
-                  child = Transform.scale(
-                    alignment: .bottomLeft,
-                    scale: _liveRoomController.fsSCScale,
-                    child: child,
-                  );
-                }
-                return child;
-              } catch (_) {
-                if (kDebugMode) rethrow;
-                return const SizedBox.shrink();
-              }
-            }),
-          ),
-        ],
-      );
+        );
+      }
     }
     player = Stack(
       clipBehavior: Clip.none,
@@ -1045,91 +1043,39 @@ class _LiveRoomPageState extends State<LiveRoomPage>
             appBar: isWindowMode && isFullScreen && !isPortrait
                 ? null
                 : _buildAppBar(isFullScreen),
-            body: isPortrait
-                ? Obx(
-                    () {
-                      if (_liveRoomController.isPortrait.value) {
-                        return _buildPP(isFullScreen);
-                      }
-                      return _buildPH(isFullScreen);
-                    },
-                  )
-                : _buildBodyH(isFullScreen),
+            body: LiveRoomLayout(
+              padding: padding,
+              isVertical: _liveRoomController.isPortrait.value,
+              isPortrait: isPortrait,
+              isFullScreen: isFullScreen,
+              hasExternalAppBar: true,
+              appBar: const SizedBox.shrink(),
+              background: const SizedBox.expand(),
+              chat: _buildChatWidget(
+                isPortrait && _liveRoomController.isPortrait.value,
+              ),
+              input: _buildInputWidget,
+              player: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isPortraitVertical =
+                      isPortrait && _liveRoomController.isPortrait.value;
+                  return videoPlayerPanel(
+                    isFullScreen,
+                    width: constraints.maxWidth,
+                    height: constraints.maxHeight,
+                    alignment: isPortraitVertical && !isFullScreen
+                        ? Alignment.topCenter
+                        : Alignment.center,
+                    needDm: !isPortraitVertical || isFullScreen,
+                    fill: isPortrait ? Colors.black : Colors.transparent,
+                  );
+                },
+              ),
+            ),
           ),
         ],
       );
     });
-  }
-
-  Widget _buildPH(bool isFullScreen) {
-    final height = maxWidth / Style.aspectRatio16x9;
-    final videoHeight = isFullScreen
-        ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
-        : height;
-    final bottomHeight = maxHeight - padding.top - height - kToolbarHeight;
-    return Column(
-      children: [
-        SizedBox(
-          width: maxWidth,
-          height: videoHeight,
-          child: videoPlayerPanel(
-            isFullScreen,
-            width: maxWidth,
-            height: videoHeight,
-          ),
-        ),
-        Offstage(
-          offstage: isFullScreen,
-          child: SizedBox(
-            width: maxWidth,
-            height: max(0, bottomHeight),
-            child: _buildBottomWidget,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPP(bool isFullScreen) {
-    final bottomHeight = 70 + padding.bottom;
-    final videoHeight = isFullScreen
-        ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
-        : maxHeight - bottomHeight;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          bottom: isFullScreen ? 0 : bottomHeight,
-          child: videoPlayerPanel(
-            width: maxWidth,
-            height: videoHeight,
-            isFullScreen,
-            needDm: isFullScreen,
-            alignment: isFullScreen ? Alignment.center : Alignment.topCenter,
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 55 + bottomHeight,
-          height: maxHeight * 0.32,
-          child: Offstage(
-            offstage: isFullScreen,
-            child: _buildChatWidget(true),
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: bottomHeight,
-          child: Offstage(
-            offstage: isFullScreen,
-            child: _buildInputWidget,
-          ),
-        ),
-      ],
-    );
   }
 
   Widget get onlineWidget => GestureDetector(
@@ -1351,54 +1297,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       ],
     );
   }
-
-  Widget _buildBodyH(bool isFullScreen) {
-    double videoWidth =
-        clampDouble(maxHeight / maxWidth * 1.08, 0.56, 0.7) * maxWidth;
-    final rightWidth = min(400.0, maxWidth - videoWidth - padding.horizontal);
-    videoWidth = maxWidth - rightWidth - padding.horizontal;
-    final videoHeight = maxHeight - padding.top - kToolbarHeight;
-    final width = isFullScreen ? maxWidth : videoWidth;
-    final height = isFullScreen
-        ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
-        : videoHeight;
-    return Padding(
-      padding: isFullScreen
-          ? EdgeInsets.zero
-          : EdgeInsets.only(left: padding.left, right: padding.right),
-      child: Row(
-        children: [
-          Container(
-            width: width,
-            height: height,
-            margin: EdgeInsets.only(bottom: padding.bottom),
-            child: videoPlayerPanel(
-              isFullScreen,
-              fill: Colors.transparent,
-              width: width,
-              height: height,
-            ),
-          ),
-          Offstage(
-            offstage: isFullScreen,
-            child: SizedBox(
-              width: rightWidth,
-              height: videoHeight,
-              child: _buildBottomWidget,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget get _buildBottomWidget => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(child: _buildChatWidget()),
-      _buildInputWidget,
-    ],
-  );
 
   Widget _buildChatWidget([bool isPP = false]) {
     Widget chat() => LiveRoomChatPanel(

@@ -20,6 +20,7 @@ import 'package:PiliMax/models/common/image_preview_type.dart';
 import 'package:PiliMax/models/common/image_type.dart';
 import 'package:PiliMax/pilimax/pages/audio/audio_page_route.dart';
 import 'package:PiliMax/pages/audio/controller.dart';
+import 'package:PiliMax/pages/audio/audio_layout.dart';
 import 'package:PiliMax/pages/audio/volume_button.dart';
 import 'package:PiliMax/pages/live_room/controller.dart';
 import 'package:PiliMax/pages/setting/models/play_settings.dart'
@@ -124,7 +125,6 @@ class _AudioPageState extends State<AudioPage> {
     AudioController(),
     tag: Get.arguments['heroTag'] ?? Utils.generateRandomString(8),
   );
-  late bool isPortrait;
   late ColorScheme colorScheme;
   late EdgeInsets padding;
   bool _allowPop = false;
@@ -157,7 +157,6 @@ class _AudioPageState extends State<AudioPage> {
     super.didChangeDependencies();
     _controller.didChangeDependencies(context);
     colorScheme = ColorScheme.of(context);
-    isPortrait = MediaQuery.isPortraitOf(context);
     padding = MediaQuery.viewPaddingOf(context);
   }
 
@@ -250,42 +249,26 @@ class _AudioPageState extends State<AudioPage> {
               right: 20 + padding.right,
               bottom: 30 + padding.bottom,
             ),
-            child: isPortrait
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: _buildInfo(colorScheme, isPortrait)),
-                      const SizedBox(height: 25),
-                      _buildProgressBar(colorScheme),
-                      _buildDuration(colorScheme),
-                      _buildControls(),
-                    ],
-                  )
-                : Row(
-                    spacing: 12,
-                    children: [
-                      Expanded(child: _buildInfo(colorScheme, isPortrait)),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Obx(() {
-                              final audioItem = _controller.audioItem.value;
-                              if (audioItem != null) {
-                                return _buildActions(audioItem);
-                              }
-                              return const SizedBox.shrink();
-                            }),
-                            const SizedBox(height: 25),
-                            _buildProgressBar(colorScheme),
-                            _buildDuration(colorScheme),
-                            _buildControls(),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+            child: AudioLayout(
+              info: _buildInfo(colorScheme),
+              controls: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Obx(() {
+                    final audioItem = _controller.audioItem.value;
+                    if (audioItem != null) {
+                      return _buildActions(audioItem);
+                    }
+                    return const SizedBox.shrink();
+                  }),
+                  const SizedBox(height: 25),
+                  _buildProgressBar(colorScheme),
+                  _buildDuration(colorScheme),
+                  _buildControls(),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -987,7 +970,7 @@ class _AudioPageState extends State<AudioPage> {
     );
   }
 
-  Widget _buildInfo(ColorScheme colorScheme, bool isPortrait) {
+  Widget _buildInfo(ColorScheme colorScheme) {
     return Obx(() {
       final audioItem = _controller.audioItem.value;
       if (audioItem != null) {
@@ -1089,10 +1072,6 @@ class _AudioPageState extends State<AudioPage> {
                 ),
               ),
             ),
-            if (isPortrait) ...[
-              const SizedBox(height: 10),
-              _buildActions(audioItem),
-            ],
           ],
         );
       }

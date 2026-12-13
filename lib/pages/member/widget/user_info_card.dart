@@ -22,7 +22,7 @@ import 'package:PiliMax/models_new/space/space/top.dart';
 import 'package:PiliMax/pages/fan/view.dart';
 import 'package:PiliMax/pages/follow/view.dart';
 import 'package:PiliMax/pages/follow_type/followed/view.dart';
-import 'package:PiliMax/pages/member/widget/header_layout_widget.dart';
+import 'package:PiliMax/pages/member/widget/profile_layout.dart';
 import 'package:PiliMax/pages/member/widget/medal_widget.dart';
 import 'package:PiliMax/pages/member_guard/view.dart';
 import 'package:PiliMax/pages/member_upower_rank/view.dart';
@@ -626,7 +626,7 @@ class UserInfoCard extends StatelessWidget {
       mainAxisSize: .min,
       crossAxisAlignment: .start,
       children: [
-        HeaderLayoutWidget(
+        ProfileLayout(
           header: imgUrls != null && imgUrls.isNotEmpty
               ? _buildCollectionHeader(context, scheme, isLight, imgUrls, width)
               : _buildHeader(
@@ -642,12 +642,17 @@ class UserInfoCard extends StatelessWidget {
                 ),
           avatar: _buildAvatar(scheme),
           actions: _buildRight(scheme),
+          userInfo: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
+            children: [
+              ..._buildLeft(context, scheme, isLight, true),
+            ],
+          ),
+          prInfo: card.prInfo?.content?.isNotEmpty == true
+              ? buildPrInfo(context, scheme, isLight, card.prInfo!)
+              : null,
         ),
-        const SizedBox(height: 5),
-        ..._buildLeft(context, scheme, isLight, true),
-        if (card.prInfo?.content?.isNotEmpty ?? false)
-          buildPrInfo(context, scheme, isLight, card.prInfo!),
-        const SizedBox(height: 5),
       ],
     );
   }

@@ -6,6 +6,7 @@ import 'package:PiliMax/pilimax/common/widgets/flutter/page/page_view.dart';
 import 'package:PiliMax/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliMax/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
+import 'package:PiliMax/common/widgets/image/opus_gallery_layout.dart';
 import 'package:PiliMax/common/widgets/image_viewer/hero.dart';
 import 'package:PiliMax/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliMax/common/widgets/scroll_physics.dart';
@@ -617,76 +618,84 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
     } else {
       height = maxHeight * 0.55;
     }
+    Widget gallery = Container(
+      height: height,
+      width: maxWidth,
+      margin: const .only(bottom: 10),
+      child: PageView<CustomHorizontalDragGestureRecognizer>.builder(
+        physics: clampingScrollPhysics,
+        horizontalDragGestureRecognizer:
+            CustomHorizontalDragGestureRecognizer.new,
+        onPageChanged: controller.topIndex.call,
+        itemCount: length,
+        itemBuilder: (context, index) {
+          final pic = pics[index];
+          var isCacheWidth = true;
+          if (pic.isLongPic ?? false) {
+            isCacheWidth = true;
+          } else if (pic.width != null && pic.height != null) {
+            isCacheWidth = pic.width! > pic.height!;
+          }
+          return GestureDetector(
+            behavior: .opaque,
+            onTap: () => PageUtils.imageView(
+              quality: 60,
+              imgList: pics
+                  .map(
+                    (e) => SourceModel(
+                      url: e.url!,
+                      width: e.width?.toInt(),
+                      height: e.height?.toInt(),
+                      isLongPic: e.isLongPic ?? false,
+                    ),
+                  )
+                  .toList(),
+              initialPage: index,
+            ),
+            child: fromHero(
+              tag: pic.url!,
+              transitionOnUserGestures: true,
+              isLongPic: pic.isLongPic == true,
+              child: Stack(
+                clipBehavior: .none,
+                alignment: Alignment.center,
+                children: [
+                  CachedNetworkImage(
+                    height: height,
+                    width: maxWidth,
+                    gaplessPlayback: true,
+                    isCacheWidth: isCacheWidth,
+                    fit: pic.isLongPic == true ? BoxFit.cover : null,
+                    imageUrl: ImageUtils.thumbnailUrl(pic.url, 60),
+                    fadeInDuration: const Duration(milliseconds: 120),
+                    fadeOutDuration: const Duration(milliseconds: 120),
+                    placeholder: (_, _) => const SizedBox.shrink(),
+                  ),
+                  if (pic.isLongPic == true)
+                    const PBadge(
+                      right: 12,
+                      bottom: 12,
+                      text: '长图',
+                      type: .primary,
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (length == 1 && first.width != null && first.height != null) {
+      gallery = OpusGalleryLayout(
+        width: first.width!,
+        height: first.height!,
+        child: gallery,
+      );
+    }
     return Stack(
       clipBehavior: .none,
       children: [
-        Container(
-          height: height,
-          width: maxWidth,
-          margin: const .only(bottom: 10),
-          child: PageView<CustomHorizontalDragGestureRecognizer>.builder(
-            physics: clampingScrollPhysics,
-            horizontalDragGestureRecognizer:
-                CustomHorizontalDragGestureRecognizer.new,
-            onPageChanged: controller.topIndex.call,
-            itemCount: length,
-            itemBuilder: (context, index) {
-              final pic = pics[index];
-              var isCacheWidth = true;
-              if (pic.isLongPic ?? false) {
-                isCacheWidth = true;
-              } else if (pic.width != null && pic.height != null) {
-                isCacheWidth = pic.width! > pic.height!;
-              }
-              return GestureDetector(
-                behavior: .opaque,
-                onTap: () => PageUtils.imageView(
-                  quality: 60,
-                  imgList: pics
-                      .map(
-                        (e) => SourceModel(
-                          url: e.url!,
-                          width: e.width?.toInt(),
-                          height: e.height?.toInt(),
-                          isLongPic: e.isLongPic ?? false,
-                        ),
-                      )
-                      .toList(),
-                  initialPage: index,
-                ),
-                child: fromHero(
-                  tag: pic.url!,
-                  transitionOnUserGestures: true,
-                  isLongPic: pic.isLongPic == true,
-                  child: Stack(
-                    clipBehavior: .none,
-                    alignment: Alignment.center,
-                    children: [
-                      CachedNetworkImage(
-                        height: height,
-                        width: maxWidth,
-                        gaplessPlayback: true,
-                        isCacheWidth: isCacheWidth,
-                        fit: pic.isLongPic == true ? BoxFit.cover : null,
-                        imageUrl: ImageUtils.thumbnailUrl(pic.url, 60),
-                        fadeInDuration: const Duration(milliseconds: 120),
-                        fadeOutDuration: const Duration(milliseconds: 120),
-                        placeholder: (_, _) => const SizedBox.shrink(),
-                      ),
-                      if (pic.isLongPic == true)
-                        const PBadge(
-                          right: 12,
-                          bottom: 12,
-                          text: '长图',
-                          type: .primary,
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
+        gallery,
         Obx(
           () => PBadge(
             top: 12,

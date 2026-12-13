@@ -6,6 +6,7 @@ import 'package:PiliMax/models/common/setting_type.dart';
 import 'package:PiliMax/pages/about/view.dart';
 import 'package:PiliMax/pages/login/controller.dart';
 import 'package:PiliMax/pages/setting/common_setting.dart';
+import 'package:PiliMax/pages/setting/setting_layout.dart';
 import 'package:PiliMax/pages/setting/models/setting_section.dart';
 import 'package:PiliMax/pages/setting/widgets/multi_select_dialog.dart';
 import 'package:PiliMax/pages/webdav/view.dart';
@@ -47,22 +48,10 @@ class _SettingPageState extends State<SettingPage> {
       body: ViewSafeArea(
         child: _isPortrait
             ? _buildList(theme)
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 4,
-                    child: _buildList(theme),
-                  ),
-                  VerticalDivider(
-                    width: 1,
-                    color: theme.colorScheme.outline.withValues(alpha: 0.1),
-                  ),
-                  Expanded(
-                    flex: 6,
-                    child: _buildDestination(_type, showAppBar: false),
-                  ),
-                ],
+            : SettingLayout(
+                left: _buildList(theme),
+                right: _buildDestination(_type, showAppBar: false),
+                dividerColor: theme.colorScheme.outline.withValues(alpha: 0.1),
               ),
       ),
     );

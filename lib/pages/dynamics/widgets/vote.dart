@@ -11,6 +11,7 @@ import 'package:PiliMax/models/common/image_preview_type.dart';
 import 'package:PiliMax/models/dynamics/vote_model.dart';
 import 'package:PiliMax/models_new/followee_votes/vote.dart';
 import 'package:PiliMax/pages/dynamics/widgets/vote_decoration.dart';
+import 'package:PiliMax/pages/dynamics/widgets/vote_layout.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:PiliMax/utils/date_utils.dart';
 import 'package:PiliMax/utils/grid.dart';
@@ -271,19 +272,13 @@ class _VotePanelState extends State<VotePanel> {
       ],
     );
     if (!usePortrait) {
-      child = Row(
-        spacing: 12,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: child),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: right,
-            ),
-          ),
-        ],
+      child = VoteLayout(
+        left: child,
+        right: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: right,
+        ),
       );
     }
     return child;

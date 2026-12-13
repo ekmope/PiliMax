@@ -2,11 +2,14 @@ import 'dart:math' as math;
 
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
+import 'package:PiliMax/common/widgets/button/style.dart';
 import 'package:PiliMax/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliMax/common/widgets/emote_tooltip.dart';
 import 'package:PiliMax/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliMax/common/widgets/image/cached_network_svg_image.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
+import 'package:PiliMax/common/widgets/image/opus_image_layout.dart';
+import 'package:PiliMax/pages/article/widgets/dyn_blocked_layout.dart';
 import 'package:PiliMax/common/widgets/image_grid/image_grid_view.dart';
 import 'package:PiliMax/common/widgets/image_viewer/hero.dart';
 import 'package:PiliMax/common/widgets/image_viewer/image_hero_tag.dart';
@@ -18,7 +21,6 @@ import 'package:PiliMax/models/dynamics/result.dart';
 import 'package:PiliMax/common/widgets/sliver/sliver_reverse.dart';
 import 'package:PiliMax/pages/dynamics/widgets/vote.dart';
 import 'package:PiliMax/utils/app_scheme.dart';
-import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/utils/image_utils.dart';
 import 'package:PiliMax/utils/num_utils.dart';
@@ -347,6 +349,13 @@ class OpusContent extends StatelessWidget {
                   isLongPic: pic.isLongPic ?? false,
                   child: child,
                 );
+                if (pic.width != null && pic.height != null) {
+                  child = OpusImageLayout(
+                    width: pic.width!,
+                    height: pic.height!,
+                    child: child,
+                  );
+                }
                 return GestureDetector(
                   onTap: () => PageUtils.imageView(
                     imgList: images,
@@ -1143,160 +1152,91 @@ Widget moduleBlockedItem(
   ThemeData theme,
   ModuleBlocked moduleBlocked,
 ) {
-  late final isDarkMode = theme.isDark;
+  final colorScheme = theme.colorScheme;
+  late final isDarkMode = colorScheme.isDark;
 
-  BoxDecoration? bgImg(double width) {
-    return moduleBlocked.bgImg == null
+  final isType1 = moduleBlocked.blockedType == 1;
+  final bgImg = moduleBlocked.bgImg;
+  final icon = moduleBlocked.icon;
+  final button = moduleBlocked.button;
+  final title = moduleBlocked.title;
+  final hintMessage = moduleBlocked.hintMessage;
+  return DynBlockedLayout(
+    blockedType: moduleBlocked.blockedType,
+    backgroundColor: isDarkMode
+        ? colorScheme.surfaceContainerHighest
+        : colorScheme.surfaceContainerHigh,
+    background: bgImg == null
         ? null
-        : BoxDecoration(
-            image: DecorationImage(
-              fit: .fill,
-              image: ResizeImage(
-                CachedNetworkImageProvider(
-                  ImageUtils.thumbnailUrl(
-                    isDarkMode
-                        ? moduleBlocked.bgImg!.imgDark
-                        : moduleBlocked.bgImg!.imgDay,
-                  ),
-                ),
-                width: width.cacheSize(context),
-              ),
+        : CachedNetworkImage(
+            fit: .fill,
+            imageUrl: ImageUtils.thumbnailUrl(
+              isDarkMode ? bgImg.imgDark : bgImg.imgDay,
             ),
-          );
-  }
-
-  Widget icon(double width) {
-    return CachedNetworkImage(
-      width: width,
-      gaplessPlayback: true,
-      fit: BoxFit.contain,
-      imageUrl: ImageUtils.thumbnailUrl(
-        isDarkMode ? moduleBlocked.icon!.imgDark : moduleBlocked.icon!.imgDay,
-      ),
-      placeholder: (_, _) => const SizedBox.shrink(),
-    );
-  }
-
-  Widget btn(
-    BuildContext context, {
-    OutlinedBorder? shape,
-    VisualDensity? visualDensity,
-    EdgeInsetsGeometry? padding,
-  }) {
-    return FilledButton.tonal(
-      style: FilledButton.styleFrom(
-        padding: padding,
-        tapTargetSize: .shrinkWrap,
-        visualDensity: visualDensity,
-        backgroundColor: theme.colorScheme.btnColor,
-        foregroundColor: Colors.white,
-        shape: shape,
-      ),
-      onPressed: () {
-        if (moduleBlocked.button!.jumpUrl?.isNotEmpty == true) {
-          PiliScheme.routePushFromUrl(moduleBlocked.button!.jumpUrl!);
-        }
-      },
-      child: Row(
-        mainAxisSize: .min,
-        children: [
-          if (moduleBlocked.button!.icon?.isNotEmpty == true)
-            CachedNetworkImage(
-              height: 16,
-              color: Colors.white,
-              isCacheWidth: false,
-              placeholder: (_, _) => const SizedBox.shrink(),
-              imageUrl: ImageUtils.safeThumbnailUrl(moduleBlocked.button!.icon),
+          ),
+    icon: icon == null
+        ? null
+        : CachedNetworkImage(
+            fit: .contain,
+            gaplessPlayback: true,
+            imageUrl: ImageUtils.thumbnailUrl(
+              isDarkMode ? icon.imgDark : icon.imgDay,
             ),
-          Text(moduleBlocked.button!.text ?? ''),
-        ],
-      ),
-    );
-  }
-
-  if (moduleBlocked.blockedType == 1) {
-    return Align(
-      alignment: .centerLeft,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          var maxWidth = constraints.maxWidth;
-          maxWidth = maxWidth <= 255 ? maxWidth : math.min(400, maxWidth * 0.8);
-          return Container(
-            width: maxWidth,
-            height: maxWidth,
-            decoration: bgImg(maxWidth),
-            padding: const .all(12),
-            child: Column(
-              mainAxisAlignment: .center,
-              children: [
-                if (moduleBlocked.icon != null)
-                  icon(math.max(40, maxWidth / 7)),
-                if (moduleBlocked.hintMessage?.isNotEmpty == true) ...[
-                  const SizedBox(height: 5),
-                  Text(
-                    moduleBlocked.hintMessage!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: theme.colorScheme.outline),
-                  ),
-                ],
-                if (moduleBlocked.button != null) ...[
-                  const SizedBox(height: 8),
-                  btn(
-                    context,
-                    visualDensity: const VisualDensity(vertical: -2.5),
-                  ),
-                ],
-              ],
+          ),
+    title: !isType1 && title != null ? Text(title) : null,
+    subtitle: hintMessage == null
+        ? null
+        : Text(
+            hintMessage,
+            textAlign: isType1 ? .center : null,
+            style: TextStyle(
+              fontSize: isType1 ? null : 13,
+              color: colorScheme.outline,
             ),
-          );
-        },
-      ),
-    );
-  }
-  return LayoutBuilder(
-    builder: (context, constraints) {
-      return Container(
-        decoration: bgImg(constraints.maxWidth),
-        padding: const .all(12),
-        child: Row(
-          spacing: 8,
-          children: [
-            if (moduleBlocked.icon != null) icon(42),
-            Expanded(
-              child: Column(
-                spacing: 2,
-                mainAxisSize: .min,
-                crossAxisAlignment: .start,
-                children: [
-                  if (moduleBlocked.title?.isNotEmpty == true)
-                    Text(moduleBlocked.title!),
-                  if (moduleBlocked.hintMessage?.isNotEmpty == true)
-                    Text(
-                      moduleBlocked.hintMessage!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: theme.colorScheme.outline,
+          ),
+    button: button == null
+        ? null
+        : FilledButton.tonal(
+            style: ButtonStyle(
+              tapTargetSize: .shrinkWrap,
+              visualDensity: isType1
+                  ? const VisualDensity(vertical: -2.5)
+                  : const VisualDensity(vertical: -3, horizontal: -4),
+              shape: isType1
+                  ? null
+                  : const WidgetStatePropertyAll(
+                      RoundedRectangleBorder(
+                        borderRadius: .all(.circular(6)),
                       ),
                     ),
-                ],
-              ),
+              padding: isType1
+                  ? null
+                  : const WidgetStatePropertyAll(.symmetric(horizontal: 10)),
+              overlayColor: overlayColor(Colors.white),
+              foregroundColor: const WidgetStatePropertyAll(Colors.white),
+              backgroundColor: WidgetStatePropertyAll(colorScheme.btnColor),
             ),
-            if (moduleBlocked.button != null)
-              btn(
-                context,
-                visualDensity: const VisualDensity(
-                  vertical: -3,
-                  horizontal: -4,
-                ),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: .all(.circular(6)),
-                ),
-                padding: const .symmetric(horizontal: 10),
-              ),
-          ],
-        ),
-      );
-    },
+            onPressed: () {
+              final jumpUrl = button.jumpUrl;
+              if (jumpUrl != null && jumpUrl.isNotEmpty) {
+                PiliScheme.routePushFromUrl(jumpUrl);
+              }
+            },
+            child: Row(
+              mainAxisSize: .min,
+              children: [
+                if (button.icon?.isNotEmpty == true)
+                  CachedNetworkImage(
+                    height: 16,
+                    isCacheWidth: false,
+                    gaplessPlayback: true,
+                    color: Colors.white,
+                    imageUrl: ImageUtils.safeThumbnailUrl(button.icon),
+                  ),
+                Text(button.text ?? ''),
+              ],
+            ),
+          ),
   );
 }
 

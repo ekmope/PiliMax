@@ -130,6 +130,15 @@ function Apply-DependencyPatch {
         return $true
     }
 
+    # Newer webview_all_linux releases contain the same compile feature without
+    # the comment carried by the local patch, so an exact reverse match fails.
+    if ([System.IO.Path]::GetFileName($PatchPath) -eq "webview_all_linux_cxx17.patch" -and
+        (Test-WebviewLinuxCxx17Support -PackageRoot $WebviewLinuxRoot)) {
+        Write-Host "$Description already provided by the package"
+        $global:LASTEXITCODE = 0
+        return $true
+    }
+
     Write-Error "failed to apply ${Description}: patch matches neither the original nor the already-applied state"
     return $false
 }
@@ -204,6 +213,21 @@ function Test-MediaKitSecondarySubtitlePatchApplied {
     }
 
     return $true
+}
+
+function Test-WebviewLinuxCxx17Support {
+    param([Parameter(Mandatory = $true)][string]$PackageRoot)
+
+    $cmakePath = Join-Path $PackageRoot "linux/CMakeLists.txt"
+    $environmentSourcePath = Join-Path $PackageRoot "linux/src/webview/webview_environment.cc"
+    if (-not (Test-Path $cmakePath) -or -not (Test-Path $environmentSourcePath)) {
+        return $false
+    }
+
+    $cmake = [System.IO.File]::ReadAllText($cmakePath)
+    $environmentSource = [System.IO.File]::ReadAllText($environmentSourcePath)
+    return $cmake.Contains('target_compile_features(${PLUGIN_NAME} PRIVATE cxx_std_17)') -and
+        $environmentSource.Contains('#include <filesystem>')
 }
 
 function Apply-MediaKitAndroidDownloadRetry {

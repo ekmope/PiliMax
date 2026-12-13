@@ -36,6 +36,7 @@ import 'package:PiliMax/plugin/pl_player/models/play_status.dart';
 import 'package:PiliMax/plugin/pl_player/models/speed_lock_hint.dart';
 import 'package:PiliMax/plugin/pl_player/models/speed_lock_state.dart';
 import 'package:PiliMax/plugin/pl_player/models/video_fit_type.dart';
+import 'package:PiliMax/plugin/pl_player/widgets/screenshot_layout.dart';
 import 'package:PiliMax/plugin/pl_player/utils/danmaku_options.dart';
 import 'package:PiliMax/pilimax/plugin/pl_player/pl_player_source_coordinator.dart';
 import 'package:PiliMax/pilimax/plugin/pl_player/pl_player_source_error_policy.dart';
@@ -4434,26 +4435,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               child: GestureDetector(
                 onTap: () => unawaited(save()),
                 child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: min(MediaQuery.widthOf(context) / 3, 350),
-                      ),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            width: 5,
-                            color: ColorScheme.of(context).surface,
-                          ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(5),
-                          child: RawImage(image: image),
-                        ),
-                      ),
-                    ),
+                  alignment: Alignment.center,
+                  child: ScreenshotLayout(
+                    color: ColorScheme.of(context).surface,
+                    child: RawImage(image: image),
                   ),
                 ),
               ),

@@ -1,7 +1,6 @@
 import 'dart:io' show Platform;
 import 'dart:math';
 
-import 'package:PiliMax/common/widgets/fractionally_sized_box.dart';
 import 'package:PiliMax/common/widgets/image_viewer/gallery_viewer.dart';
 import 'package:PiliMax/common/widgets/image_viewer/hero_dialog_route.dart';
 import 'package:PiliMax/pilimax/common/widgets/video_card/video_transition_registry.dart';
@@ -27,6 +26,7 @@ import 'package:PiliMax/pilimax/pages/video/video_detail_page_route.dart';
 import 'package:PiliMax/pilimax/pages/video/video_detail_session.dart';
 import 'package:PiliMax/pilimax/pages/video/video_detail_entry_overlay.dart';
 import 'package:PiliMax/pilimax/pages/video/video_layout_metrics.dart';
+import 'package:PiliMax/pages/video/widgets/video_bottom_sheet_layout.dart';
 import 'package:PiliMax/pilimax/services/live_pip_overlay_service.dart';
 import 'package:PiliMax/pilimax/services/pip_overlay_service.dart';
 import 'package:PiliMax/pilimax/services/pip_replacement_handoff.dart';
@@ -622,16 +622,13 @@ abstract final class PageUtils {
       PublishRoute(
         pageBuilder: (context, animation, secondaryAnimation) {
           final isPortrait = MediaQuery.isPortraitOf(context);
+          final sheetPadding = isPortrait
+              ? padding?.call() ?? EdgeInsets.zero
+              : EdgeInsets.zero;
           return SafeArea(
-            child: CustomFractionallySizedBox(
+            child: VideoBottomSheetLayout(
               maxWidth: maxWidth,
-              widthFactor: isPortrait ? 1.0 : 0.5,
-              heightFactor: isPortrait ? 0.7 : 1.0,
-              alignment: isPortrait ? .bottomCenter : .centerRight,
-              child: Padding(
-                padding: isPortrait ? padding?.call() ?? .zero : .zero,
-                child: child,
-              ),
+              child: Padding(padding: sheetPadding, child: child),
             ),
           );
         },

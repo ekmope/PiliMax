@@ -54,6 +54,7 @@ import 'package:PiliMax/plugin/pl_player/widgets/app_bar_ani.dart';
 import 'package:PiliMax/plugin/pl_player/widgets/backward_seek.dart';
 import 'package:PiliMax/plugin/pl_player/widgets/bottom_control.dart';
 import 'package:PiliMax/plugin/pl_player/widgets/common_btn.dart';
+import 'package:PiliMax/plugin/pl_player/widgets/desktop_header.dart';
 import 'package:PiliMax/plugin/pl_player/widgets/forward_seek.dart';
 import 'package:PiliMax/plugin/pl_player/widgets/mpv_convert_webp.dart';
 import 'package:PiliMax/plugin/pl_player/widgets/play_pause_btn.dart';
@@ -882,7 +883,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                     height: 35,
                     padding: const EdgeInsets.only(left: 30),
                     value: speed,
-                    onTap: () => plPlayerController.setManualPlaybackSpeed(speed),
+                    onTap: () =>
+                        plPlayerController.setManualPlaybackSpeed(speed),
                     child: Text(
                       "${speed}X",
                       style: const TextStyle(color: Colors.white, fontSize: 13),
@@ -1023,8 +1025,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         isFullScreen || plPlayerController.isDesktopPip || maxWidth >= 500;
     List<BottomControlType> userSpecifyItemRight = [
       if (plPlayerController.showViewPoints) .viewPoints,
-      if ((isNotFileSource || plPlayerController.dmChartSource.enableLocalDensity) &&
-          plPlayerController.showDmChart) .dmChart,
+      if ((isNotFileSource ||
+              plPlayerController.dmChartSource.enableLocalDensity) &&
+          plPlayerController.showDmChart)
+        .dmChart,
       if (plPlayerController.isAnim) .superResolution,
       if (isNotFileSource && anySeason) .episode,
       if (flag) .fit,
@@ -1420,10 +1424,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         )
         ..onLongPressStart = ((_) =>
             plPlayerController.setLongPressStatus(true))
-        ..onLongPressMoveUpdate = ((details) => plPlayerController.onLongPressMove(
-          details.offsetFromOrigin.dy,
-          context.size?.height ?? maxHeight,
-        ))
+        ..onLongPressMoveUpdate = ((details) =>
+            plPlayerController.onLongPressMove(
+              details.offsetFromOrigin.dy,
+              context.size?.height ?? maxHeight,
+            ))
         ..onLongPressEnd = ((_) => plPlayerController.setLongPressStatus(false))
         ..onLongPressCancel = (() =>
             plPlayerController.setLongPressStatus(false, isCancel: true));
@@ -1437,7 +1442,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   Widget _speedLockToast() => Obx(() {
     final hint = plPlayerController.speedLockHint.value;
-    final ordinaryPress = plPlayerController.longPressStatus.value && hint.isNone;
+    final ordinaryPress =
+        plPlayerController.longPressStatus.value && hint.isNone;
     final visible = !hint.isNone || ordinaryPress;
     if (visible) {
       final speed = '${plPlayerController.playbackSpeed}倍速';
@@ -1467,7 +1473,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           spacing: 4,
           children: [
             if (icon != null) Icon(icon, size: 16, color: Colors.white),
-            Text(text, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            Text(
+              text,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
           ],
         ),
       ),
@@ -1701,9 +1710,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           child: Obx(() {
             final layout = plPlayerController.fullscreenLayout.value;
             final locked = plPlayerController.controlsLock.value;
-            final items = layout.items(region).where(
-              (item) => layout.shows(item) || (item == .lock && locked),
-            );
+            final items = layout
+                .items(region)
+                .where(
+                  (item) => layout.shows(item) || (item == .lock && locked),
+                );
             return Offstage(
               offstage: !plPlayerController.showControls.value,
               child: Column(
@@ -1979,9 +1990,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                           isFullScreen: isFullScreen,
                           removeSafeArea: plPlayerController.removeSafeArea,
                           child: plPlayerController.isDesktopPip
-                              ? GestureDetector(
-                                  behavior: HitTestBehavior.translucent,
-                                  onPanStart: (_) => WindowController
+                              ? DesktopHeader(
+                                  onPanStart: () => WindowController
                                       .instance
                                       .window
                                       ?.startDragging(),

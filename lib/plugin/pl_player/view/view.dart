@@ -8,7 +8,7 @@ import 'package:PiliMax/common/constants.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
 import 'package:PiliMax/common/widgets/cropped_image.dart';
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/common/widgets/disabled_icon.dart';
 import 'package:PiliMax/pilimax/forks/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliMax/common/widgets/gesture/immediate_tap_gesture_recognizer.dart';

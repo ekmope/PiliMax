@@ -45,17 +45,14 @@ void main() {
         expect(() => Pref.saveVideoPaneRatio(ratio), throwsArgumentError);
         expect(Pref.videoPaneRatio, 0.6);
       }
-      await GStorage.setting.put(SettingBoxKey.dynamicDetailRatio, [
-        60.0,
-        40.0,
-      ]);
+      await GStorage.setting.put(SettingBoxKey.dynamicDetailRatioV2, 0.6);
       await Pref.saveVideoPaneRatio(null);
       expect(Pref.videoPaneRatio, isNull);
       expect(
         GStorage.setting.containsKey(SettingBoxKey.videoPaneRatio),
         isFalse,
       );
-      expect(Pref.dynamicDetailRatio, [60.0, 40.0]);
+      expect(Pref.dynamicDetailRatioV2, 0.6);
     },
   );
 

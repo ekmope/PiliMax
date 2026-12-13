@@ -5,7 +5,7 @@ import 'package:PiliMax/pages/video/reply/widgets/reply_item_grpc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/grpc/reply.dart';
 import 'package:PiliMax/pages/setting/models/model.dart';
 import 'package:PiliMax/pages/setting/widgets/slider_dialog.dart';

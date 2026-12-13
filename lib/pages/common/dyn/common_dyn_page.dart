@@ -1,7 +1,7 @@
 import 'package:PiliMax/common/skeleton/video_reply.dart';
 import 'package:PiliMax/common/sliver_single_child_delegate.dart';
 import 'package:PiliMax/common/style.dart';
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliMax/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliMax/common/widgets/sliver/sliver_pinned_header.dart';
@@ -360,20 +360,17 @@ mixin CommonDynPageMixin<T extends StatefulWidget>
             builder: (context) => Slider(
               min: 1,
               max: 100,
-              value: controller.ratio.first,
+              value: controller.ratio * 100,
               onChanged: (value) {
                 if (value >= 10 && value <= 90) {
-                  value = value.toPrecision(2);
-                  controller.ratio
-                    ..[0] = value
-                    ..[1] = 100 - value;
+                  controller.ratio = (value / 100).toPrecision(2);
 
                   (context as Element).markNeedsBuild();
                   setState(() {});
                 }
               },
               onChangeEnd: (_) => GStorage.setting.put(
-                SettingBoxKey.dynamicDetailRatio,
+                SettingBoxKey.dynamicDetailRatioV2,
                 controller.ratio,
               ),
             ),

@@ -1,4 +1,4 @@
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/http/pgc.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:material_ui/material_ui.dart';

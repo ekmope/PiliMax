@@ -1,4 +1,4 @@
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/common/widgets/player_bar.dart';
 import 'package:PiliMax/common/widgets/progress_bar/audio_video_progress_bar.dart';
 import 'package:PiliMax/common/widgets/view_safe_area.dart';

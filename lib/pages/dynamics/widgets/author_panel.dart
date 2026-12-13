@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/style.dart';
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/common/widgets/dialog/report.dart';
 import 'package:PiliMax/common/widgets/pendant_avatar.dart';
 import 'package:PiliMax/common/widgets/translucent_row.dart';

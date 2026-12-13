@@ -1,4 +1,4 @@
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/pages/video/introduction/ugc/widgets/action_item.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliMax/plugin/pl_player/widgets/common_btn.dart';

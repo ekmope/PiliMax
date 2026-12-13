@@ -1,4 +1,4 @@
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/models/common/enum_with_label.dart';
 import 'package:PiliMax/pages/dynamics/view.dart';
 import 'package:PiliMax/pages/home/view.dart';

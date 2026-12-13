@@ -101,7 +101,7 @@ class _SearchResultPageState extends State<SearchResultPage>
           ),
         ),
       ),
-      body: ViewSafeArea(
+      body: ViewSafeArea.horizontal(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -1,4 +1,4 @@
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliMax/pages/main/controller.dart';
 import 'package:PiliMax/pages/setting/widgets/select_dialog.dart';

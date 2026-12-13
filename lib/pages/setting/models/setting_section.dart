@@ -1,5 +1,5 @@
 import 'package:PiliMax/build_config.dart';
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/models/common/setting_type.dart';
 import 'package:PiliMax/pages/setting/models/extra_settings.dart';

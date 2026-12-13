@@ -2,7 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:io';
 import 'dart:math' show max;
 
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliMax/common/widgets/emote_tooltip.dart';
 import 'package:PiliMax/common/widgets/flutter/refresh_indicator.dart';

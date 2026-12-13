@@ -197,7 +197,7 @@ abstract final class SettingBoxKey {
       enableLog = 'enableLog',
       enableNetworkLog = 'enableNetworkLog',
       memberTab = 'memberTab',
-      dynamicDetailRatio = 'dynamicDetailRatio',
+      dynamicDetailRatioV2 = 'dynamicDetailRatioV2',
       directExitOnBack = 'directExitOnBack',
       quickFavId = 'quickFavId',
       showFsScreenshotBtn = 'showFsScreenshotBtn',

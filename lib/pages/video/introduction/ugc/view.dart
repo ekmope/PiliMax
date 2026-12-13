@@ -1,7 +1,7 @@
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/constants.dart';
 import 'package:PiliMax/common/widgets/animated_height.dart';
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/common/widgets/dialog/dialog.dart';
 import 'package:PiliMax/common/widgets/expandable.dart';
 import 'package:PiliMax/common/widgets/gesture/tap_gesture_recognizer.dart';

@@ -2,6 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 /// from Getx
 extension ContextExtensions on BuildContext {
+  void refresh() {
+    if (mounted) {
+      (this as Element).markNeedsBuild();
+    }
+  }
+
   /// The same of [MediaQuery.of(context).size]
   Size get mediaQuerySize => MediaQuery.sizeOf(this);
 

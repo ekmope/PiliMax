@@ -1,6 +1,5 @@
 import 'package:PiliMax/common/skeleton/media_bangumi.dart';
 import 'package:PiliMax/common/sliver_single_child_delegate.dart';
-import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/models/search/result.dart';
 import 'package:PiliMax/pilimax/forks/pages/search_panel/controller.dart';
 import 'package:PiliMax/pilimax/forks/pages/search_panel/pgc/widgets/item.dart';

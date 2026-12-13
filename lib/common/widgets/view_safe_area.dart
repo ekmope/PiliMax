@@ -7,21 +7,93 @@ class ViewSafeArea extends StatelessWidget {
     this.left = true,
     this.right = true,
     required this.child,
+  }) : bottom = false,
+       minTop = 0,
+       minLeft = 0,
+       minRight = 0,
+       minBottom = 0;
+
+  const ViewSafeArea.only({
+    super.key,
+    this.minTop = 0,
+    this.minLeft = 0,
+    this.minRight = 0,
+    this.minBottom = 0,
+    this.left = false,
+    this.top = false,
+    this.right = false,
+    this.bottom = false,
+    this.child,
+  });
+
+  const ViewSafeArea.horizontal({
+    super.key,
+    this.minTop = 0,
+    this.minLeft = 0,
+    this.minRight = 0,
+    this.minBottom = 0,
+    this.top = false,
+    this.bottom = false,
+    this.child,
+  }) : left = true,
+       right = true;
+
+  const ViewSafeArea.top({
+    super.key,
+    this.minTop = 0,
+    this.minLeft = 0,
+    this.minRight = 0,
+    this.minBottom = 0,
+    this.left = false,
+    this.right = false,
+    this.bottom = false,
+    this.child,
+  }) : top = true;
+
+  const ViewSafeArea.bottom({
+    super.key,
+    this.minTop = 0,
+    this.minLeft = 0,
+    this.minRight = 0,
+    this.minBottom = 0,
+    this.left = false,
+    this.top = false,
+    this.right = false,
+    this.child,
+  }) : bottom = true;
+
+  const ViewSafeArea.fab({
+    super.key,
+    this.minTop = 0,
+    this.minLeft = 0,
+    this.minRight = 0,
+    this.minBottom = 0,
+    this.left = false,
+    this.top = false,
+    this.right = true,
+    this.bottom = true,
+    this.child,
   });
 
   final bool top;
   final bool left;
   final bool right;
-  final Widget child;
+  final bool bottom;
+  final double minTop;
+  final double minLeft;
+  final double minRight;
+  final double minBottom;
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) {
-    EdgeInsets padding = MediaQuery.viewPaddingOf(context);
+    final padding = MediaQuery.viewPaddingOf(context);
     return Padding(
-      padding: EdgeInsets.only(
-        top: top ? padding.top : 0.0,
-        left: left ? padding.left : 0.0,
-        right: right ? padding.right : 0.0,
+      padding: .only(
+        top: top ? padding.top + minTop : minTop,
+        left: left ? padding.left + minLeft : minLeft,
+        right: right ? padding.right + minRight : minRight,
+        bottom: bottom ? padding.bottom + minBottom : minBottom,
       ),
       child: child,
     );

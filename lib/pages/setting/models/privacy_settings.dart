@@ -1,6 +1,6 @@
 import 'dart:io' show Platform;
 
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/common/widgets/stateful_builder.dart';
 import 'package:PiliMax/models/common/account_type.dart';
 import 'package:PiliMax/pages/setting/models/model.dart';

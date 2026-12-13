@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' show max;
 
 import 'package:PiliMax/common/widgets/button/toolbar_icon_button.dart';
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/common/widgets/flutter/text_field/controller.dart'
     show RichTextType, RichTextEditingDeltaReplacement;
 import 'package:PiliMax/common/widgets/flutter/text_field/text_field.dart';

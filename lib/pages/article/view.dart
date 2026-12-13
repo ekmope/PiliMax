@@ -161,8 +161,8 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
 
     padding = padding / 4;
     _centerKey = null;
-    final flex = controller.ratio[0].toInt();
-    final flex1 = controller.ratio[1].toInt();
+    final flex = (controller.ratio * 100).toInt();
+    final flex1 = 100 - flex;
     return Row(
       crossAxisAlignment: .start,
       children: [

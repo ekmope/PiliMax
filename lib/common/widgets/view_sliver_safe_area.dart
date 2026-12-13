@@ -4,20 +4,78 @@ class ViewSliverSafeArea extends StatelessWidget {
   const ViewSliverSafeArea({
     super.key,
     required this.sliver,
-    this.bottom = 100,
+    double bottom = 100,
+  }) : left = true,
+       right = true,
+       bottom = true,
+       minTop = 0,
+       minLeft = 0,
+       minRight = 0,
+       minBottom = bottom;
+
+  const ViewSliverSafeArea.only({
+    super.key,
+    this.minTop = 0,
+    this.minLeft = 0,
+    this.minRight = 0,
+    this.minBottom = 0,
+    this.left = false,
+    this.right = false,
+    this.bottom = false,
+    this.sliver,
   });
 
-  final Widget sliver;
-  final double bottom;
+  const ViewSliverSafeArea.all({
+    super.key,
+    this.minTop = 0,
+    this.minLeft = 0,
+    this.minRight = 0,
+    this.minBottom = 100,
+    this.sliver,
+  }) : left = true,
+       right = true,
+       bottom = true;
+
+  const ViewSliverSafeArea.bottom({
+    super.key,
+    this.minTop = 0,
+    this.minLeft = 0,
+    this.minRight = 0,
+    this.minBottom = 100,
+    this.left = false,
+    this.right = false,
+    this.sliver,
+  }) : bottom = true;
+
+  const ViewSliverSafeArea.horizontal({
+    super.key,
+    this.minTop = 0,
+    this.minLeft = 0,
+    this.minRight = 0,
+    this.minBottom = 0,
+    this.bottom = false,
+    this.sliver,
+  }) : left = true,
+       right = true;
+
+  final bool left;
+  final bool right;
+  final bool bottom;
+  final double minTop;
+  final double minLeft;
+  final double minRight;
+  final double minBottom;
+  final Widget? sliver;
 
   @override
   Widget build(BuildContext context) {
-    EdgeInsets padding = MediaQuery.viewPaddingOf(context);
+    final padding = MediaQuery.viewPaddingOf(context);
     return SliverPadding(
-      padding: EdgeInsets.only(
-        left: padding.left,
-        right: padding.right,
-        bottom: padding.bottom + bottom,
+      padding: .only(
+        top: minTop,
+        left: left ? padding.left + minLeft : minLeft,
+        right: right ? padding.right + minRight : minRight,
+        bottom: bottom ? padding.bottom + minBottom : minBottom,
       ),
       sliver: sliver,
     );

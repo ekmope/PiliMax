@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:PiliMax/common/widgets/badge.dart';
-import 'package:PiliMax/common/widgets/custom_icon.dart';
+import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
 import 'package:PiliMax/common/widgets/image_viewer/hero.dart';
@@ -135,8 +135,8 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
           );
         } else {
           padding = padding / 4;
-          final flex = controller.ratio[0].toInt();
-          final flex1 = controller.ratio[1].toInt();
+          final flex = (controller.ratio * 100).toInt();
+          final flex1 = 100 - flex;
           final leftWidth =
               (maxWidth - this.padding.horizontal) * (flex / (flex + flex1)) -
               padding;

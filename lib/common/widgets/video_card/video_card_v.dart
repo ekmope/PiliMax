@@ -157,6 +157,7 @@ class _VideoCardVState extends State<VideoCardV> {
       clipBehavior: Clip.none,
       children: [
         VideoDetailTransitionSource(
+          author: videoItem.owner.name,
           tag: _heroTag,
           layout: VideoTransitionSourceLayout.verticalCard,
           child: Card(

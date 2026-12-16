@@ -25,12 +25,14 @@ export 'package:PiliMax/pilimax/common/widgets/video_card/video_transition_regis
 class VideoDetailTransitionSource extends StatefulWidget {
   const VideoDetailTransitionSource({
     super.key,
+    this.author,
     required this.tag,
     required this.child,
     this.borderRadius = Style.mdRadius,
     this.layout = VideoTransitionSourceLayout.verticalCard,
   });
 
+  final String? author;
   final Object tag;
   final Widget child;
   final BorderRadiusGeometry borderRadius;
@@ -66,6 +68,7 @@ class _VideoDetailTransitionSourceState
   VideoTransitionRegistration _registerSource() {
     return VideoTransitionRegistry.register(
       tag: widget.tag,
+      author: () => widget.author,
       boundaryKey: _sourceBoundaryKey,
       context: context,
       borderRadius: widget.borderRadius,
@@ -82,7 +85,7 @@ class _VideoDetailTransitionSourceState
   @override
   Widget build(BuildContext context) {
     final registration = _registration;
-    final child = VideoCardBoundary(
+    final child = KeyedSubtree(
       key: _sourceBoundaryKey,
       child: widget.child,
     );

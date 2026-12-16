@@ -10,6 +10,7 @@ import 'package:PiliMax/pilimax/pages/video/video_detail_transition_timing.dart'
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox, ShaderMaskLayer;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 
@@ -880,7 +881,6 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
           progress: progress,
           returnTarget: _returnTarget,
           playerRect: _exitPlayerRect,
-          token: widget.token,
           handoff: _handoff(progress),
           child: child!,
         );
@@ -895,7 +895,6 @@ class VideoPageExitTransition extends StatelessWidget {
     required this.progress,
     required this.returnTarget,
     this.playerRect,
-    this.token,
     this.handoff,
     required this.child,
   });
@@ -903,7 +902,6 @@ class VideoPageExitTransition extends StatelessWidget {
   final double progress;
   final VideoReturnTarget? returnTarget;
   final Rect? playerRect;
-  final VideoTransitionToken? token;
   final double? handoff;
   final Widget child;
 
@@ -922,7 +920,7 @@ class VideoPageExitTransition extends StatelessWidget {
                   ? _responsiveReflowGeometry(size)
                   : _sharedElementGeometry(size, target)
             : _fallbackGeometry(size);
-        return _combinedPageLayer(geometry, size);
+        return _combinedPageLayer(geometry);
       },
     );
   }
@@ -979,7 +977,7 @@ class VideoPageExitTransition extends StatelessWidget {
     // Retire the surrounding page independently of the media transform.
     // In particular a wide list row can be shorter than the scaled player.
     final remaining =
-        1 - Curves.easeOut.transform(_interval(progress, 0, 0.85));
+        1 - Curves.easeOut.transform(_interval(progress, 0, 0.58));
     final clip = Rect.fromLTRB(
       media.left - player.left * scale * remaining,
       media.top - player.top * scale * remaining,
@@ -1012,116 +1010,134 @@ class VideoPageExitTransition extends StatelessWidget {
     );
   }
 
-  Widget _combinedPageLayer(_VideoExitGeometry geometry, Size size) {
-    Widget content = Transform(
-      alignment: Alignment.topLeft,
-      transform: geometry.contentTransform,
-      transformHitTests: false,
-      child: child,
-    );
+  Widget _combinedPageLayer(_VideoExitGeometry geometry) {
     final target = returnTarget;
     final media = geometry.media;
-    final image = token?.infoImage;
-    final horizontal =
-        target?.layout == VideoTransitionSourceLayout.horizontalRow;
     final cover = target?.mediaRect;
-    final surface = token?.sourceSurfaceColor ?? Colors.black;
-    final card = target == null || media == null || image == null
-        ? null
-        : Rect.lerp(Offset.zero & size, target.rect, progress)!;
-    final fade = Curves.easeInOut.transform(_interval(progress, .14, .62));
-    final reveal = Curves.easeInOut.transform(_interval(progress, .32, .8));
-    // Keep the live subtree at a fixed slot for the whole gesture, including
-    // cancellation. Only obscure the detail area outside the player.
-    final layers = <Widget>[
-      if (card != null)
-        Positioned.fromRect(
-          rect: card,
-          child: ColoredBox(color: surface),
-        ),
-      KeyedSubtree(
-        key: const ValueKey('live-page'),
-        child: ClipRect(
-          clipper: _VideoExitRectClipper(geometry.visibleClipRect),
-          child: ClipRRect(
-            clipper: _VideoExitClipper(geometry.clipRRect),
-            clipBehavior: progress <= 0 ? Clip.none : Clip.antiAlias,
-            child: content,
-          ),
+    final title = target?.title;
+    final clip = geometry.visibleClipRect;
+    final fade = Curves.easeInOut.transform(_interval(progress, .15, .55));
+    final reveal = Curves.easeInOut.transform(_interval(progress, .28, .67));
+    // Only the remaining detail pixels below the live video lose alpha.
+    // Keep the same widget ancestry during prediction and cancellation.
+    final live = ClipRect(
+      clipper: _VideoExitRectClipper(clip),
+      child: ClipRRect(
+        clipper: _VideoExitClipper(geometry.clipRRect),
+        clipBehavior: progress <= 0 ? Clip.none : Clip.antiAlias,
+        child: Transform(
+          alignment: Alignment.topLeft,
+          transform: geometry.contentTransform,
+          transformHitTests: false,
+          child: child,
         ),
       ),
+    );
+    final layers = <Widget>[
+      _DetailFade(bottom: media?.bottom, fade: fade, child: live),
     ];
-    if (card != null &&
+    if (target != null &&
         media != null &&
-        target != null &&
         cover != null &&
-        image != null) {
-      if (media.bottom < card.bottom) {
-        layers.add(
-          Positioned.fromRect(
-            rect: Rect.fromLTRB(
-              card.left,
+        title != null &&
+        reveal > 0 &&
+        target.layout != VideoTransitionSourceLayout.embedded) {
+      final row = target.layout == VideoTransitionSourceLayout.horizontalRow;
+      final card = target.rect;
+      // The only extra surface is the actual text strip. No full-page
+      // background survives below the moving clip edge.
+      final strip = row
+          ? Rect.fromLTRB(
+              media.right,
+              media.top,
+              lerpDouble(media.right, card.right, reveal)!,
               media.bottom,
-              card.right,
-              card.bottom,
-            ),
-            child: ColoredBox(color: surface.withValues(alpha: fade)),
-          ),
-        );
-      }
-      final width = horizontal
-          ? target.rect.right - cover.right
-          : target.rect.width;
-      final height = horizontal
-          ? target.rect.height
-          : target.rect.bottom - cover.bottom;
-      final available = horizontal
-          ? card.right - media.right
-          : card.bottom - media.bottom;
-      if (available > 0 && width > 0 && height > 0 && reveal > 0) {
-        final factor = math.min(1.0, available / (horizontal ? width : height));
-        final strip = Rect.fromLTWH(
-          horizontal ? card.right - width * factor : card.left,
-          horizontal
-              ? card.top
-              : media.bottom +
-                    (cover.bottom - media.bottom).clamp(
-                      0.0,
-                      math.max(0.0, available - height),
-                    ),
-          horizontal ? width * factor : card.width,
-          horizontal ? card.height : height * factor,
-        );
+            )
+          : Rect.fromLTWH(
+              media.left,
+              media.bottom,
+              media.width,
+              math.max(0.0, card.bottom - cover.bottom),
+            );
+      if (strip.width > 24 && strip.height > 8) {
+        final inset = (title.rect.left - (row ? cover.right : card.left))
+            .clamp(0.0, 16.0)
+            .toDouble();
+        final top = (title.rect.top - (row ? card.top : cover.bottom))
+            .clamp(0.0, 10.0)
+            .toDouble();
+        final author = target.author?.trim();
+        final hasAuthor = author != null && author.isNotEmpty;
+        final lines = hasAuthor && strip.height - top < 54 ? 1 : 2;
         layers.add(
           Positioned.fromRect(
             rect: strip,
-            child: Opacity(
-              opacity: reveal * factor,
-              child: RawImage(
-                image: image,
-                fit: BoxFit.contain,
-                alignment: Alignment.topLeft,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: Opacity(
+                  opacity: reveal * _interval(strip.width, 24, 90),
+                  child: ClipRRect(
+                    borderRadius: row
+                        ? BorderRadius.only(
+                            topRight: target.borderRadius.topRight,
+                            bottomRight: target.borderRadius.bottomRight,
+                          )
+                        : BorderRadius.only(
+                            bottomLeft: target.borderRadius.bottomLeft,
+                            bottomRight: target.borderRadius.bottomRight,
+                          ),
+                    child: ColoredBox(
+                      color: target.surface ?? Colors.transparent,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          left: inset,
+                          top: top,
+                          right: 6,
+                        ),
+                        child: ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.topLeft,
+                            minHeight: 0,
+                            maxHeight: double.infinity,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title.text,
+                                  style: title.style,
+                                  textDirection: title.textDirection,
+                                  textScaler: title.textScaler,
+                                  maxLines: lines,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (hasAuthor)
+                                  Text(
+                                    author,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: title.style.copyWith(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.normal,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
         );
       }
     }
-    final outer = card ?? (Offset.zero & size);
     return Opacity(
       opacity: geometry.bodyOpacity,
-      child: ClipRRect(
-        clipper: _VideoExitClipper(
-          RRect.fromRectAndRadius(
-            outer,
-            Radius.circular(
-              target == null ? 0 : _maxRadius(target.borderRadius) * progress,
-            ),
-          ),
-        ),
-        clipBehavior: card == null ? Clip.none : Clip.antiAlias,
-        child: Stack(fit: StackFit.expand, children: layers),
-      ),
+      child: Stack(fit: StackFit.expand, children: layers),
     );
   }
 
@@ -1195,4 +1211,77 @@ final class _VideoExitClipper extends CustomClipper<RRect> {
   @override
   bool shouldReclip(_VideoExitClipper oldClipper) =>
       oldClipper.clipRRect != clipRRect;
+}
+
+// Apply opacity only to the detail band. Paint the child once and bypass
+// the extra layer at rest, when the player fills the clip, or at full fade.
+class _DetailFade extends SingleChildRenderObjectWidget {
+  const _DetailFade({
+    required this.bottom,
+    required this.fade,
+    required super.child,
+  });
+  final double? bottom;
+  final double fade;
+
+  @override
+  _RenderDetailFade createRenderObject(BuildContext context) =>
+      _RenderDetailFade(bottom, fade);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDetailFade renderObject,
+  ) {
+    renderObject.update(bottom, fade);
+  }
+}
+
+class _RenderDetailFade extends RenderProxyBox {
+  _RenderDetailFade(this.bottom, this.fade);
+  double? bottom;
+  double fade;
+
+  void update(double? next, double alpha) {
+    if (bottom == next && fade == alpha) return;
+    bottom = next;
+    fade = alpha;
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final edge = bottom;
+    if (edge == null || fade <= 0 || edge >= size.height) {
+      super.paint(context, offset);
+      return;
+    }
+    if (fade >= 1) {
+      context.pushClipRect(
+        needsCompositing,
+        offset,
+        Rect.fromLTWH(0, 0, size.width, math.max(0.0, edge)),
+        super.paint,
+      );
+      return;
+    }
+    final bounds = Offset.zero & size;
+    final split = (edge / size.height).clamp(0.0, 1.0).toDouble();
+    final mask = ShaderMaskLayer()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Colors.white,
+          Colors.white.withValues(alpha: 1 - fade),
+        ],
+        stops: [split, split],
+      ).createShader(bounds)
+      ..maskRect = bounds.shift(offset)
+      ..blendMode = BlendMode.dstIn;
+    context.pushLayer(mask, super.paint, offset);
+  }
 }

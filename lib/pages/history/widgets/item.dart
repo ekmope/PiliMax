@@ -128,6 +128,7 @@ class HistoryItem extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             VideoDetailTransitionSource(
+              author: item.authorName,
               tag: _heroTag,
               layout: VideoTransitionSourceLayout.horizontalRow,
               child: Padding(

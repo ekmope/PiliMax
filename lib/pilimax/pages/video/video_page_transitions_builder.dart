@@ -408,7 +408,9 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
     _discardPendingPredictiveBackProgress();
     _phase = VideoDetailBackPhase.predicting;
     try {
-      widget.route.handleStartBackGesture(progress: 1 - backEvent.progress);
+      widget.route.handleStartBackGesture(
+        progress: math.max(.001, 1 - backEvent.progress),
+      );
     } catch (_) {
       // Flutter increments the Navigator gesture count before notifying Hero
       // observers. A throwing observer leaves no binding observer registered
@@ -573,7 +575,10 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
         !widget.route.isCurrent) {
       return;
     }
-    widget.route.handleUpdateBackGestureProgress(progress: 1 - progress);
+    // Keep a nonzero route value for the commit tail even on a full drag.
+    widget.route.handleUpdateBackGestureProgress(
+      progress: math.max(.001, 1 - progress),
+    );
     _setProgress(progress);
   }
 
@@ -729,6 +734,12 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
     if (preparedExit && mounted) {
       setState(() {});
     }
+    if (_phase == VideoDetailBackPhase.committing &&
+        _progress.value == next &&
+        mounted) {
+      // The geometry may already be at 100%, while opacity still changes.
+      setState(() {});
+    }
     if (_progress.value != next) {
       _progress.value = next;
     }
@@ -778,6 +789,25 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
     });
   }
 
+  double _handoff(double progress) {
+    if (_phase == VideoDetailBackPhase.predicting ||
+        _phase == VideoDetailBackPhase.canceling) {
+      return 0;
+    }
+    if (_phase != VideoDetailBackPhase.committing) {
+      return _sourceHandoffForExitProgress(progress);
+    }
+    if (_installingCommitTail) return 0;
+    final duration = videoDetailCommitTailDuration(_commitStartProgress)
+        .inMilliseconds;
+    final remaining = _commitRouteStartValue <= 0
+        ? 0.0
+        : widget.animation.value / _commitRouteStartValue;
+    return Curves.easeInOut.transform(
+      (1 - remaining * duration / 105).clamp(0.0, 1.0).toDouble(),
+    );
+  }
+
   void _publishBackProgress(double exitProgress) {
     final routeValue = _phase == VideoDetailBackPhase.predicting
         ? 1 - exitProgress
@@ -786,9 +816,7 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
       phase: _phase,
       exitProgress: exitProgress,
       routeValue: routeValue,
-      sourceHandoff: _returnTarget == null
-          ? 0
-          : _sourceHandoffForExitProgress(exitProgress),
+      sourceHandoff: _returnTarget == null ? 0 : _handoff(exitProgress),
       hasSourceTarget: _returnTarget != null,
     );
   }
@@ -852,6 +880,8 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
           progress: progress,
           returnTarget: _returnTarget,
           playerRect: _exitPlayerRect,
+          token: widget.token,
+          handoff: _handoff(progress),
           child: child!,
         );
       },
@@ -865,12 +895,16 @@ class VideoPageExitTransition extends StatelessWidget {
     required this.progress,
     required this.returnTarget,
     this.playerRect,
+    this.token,
+    this.handoff,
     required this.child,
   });
 
   final double progress;
   final VideoReturnTarget? returnTarget;
   final Rect? playerRect;
+  final VideoTransitionToken? token;
+  final double? handoff;
   final Widget child;
 
   @override
@@ -888,7 +922,7 @@ class VideoPageExitTransition extends StatelessWidget {
                   ? _responsiveReflowGeometry(size)
                   : _sharedElementGeometry(size, target)
             : _fallbackGeometry(size);
-        return _combinedPageLayer(geometry);
+        return _combinedPageLayer(geometry, size);
       },
     );
   }
@@ -909,7 +943,7 @@ class VideoPageExitTransition extends StatelessWidget {
         ..translateByDouble(currentRect.left, currentRect.top, 0, 1)
         ..scaleByDouble(scale, scale, 1, 1),
       borderRadius: 24 * progress,
-      bodyHandoff: 1 - opacity,
+      bodyHandoff: handoff ?? (1 - opacity),
     );
   }
 
@@ -962,7 +996,8 @@ class VideoPageExitTransition extends StatelessWidget {
         ..translateByDouble(offset.dx, offset.dy, 0, 1)
         ..scaleByDouble(scale, scale, 1, 1),
       borderRadius: lerpDouble(0, radius, progress)!,
-      bodyHandoff: _sourceHandoffForExitProgress(progress),
+      media: media,
+      bodyHandoff: handoff ?? _sourceHandoffForExitProgress(progress),
     );
   }
 
@@ -973,32 +1008,120 @@ class VideoPageExitTransition extends StatelessWidget {
       visibleClipRect: screenRect,
       contentTransform: Matrix4.identity(),
       borderRadius: 0,
-      bodyHandoff: _sourceHandoffForExitProgress(progress),
+      bodyHandoff: handoff ?? _sourceHandoffForExitProgress(progress),
     );
   }
 
-  Widget _combinedPageLayer(_VideoExitGeometry geometry) {
+  Widget _combinedPageLayer(_VideoExitGeometry geometry, Size size) {
     Widget content = Transform(
       alignment: Alignment.topLeft,
       transform: geometry.contentTransform,
       transformHitTests: false,
       child: child,
     );
-    if (geometry.bodyOpacity < 0.999) {
-      content = Opacity(opacity: geometry.bodyOpacity, child: content);
+    final target = returnTarget;
+    final media = geometry.media;
+    final image = token?.infoImage;
+    final horizontal =
+        target?.layout == VideoTransitionSourceLayout.horizontalRow;
+    final cover = target?.mediaRect;
+    final surface = token?.sourceSurfaceColor ?? Colors.black;
+    final card = target == null || media == null || image == null
+        ? null
+        : Rect.lerp(Offset.zero & size, target.rect, progress)!;
+    final fade = Curves.easeInOut.transform(_interval(progress, .14, .62));
+    final reveal = Curves.easeInOut.transform(_interval(progress, .32, .8));
+    // Keep the live subtree at a fixed slot for the whole gesture, including
+    // cancellation. Only obscure the detail area outside the player.
+    final layers = <Widget>[
+      if (card != null)
+        Positioned.fromRect(
+          rect: card,
+          child: ColoredBox(color: surface),
+        ),
+      KeyedSubtree(
+        key: const ValueKey('live-page'),
+        child: ClipRect(
+          clipper: _VideoExitRectClipper(geometry.visibleClipRect),
+          child: ClipRRect(
+            clipper: _VideoExitClipper(geometry.clipRRect),
+            clipBehavior: progress <= 0 ? Clip.none : Clip.antiAlias,
+            child: content,
+          ),
+        ),
+      ),
+    ];
+    if (card != null &&
+        media != null &&
+        target != null &&
+        cover != null &&
+        image != null) {
+      if (media.bottom < card.bottom) {
+        layers.add(
+          Positioned.fromRect(
+            rect: Rect.fromLTRB(
+              card.left,
+              media.bottom,
+              card.right,
+              card.bottom,
+            ),
+            child: ColoredBox(color: surface.withValues(alpha: fade)),
+          ),
+        );
+      }
+      final width = horizontal
+          ? target.rect.right - cover.right
+          : target.rect.width;
+      final height = horizontal
+          ? target.rect.height
+          : target.rect.bottom - cover.bottom;
+      final available = horizontal
+          ? card.right - media.right
+          : card.bottom - media.bottom;
+      if (available > 0 && width > 0 && height > 0 && reveal > 0) {
+        final factor = math.min(1.0, available / (horizontal ? width : height));
+        final strip = Rect.fromLTWH(
+          horizontal ? card.right - width * factor : card.left,
+          horizontal
+              ? card.top
+              : media.bottom +
+                    (cover.bottom - media.bottom).clamp(
+                      0.0,
+                      math.max(0.0, available - height),
+                    ),
+          horizontal ? width * factor : card.width,
+          horizontal ? card.height : height * factor,
+        );
+        layers.add(
+          Positioned.fromRect(
+            rect: strip,
+            child: Opacity(
+              opacity: reveal * factor,
+              child: RawImage(
+                image: image,
+                fit: BoxFit.contain,
+                alignment: Alignment.topLeft,
+              ),
+            ),
+          ),
+        );
+      }
     }
-    if (geometry.borderRadius > 0.01) {
-      content = ClipRRect(
-        clipper: _VideoExitClipper(geometry.clipRRect),
-        clipBehavior: progress <= 0 ? Clip.none : Clip.antiAlias,
-        child: content,
-      );
-    }
-
-    return ClipRect(
-      clipper: _VideoExitRectClipper(geometry.visibleClipRect),
-      clipBehavior: progress <= 0 ? Clip.none : Clip.hardEdge,
-      child: content,
+    final outer = card ?? (Offset.zero & size);
+    return Opacity(
+      opacity: geometry.bodyOpacity,
+      child: ClipRRect(
+        clipper: _VideoExitClipper(
+          RRect.fromRectAndRadius(
+            outer,
+            Radius.circular(
+              target == null ? 0 : _maxRadius(target.borderRadius) * progress,
+            ),
+          ),
+        ),
+        clipBehavior: card == null ? Clip.none : Clip.antiAlias,
+        child: Stack(fit: StackFit.expand, children: layers),
+      ),
     );
   }
 
@@ -1027,12 +1150,14 @@ final class _VideoExitGeometry {
     required this.contentTransform,
     required this.borderRadius,
     required this.bodyHandoff,
+    this.media,
   });
 
   final Rect clipRect;
   final Rect visibleClipRect;
   final Matrix4 contentTransform;
   final double borderRadius;
+  final Rect? media;
   final double bodyHandoff;
 
   double get bodyOpacity => 1 - bodyHandoff;

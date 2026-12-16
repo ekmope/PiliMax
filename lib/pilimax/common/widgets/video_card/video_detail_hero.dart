@@ -82,7 +82,7 @@ class _VideoDetailTransitionSourceState
   @override
   Widget build(BuildContext context) {
     final registration = _registration;
-    final child = KeyedSubtree(
+    final child = VideoCardBoundary(
       key: _sourceBoundaryKey,
       child: widget.child,
     );

@@ -1,9 +1,27 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
 const videoTransitionTokenKey = '_videoTransitionToken';
+
+class VideoCardBoundary extends SingleChildRenderObjectWidget {
+  const VideoCardBoundary({super.key, required super.child});
+
+  @override
+  RenderRepaintBoundary createRenderObject(BuildContext context) =>
+      _CardBoundary();
+}
+
+class _CardBoundary extends RenderRepaintBoundary {
+  ui.Image? capture(Rect strip, double ratio) {
+    final current = layer;
+    return current is OffsetLayer
+        ? current.toImageSync(strip, pixelRatio: ratio)
+        : null;
+  }
+}
 
 enum VideoTransitionSourceLayout { verticalCard, horizontalRow, embedded }
 
@@ -52,6 +70,7 @@ final class VideoTransitionTitleSnapshot {
 final class VideoTransitionToken {
   VideoTransitionToken({
     required this.tag,
+    this.infoImage,
     required this.sourceGeneration,
     required this.sourceRoute,
     required this.launchRect,
@@ -66,6 +85,7 @@ final class VideoTransitionToken {
   });
 
   final Object tag;
+  ui.Image? infoImage;
   final int sourceGeneration;
   final Route<dynamic>? sourceRoute;
   final Rect launchRect;
@@ -86,6 +106,8 @@ final class VideoTransitionToken {
   }
 
   void dispose() {
+    infoImage?.dispose();
+    infoImage = null;
     _disposed = true;
   }
 }
@@ -424,6 +446,40 @@ abstract final class VideoTransitionRegistry {
     return VideoTransitionRegistration._(tag, generation);
   }
 
+  // Copy only the static metadata strip once, before the source route goes
+  // offstage. Never rasterize a player or capture frames during a gesture.
+  static ui.Image? _captureInfo(
+    _VideoTransitionSource source,
+    Rect card,
+    Rect cover,
+  ) {
+    final context = source.context;
+    final boundary = context?.findRenderObject();
+    if (context == null ||
+        boundary is! _CardBoundary ||
+        !boundary.attached ||
+        !boundary.hasSize ||
+        source.layout == VideoTransitionSourceLayout.embedded) {
+      return null;
+    }
+    final local = cover.shift(-card.topLeft);
+    final size = boundary.size;
+    final strip = source.layout == VideoTransitionSourceLayout.horizontalRow
+        ? Rect.fromLTRB(local.right, 0, size.width, size.height)
+        : Rect.fromLTRB(0, local.bottom, size.width, size.height);
+    if (strip.isEmpty || !strip.isFinite) return null;
+    final ratio = math.min(
+      MediaQuery.devicePixelRatioOf(context),
+      1024.0 / strip.longestSide,
+    );
+    try {
+      return boundary.capture(strip, ratio);
+    } catch (_) {
+      // A card being detached or repainted can have no usable layer.
+      return null;
+    }
+  }
+
   static VideoTransitionToken? claim({
     required Object tag,
     required String contentKey,
@@ -446,6 +502,7 @@ abstract final class VideoTransitionRegistry {
     final title = source.currentTitleSnapshot();
     return VideoTransitionToken(
       tag: tag,
+      infoImage: _captureInfo(source, rect, mediaRect),
       sourceGeneration: source.generation,
       sourceRoute: source.route,
       launchRect: rect,

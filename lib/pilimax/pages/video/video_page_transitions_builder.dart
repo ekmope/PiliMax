@@ -1039,97 +1039,76 @@ class VideoPageExitTransition extends StatelessWidget {
     if (target != null &&
         media != null &&
         cover != null &&
-        title != null &&
         reveal > 0 &&
-        target.layout != VideoTransitionSourceLayout.embedded) {
+        target.layout != VideoTransitionSourceLayout.embedded &&
+        (target.info != null || title != null)) {
       final row = target.layout == VideoTransitionSourceLayout.horizontalRow;
       final card = target.rect;
-      // The only extra surface is the actual text strip. No full-page
-      // background survives below the moving clip edge.
-      final strip = row
-          ? Rect.fromLTRB(
-              media.right,
-              media.top,
-              lerpDouble(media.right, card.right, reveal)!,
-              media.bottom,
-            )
-          : Rect.fromLTWH(
-              media.left,
-              media.bottom,
-              media.width,
-              math.max(0.0, card.bottom - cover.bottom),
-            );
-      if (strip.width > 24 && strip.height > 8) {
-        final inset = (title.rect.left - (row ? cover.right : card.left))
-            .clamp(0.0, 16.0)
-            .toDouble();
-        final top = (title.rect.top - (row ? card.top : cover.bottom))
-            .clamp(0.0, 10.0)
-            .toDouble();
-        final author = target.author?.trim();
-        final hasAuthor = author != null && author.isNotEmpty;
-        final lines = hasAuthor && strip.height - top < 54 ? 1 : 2;
-        layers.add(
-          Positioned.fromRect(
-            rect: strip,
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: Opacity(
-                  opacity: reveal * _interval(strip.width, 24, 90),
-                  child: ClipRRect(
-                    borderRadius: row
-                        ? BorderRadius.only(
-                            topRight: target.borderRadius.topRight,
-                            bottomRight: target.borderRadius.bottomRight,
-                          )
-                        : BorderRadius.only(
-                            bottomLeft: target.borderRadius.bottomLeft,
-                            bottomRight: target.borderRadius.bottomRight,
-                          ),
-                    child: ColoredBox(
-                      color: target.surface ?? Colors.transparent,
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          left: inset,
-                          top: top,
-                          right: 6,
-                        ),
-                        child: ClipRect(
-                          child: OverflowBox(
-                            alignment: Alignment.topLeft,
-                            minHeight: 0,
-                            maxHeight: double.infinity,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title.text,
-                                  style: title.style,
-                                  textDirection: title.textDirection,
-                                  textScaler: title.textScaler,
-                                  maxLines: lines,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                if (hasAuthor)
-                                  Text(
-                                    author,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: title.style.copyWith(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.normal,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+      final width = row ? card.right - cover.right : card.width;
+      final height = row ? card.height : card.bottom - cover.bottom;
+      if (width > 0 && height > 0) {
+        // Keep source line breaks fixed. Animate paint and clip only.
+        final scale = row ? 1.0 : media.width / card.width;
+        final x = row ? media.right : media.left;
+        final y = row ? media.center.dy - height / 2 : media.bottom;
+        final available = row ? math.max(0.0, card.right - x) : media.width;
+        final author = target.author;
+        final info =
+            target.info ??
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title!.text,
+                      style: title.style,
+                      maxLines: title.maxLines ?? 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ),
+                  if (author != null && author.isNotEmpty)
+                    Text(author, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ],
               ),
+            );
+        final panel = ColoredBox(
+          color: target.surface ?? Colors.transparent,
+          child: VideoReturnInfo(child: info),
+        );
+        final rounded = ClipRRect(
+          borderRadius: row
+              ? BorderRadius.only(
+                  topRight: target.borderRadius.topRight,
+                  bottomRight: target.borderRadius.bottomRight,
+                )
+              : BorderRadius.only(
+                  bottomLeft: target.borderRadius.bottomLeft,
+                  bottomRight: target.borderRadius.bottomRight,
+                ),
+          child: panel,
+        );
+        final fixed = OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: width,
+          maxWidth: width,
+          minHeight: height,
+          maxHeight: height,
+          child: Transform.scale(
+            scale: scale,
+            alignment: Alignment.topLeft,
+            child: Opacity(opacity: reveal, child: rounded),
+          ),
+        );
+        layers.add(
+          Positioned(
+            left: x,
+            top: y,
+            width: math.min(available, width * scale),
+            height: height * scale,
+            child: IgnorePointer(
+              child: ExcludeSemantics(child: ClipRect(child: fixed)),
             ),
           ),
         );

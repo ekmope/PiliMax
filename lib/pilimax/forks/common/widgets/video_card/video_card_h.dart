@@ -198,6 +198,34 @@ class _VideoCardHState extends State<VideoCardH> {
           clipBehavior: .none,
           children: [
             VideoDetailTransitionSource(
+              returnInfo: () => Stack(
+                fit: StackFit.expand,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      VideoCardHLayoutMetrics.contentGap,
+                      VideoCardHLayoutMetrics.verticalPadding,
+                      VideoCardHLayoutMetrics.horizontalPadding,
+                      VideoCardHLayoutMetrics.verticalPadding,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [content(theme, adaptive: widget.adaptive)],
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: -5.5,
+                    width: VideoPopupMenu.defaultTapTargetSize,
+                    height: VideoPopupMenu.defaultTapTargetSize,
+                    child: Icon(
+                      Icons.more_vert_outlined,
+                      size: 17,
+                      color: theme.colorScheme.outline,
+                    ),
+                  ),
+                ],
+              ),
               author: videoItem.owner.name,
               tag: _heroTag,
               layout: VideoTransitionSourceLayout.horizontalRow,

@@ -128,6 +128,34 @@ class HistoryItem extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             VideoDetailTransitionSource(
+              returnInfo: () => Stack(
+                fit: StackFit.expand,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      10,
+                      5,
+                      Style.safeSpace,
+                      5,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [content(theme)],
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: -1.5,
+                    width: 40.0,
+                    height: 40.0,
+                    child: Icon(
+                      Icons.more_vert_outlined,
+                      size: 18,
+                      color: theme.colorScheme.outline,
+                    ),
+                  ),
+                ],
+              ),
               author: item.authorName,
               tag: _heroTag,
               layout: VideoTransitionSourceLayout.horizontalRow,

@@ -157,6 +157,24 @@ class _VideoCardVState extends State<VideoCardV> {
       clipBehavior: Clip.none,
       children: [
         VideoDetailTransitionSource(
+          returnInfo: () => Stack(
+            fit: StackFit.expand,
+            children: [
+              Column(children: [content(context)]),
+              if (videoItem.goto == 'av')
+                Positioned(
+                  right: -2,
+                  bottom: -3,
+                  width: VideoPopupMenu.defaultTapTargetSize,
+                  height: VideoPopupMenu.defaultTapTargetSize,
+                  child: Icon(
+                    Icons.more_vert_outlined,
+                    size: 17,
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
+                ),
+            ],
+          ),
           author: videoItem.owner.name,
           tag: _heroTag,
           layout: VideoTransitionSourceLayout.verticalCard,

@@ -26,12 +26,14 @@ class VideoDetailTransitionSource extends StatefulWidget {
   const VideoDetailTransitionSource({
     super.key,
     this.author,
+    this.returnInfo,
     required this.tag,
     required this.child,
     this.borderRadius = Style.mdRadius,
     this.layout = VideoTransitionSourceLayout.verticalCard,
   });
 
+  final Widget Function()? returnInfo;
   final String? author;
   final Object tag;
   final Widget child;
@@ -68,6 +70,7 @@ class _VideoDetailTransitionSourceState
   VideoTransitionRegistration _registerSource() {
     return VideoTransitionRegistry.register(
       tag: widget.tag,
+      returnInfo: () => widget.returnInfo?.call(),
       author: () => widget.author,
       boundaryKey: _sourceBoundaryKey,
       context: context,
@@ -168,6 +171,11 @@ class _VideoDetailTransitionTitleState
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (context.dependOnInheritedWidgetOfExactType<VideoReturnInfo>() != null) {
+      _scope?.registration.detachTitle(_titleBoundaryKey);
+      _scope = null;
+      return;
+    }
     final scope = _VideoDetailTransitionScope.maybeOf(context);
     assert(
       scope != null,

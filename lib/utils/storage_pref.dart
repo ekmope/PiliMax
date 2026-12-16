@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:PiliMax/plugin/pl_player/models/speed_lock_hint.dart';
 import 'package:PiliMax/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart'
     show deviceTouchSlop;
 import 'package:PiliMax/common/widgets/pair.dart';
@@ -1737,6 +1738,11 @@ abstract final class Pref {
 
   static bool get enableLongPressSpeedLock =>
       _setting.get(SettingBoxKey.enableLongPressSpeedLock, defaultValue: true);
+
+  static SpeedSwipe get speedLockSwipe =>
+      SpeedSwipe.read(_setting.get(SettingBoxKey.speedLockSwipe), SpeedSwipe.up);
+  static SpeedSwipe get speedUnlockSwipe =>
+      SpeedSwipe.read(_setting.get(SettingBoxKey.speedUnlockSwipe), SpeedSwipe.down);
 
   static double get playSpeedDefault =>
       _video.get(VideoBoxKey.playSpeedDefault, defaultValue: 1.0);

@@ -7,22 +7,32 @@ class SpeedLockState {
   bool locked = false;
   bool armed = false;
   double? _originalSpeed;
+  SpeedSwipe _direction = SpeedSwipe.up;
+
+  SpeedLockHint get _prompt => switch (_direction) {
+    SpeedSwipe.up => locked ? .swipeUpToUnlock : .swipeUpToLock,
+    SpeedSwipe.down => locked ? .swipeDownToUnlock : .swipeDownToLock,
+    SpeedSwipe.both => locked ? .swipeEitherToUnlock : .swipeEitherToLock,
+  };
   SpeedLockHint hint = SpeedLockHint.none;
 
   double? begin({
     required double currentSpeed,
     required double acceleratedSpeed,
     required bool enabled,
+    SpeedSwipe lock = SpeedSwipe.up,
+    SpeedSwipe unlock = SpeedSwipe.down,
   }) {
     if (holding) return null;
     holding = true;
+    _direction = locked ? unlock : lock;
     armed = false;
     if (locked) {
-      hint = SpeedLockHint.swipeDownToUnlock;
+      hint = _prompt;
       return null;
     }
     _originalSpeed = currentSpeed;
-    hint = enabled ? SpeedLockHint.swipeUpToLock : SpeedLockHint.none;
+    hint = enabled ? _prompt : SpeedLockHint.none;
     return acceleratedSpeed;
   }
 
@@ -34,17 +44,21 @@ class SpeedLockState {
       return;
     }
     final threshold = (playerHeight * 0.22).clamp(48.0, 112.0);
-    final directedDelta = locked ? dy : -dy;
+    final directedDelta = switch (_direction) {
+      SpeedSwipe.up => -dy,
+      SpeedSwipe.down => dy,
+      SpeedSwipe.both => dy.abs(),
+    };
     if (!armed && directedDelta >= threshold) {
       armed = true;
     } else if (armed && directedDelta <= threshold - 10) {
       armed = false;
     }
-    hint = locked
-        ? (armed
-              ? SpeedLockHint.releaseToUnlock
-              : SpeedLockHint.swipeDownToUnlock)
-        : (armed ? SpeedLockHint.releaseToLock : SpeedLockHint.swipeUpToLock);
+    hint = !armed
+        ? _prompt
+        : locked
+        ? SpeedLockHint.releaseToUnlock
+        : SpeedLockHint.releaseToLock;
   }
 
   double? end({required bool cancelled, required bool enabled}) {

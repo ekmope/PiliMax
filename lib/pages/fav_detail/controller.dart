@@ -117,6 +117,22 @@ class FavDetailController
 
     mediaId = int.parse(Get.parameters['mediaId']!);
     heroTag = Get.parameters['heroTag']!;
+    final initial = Get.arguments;
+    if (initial is FavFolderInfo && initial.id == mediaId) {
+      // Keep detail edits isolated from the source grid while loading.
+      folderInfo.value = FavFolderInfo(
+        id: initial.id,
+        fid: initial.fid,
+        mid: initial.mid,
+        title: initial.title,
+        cover: initial.cover,
+        mediaCount: initial.mediaCount,
+        attr: initial.attr,
+        upper: initial.upper,
+        intro: initial.intro,
+        favState: initial.favState,
+      );
+    }
 
     queryData();
   }

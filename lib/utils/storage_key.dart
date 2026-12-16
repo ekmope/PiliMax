@@ -70,6 +70,8 @@ abstract final class SettingBoxKey {
       enableAndroidRouteRestore = 'enableAndroidRouteRestore',
       enableAutoLongPressSpeed = 'enableAutoLongPressSpeed',
       enableLongPressSpeedLock = 'enableLongPressSpeedLock',
+      speedLockSwipe = 'speedLockSwipe',
+      speedUnlockSwipe = 'speedUnlockSwipe',
       useRelativeSlide = 'useRelativeSlide',
       sliderDuration = 'sliderOffset',
       enableQuickDouble = 'enableQuickDouble',

@@ -1449,6 +1449,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       final speed = '${plPlayerController.playbackSpeed}倍速';
       _speedLockToastContent = switch (hint) {
         .swipeUpToLock => (Icons.keyboard_double_arrow_up, '上滑锁定$speed'),
+        .swipeDownToLock => (Icons.keyboard_double_arrow_down, '下滑锁定$speed'),
+        .swipeEitherToLock => (Icons.swap_vert, '上滑或下滑锁定$speed'),
+        .swipeUpToUnlock => (Icons.keyboard_double_arrow_up, '上滑退出$speed'),
+        .swipeEitherToUnlock => (Icons.swap_vert, '上滑或下滑退出$speed'),
         .releaseToLock => (Icons.lock_rounded, '松手锁定$speed'),
         .lockedConfirm => (null, '已经锁定$speed'),
         .swipeDownToUnlock => (Icons.keyboard_double_arrow_down, '下滑退出$speed'),

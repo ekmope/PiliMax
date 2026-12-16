@@ -4,6 +4,7 @@ import 'package:PiliMax/common/widgets/flutter/list_tile.dart';
 import 'package:PiliMax/common/widgets/view_safe_area.dart';
 import 'package:PiliMax/pages/setting/widgets/switch_item.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
+import 'package:PiliMax/plugin/pl_player/models/speed_lock_hint.dart';
 import 'package:PiliMax/utils/filtering_text.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
@@ -21,6 +22,26 @@ class PlaySpeedPage extends StatefulWidget {
 }
 
 class _PlaySpeedPageState extends State<PlaySpeedPage> {
+  late bool speedLockEnabled = Pref.enableLongPressSpeedLock;
+
+  Widget _swipeSetting(String title, String key, SpeedSwipe selected) {
+    return ListTile(
+      title: Text(title),
+      trailing: DropdownButton<SpeedSwipe>(
+        value: selected,
+        items: [
+          for (final direction in SpeedSwipe.values)
+            DropdownMenuItem(value: direction, child: Text(direction.label)),
+        ],
+        onChanged: (direction) async {
+          if (direction == null || direction == selected) return;
+          await GStorage.setting.put(key, direction.name);
+          if (mounted) setState(() {});
+        },
+      ),
+    );
+  }
+
   late double playSpeedDefault = Pref.playSpeedDefault;
   late double longPressSpeedDefault = Pref.longPressSpeedDefault;
   late List<double> speedList = Pref.speedList;
@@ -224,13 +245,26 @@ class _PlaySpeedPageState extends State<PlaySpeedPage> {
                   setState(() => enableAutoLongPressSpeed = val),
             ),
             SetSwitchItem(
-              title: '长按上滑锁定倍速',
+              title: '长按倍速锁定',
               subtitle: '关闭后仍可长按加速，松手恢复原速度',
               setKey: SettingBoxKey.enableLongPressSpeedLock,
               onChanged: (value) {
+                setState(() => speedLockEnabled = value);
                 if (!value) PlPlayerController.instance?.releaseSpeedLock();
               },
             ),
+            if (speedLockEnabled) ...[
+              _swipeSetting(
+                '锁定倍速手势',
+                SettingBoxKey.speedLockSwipe,
+                Pref.speedLockSwipe,
+              ),
+              _swipeSetting(
+                '解除倍速锁定手势',
+                SettingBoxKey.speedUnlockSwipe,
+                Pref.speedUnlockSwipe,
+              ),
+            ],
             if (!enableAutoLongPressSpeed)
               ListTile(
                 title: const Text('默认长按倍速'),

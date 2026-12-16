@@ -319,6 +319,7 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
   late final VideoDetailBackProgressController _backProgress;
   VideoDetailBackPhase _phase = VideoDetailBackPhase.idle;
   VideoReturnTarget? _returnTarget;
+  Rect? _exitPlayerRect;
   VideoDetailExitMode? _exitMode;
   bool _isPipExit = false;
   bool _routeCompleted = false;
@@ -744,6 +745,8 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
         (session == null ||
             (session.matchesLaunchContent &&
                 session.launchContentKey == token.contentKey));
+    final measure = _arguments?[videoDetailPlayerBoundsKey];
+    _exitPlayerRect = measure is Rect? Function() ? measure() : null;
     _returnTarget = canReturnToSource
         ? VideoTransitionRegistry.resolveReturn(token)
         : null;
@@ -848,6 +851,7 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
         return VideoPageExitTransition(
           progress: progress,
           returnTarget: _returnTarget,
+          playerRect: _exitPlayerRect,
           child: child!,
         );
       },
@@ -860,11 +864,13 @@ class VideoPageExitTransition extends StatelessWidget {
     super.key,
     required this.progress,
     required this.returnTarget,
+    this.playerRect,
     required this.child,
   });
 
   final double progress;
   final VideoReturnTarget? returnTarget;
+  final Rect? playerRect;
   final Widget child;
 
   @override
@@ -911,41 +917,52 @@ class VideoPageExitTransition extends StatelessWidget {
     Size size,
     VideoReturnTarget target,
   ) {
-    final screenRect = Offset.zero & size;
-    final currentRect = Rect.lerp(screenRect, target.rect, progress)!;
-    final bodyHandoff = switch (target.layout) {
-      VideoTransitionSourceLayout.horizontalRow =>
-        _sourceHandoffForExitProgress(progress),
-      VideoTransitionSourceLayout.verticalCard => _geometryHandoff(
-        currentRect,
-        target.rect,
-      ),
-      VideoTransitionSourceLayout.embedded => _geometryHandoff(
-        currentRect,
-        target.rect,
-      ),
-    };
-    final radius = _maxRadius(target.borderRadius);
-    final contentScale = math.max(
-      currentRect.width / size.width,
-      currentRect.height / size.height,
-    );
-    final scaledWidth = size.width * contentScale;
-    final contentLeft =
-        currentRect.left + (currentRect.width - scaledWidth) / 2;
+    final player = playerRect;
+    final cover = target.mediaRect;
+    final visible = target.mediaVisibleRect;
+    if (player == null ||
+        player.isEmpty ||
+        !player.isFinite ||
+        cover == null ||
+        cover.isEmpty ||
+        !cover.isFinite ||
+        visible == null ||
+        visible.isEmpty ||
+        !visible.isFinite) {
+      return _fallbackGeometry(size);
+    }
 
+    // Fit the live player inside the thumbnail. A clipped launch hit area
+    // must never crop the video while the gesture is in progress.
+    final fit = math.min(
+      cover.width / player.width,
+      cover.height / player.height,
+    );
+    final scale = lerpDouble(1, fit, progress)!;
+    final center = Offset.lerp(player.center, cover.center, progress)!;
+    final offset = center - player.center * scale;
+    final media = (player.topLeft * scale + offset) & (player.size * scale);
+    // Retire the surrounding page independently of the media transform.
+    // In particular a wide list row can be shorter than the scaled player.
+    final remaining =
+        1 - Curves.easeOut.transform(_interval(progress, 0, 0.85));
+    final clip = Rect.fromLTRB(
+      media.left - player.left * scale * remaining,
+      media.top - player.top * scale * remaining,
+      media.right +
+          math.max(0.0, size.width - player.right) * scale * remaining,
+      media.bottom +
+          math.max(0.0, size.height - player.bottom) * scale * remaining,
+    );
+    final radius = _maxRadius(target.mediaBorderRadius ?? target.borderRadius);
     return _VideoExitGeometry(
-      clipRect: currentRect,
-      visibleClipRect: Rect.lerp(
-        screenRect,
-        target.visibleRect,
-        progress,
-      )!.intersect(currentRect),
+      clipRect: clip,
+      visibleClipRect: clip,
       contentTransform: Matrix4.identity()
-        ..translateByDouble(contentLeft, currentRect.top, 0, 1)
-        ..scaleByDouble(contentScale, contentScale, 1, 1),
+        ..translateByDouble(offset.dx, offset.dy, 0, 1)
+        ..scaleByDouble(scale, scale, 1, 1),
       borderRadius: lerpDouble(0, radius, progress)!,
-      bodyHandoff: bodyHandoff,
+      bodyHandoff: _sourceHandoffForExitProgress(progress),
     );
   }
 
@@ -985,19 +1002,6 @@ class VideoPageExitTransition extends StatelessWidget {
     );
   }
 
-  static double _geometryHandoff(Rect current, Rect target) {
-    if (target.width <= 0 || target.height <= 0) {
-      return 0;
-    }
-    final sizeRatio = math.max(
-      current.width / target.width,
-      current.height / target.height,
-    );
-    return Curves.easeInOutCubic.transform(
-      _inverseInterval(sizeRatio, 1.08, 1.02),
-    );
-  }
-
   static double _maxRadius(BorderRadius radius) => [
     radius.topLeft.x,
     radius.topRight.x,
@@ -1013,16 +1017,6 @@ class VideoPageExitTransition extends StatelessWidget {
       return 1;
     }
     return (value - begin) / (end - begin);
-  }
-
-  static double _inverseInterval(double value, double begin, double end) {
-    if (value >= begin) {
-      return 0;
-    }
-    if (value <= end) {
-      return 1;
-    }
-    return (begin - value) / (begin - end);
   }
 }
 

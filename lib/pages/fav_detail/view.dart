@@ -373,6 +373,7 @@ class _FavDetailPageState extends State<FavDetailPage>
                   clipBehavior: Clip.none,
                   children: [
                     VideoCoverHero(
+                      transitionOnUserGestures: true,
                       tag: _favDetailController.heroTag,
                       child: NetworkImgLayer(
                         clip: false,

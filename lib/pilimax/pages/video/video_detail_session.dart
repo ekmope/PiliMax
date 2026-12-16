@@ -8,6 +8,7 @@ import 'package:PiliMax/models_new/video/video_detail/data.dart';
 import 'package:PiliMax/pilimax/pages/video/video_layout_metrics.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 
+const videoDetailPlayerBoundsKey = '_videoDetailPlayerBounds';
 const videoDetailSessionKey = '_videoDetailSession';
 const videoDetailPrepareForExitKey = '_videoDetailPrepareForExit';
 const videoDetailCancelPreparedExitKey = '_videoDetailCancelPreparedExit';

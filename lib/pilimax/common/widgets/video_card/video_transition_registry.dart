@@ -96,6 +96,9 @@ final class VideoReturnTarget {
     required this.visibleRect,
     required this.borderRadius,
     required this.layout,
+    this.mediaRect,
+    this.mediaVisibleRect,
+    this.mediaBorderRadius,
     this.isResponsiveReflow = false,
   });
 
@@ -103,6 +106,10 @@ final class VideoReturnTarget {
   final Rect visibleRect;
   final BorderRadius borderRadius;
   final VideoTransitionSourceLayout layout;
+
+  final Rect? mediaRect;
+  final Rect? mediaVisibleRect;
+  final BorderRadius? mediaBorderRadius;
 
   /// The source card survived, but responsive layout changed its shape while
   /// the detail page was open. The live detail tree fades into this target.
@@ -530,6 +537,9 @@ abstract final class VideoTransitionRegistry {
       visibleRect: visibleRect,
       borderRadius: source.resolvedBorderRadius(),
       layout: source.layout,
+      mediaRect: mediaRect,
+      mediaVisibleRect: mediaVisibleRect,
+      mediaBorderRadius: source.resolvedMediaBorderRadius(),
       isResponsiveReflow: isResponsiveReflow,
     );
   }

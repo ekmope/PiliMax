@@ -44,6 +44,7 @@ class FavVideoItem extends StatelessWidget {
                 child: LayoutBuilder(
                   builder: (context, boxConstraints) {
                     return VideoCoverHero(
+                      transitionOnUserGestures: true,
                       tag: heroTag,
                       child: NetworkImgLayer(
                         clip: false,

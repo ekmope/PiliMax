@@ -5,7 +5,6 @@ import 'package:PiliMax/models_new/fav/fav_folder/list.dart';
 import 'package:PiliMax/pages/fav/video/controller.dart';
 import 'package:PiliMax/pages/fav/video/widgets/item.dart';
 import 'package:PiliMax/utils/grid.dart';
-import 'package:PiliMax/utils/utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
@@ -58,7 +57,7 @@ class _FavVideoPageState extends State<FavVideoPage>
                     _favController.onLoadMore();
                   }
                   final item = response[index];
-                  String heroTag = Utils.makeHeroTag(item.fid);
+                  String heroTag = 'grid-fav-${item.id}-$index';
                   return FavVideoItem(
                     heroTag: heroTag,
                     item: item,

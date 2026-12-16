@@ -2,7 +2,6 @@ import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
 import 'package:PiliMax/pilimax/common/widgets/video_card/video_cover_hero.dart';
 import 'package:PiliMax/models_new/fav/fav_folder/list.dart';
 import 'package:PiliMax/utils/bili_utils.dart';
-import 'package:PiliMax/utils/utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
@@ -19,7 +18,7 @@ class FavFolderItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final heroTag = Utils.makeHeroTag(item.id);
+    final heroTag = 'mine-fav-${item.id}';
     return GestureDetector(
       onTap: () => Get.toNamed(
         '/favDetail',
@@ -48,6 +47,7 @@ class FavFolderItem extends StatelessWidget {
               ],
             ),
             child: VideoCoverHero(
+              transitionOnUserGestures: true,
               tag: heroTag,
               borderRadius: const BorderRadius.all(Radius.circular(12)),
               child: NetworkImgLayer(

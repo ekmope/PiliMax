@@ -3696,6 +3696,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
                 ? playbackSpeed * 2
                 : longPressSpeed,
             enabled: Pref.enableLongPressSpeedLock,
+            lock: Pref.speedLockSwipe,
+            unlock: Pref.speedUnlockSwipe,
           )
         : _speedLock.end(
             cancelled: isCancel || controlsLock.value || isLive,

@@ -265,6 +265,8 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
   int? _pipReturnPosterSourceRevision;
   bool _pipReturnPosterWaiting = false;
   int? _pipReturnPosterRetirementScheduledFor;
+  Rect? _exitBounds() =>
+      mounted && _isPageOwner ? _playerRect(relativeToPage: true) : null;
   final _pageRootKey = GlobalKey();
 
   void _ensureMobileObserverRegistered() {
@@ -1250,6 +1252,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     videoDetailController.pageOwner = this;
 
     _pipExitIntentProvider = _canUseInAppPipExit;
+    _videoArgs[videoDetailPlayerBoundsKey] = _exitBounds;
     _videoArgs[videoDetailPipExitIntentKey] = _pipExitIntentProvider;
 
     if (_fromPip) {
@@ -2490,6 +2493,9 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       videoDetailController.onRequestInAppPip = null;
     }
     _initialVisualReadyGeneration++;
+    if (_videoArgs[videoDetailPlayerBoundsKey] == _exitBounds) {
+      _videoArgs.remove(videoDetailPlayerBoundsKey);
+    }
     if (identical(
       _videoArgs[videoDetailPipExitIntentKey],
       _pipExitIntentProvider,

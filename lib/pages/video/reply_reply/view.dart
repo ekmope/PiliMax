@@ -423,17 +423,22 @@ class _VideoReplyReplyPanelState extends State<VideoReplyReplyPanel>
                     icon: const Icon(Icons.view_comfortable_outlined, size: 21),
                   );
                 }),
-                Obx(
-                  () => _controller.isFetchingReplies.value
-                      ? SizedBox(
-                          width: 42,
-                          child: LinearProgressIndicator(
-                            value: _controller.progress.value,
-                            borderRadius: const .all(.circular(4)),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
+                Obx(() {
+                  final progress = _controller.progress.value;
+                  if (!_controller.isFetchingReplies.value ||
+                      _controller.replyTree.rawValue != null ||
+                      progress <= 0 ||
+                      progress >= 1) {
+                    return const SizedBox.shrink();
+                  }
+                  return SizedBox(
+                    width: 42,
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      borderRadius: const .all(.circular(4)),
+                    ),
+                  );
+                }),
                 TextButton.icon(
                   style: Style.buttonStyle,
                   onPressed: _controller.queryBySort,

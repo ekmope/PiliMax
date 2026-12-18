@@ -11,7 +11,6 @@ import 'package:PiliMax/pilimax/utils/accounts/account_manager/app_request_signe
 import 'package:PiliMax/pilimax/utils/accounts/account_manager/request_error_toast_gate.dart';
 import 'package:PiliMax/utils/accounts/api_type.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
-import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/utils/utils.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
@@ -27,8 +26,6 @@ class AccountManager extends Interceptor {
 
   static final _toastGate = RequestErrorToastGate();
   static const _anonymousGenerationKey = 'pilimax.anonymousCookieGeneration';
-
-  static String blockServer = Pref.blockServer;
 
   static String getCookies(List<Cookie> cookies) {
     // Sort cookies by path (longer path first).
@@ -362,9 +359,7 @@ class AccountManager extends Interceptor {
   }
 
   static bool _skipCookie(String path) {
-    return path.startsWith(blockServer) ||
-        path.contains('hdslb.com') ||
-        path.contains('biliimg.com');
+    return path.contains('hdslb.com') || path.contains('biliimg.com');
   }
 
   static Account _findAccount(String path) => ApiType.loginApi.contains(path)

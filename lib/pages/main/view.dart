@@ -269,14 +269,12 @@ class _MainAppState extends PopScopeState<MainApp>
         );
       }
     }
-    if (!_mainController.useSideBar) {
-      final size = MediaQuery.sizeOf(context);
-      if (Pref.autoSideBar) {
-        _mainController.useBottomNav = size.width < Pref.sideBarThreshold;
-      } else {
-        _mainController.useBottomNav = size.isPortrait;
-      }
-    }
+    final size = MediaQuery.sizeOf(context);
+    _mainController.useBottomNav =
+        !_mainController.useSideBar &&
+        (Pref.autoSideBar
+            ? size.width < Pref.sideBarThreshold
+            : size.isPortrait);
     _scheduleNavigationPageSync();
   }
 

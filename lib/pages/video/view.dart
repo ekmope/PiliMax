@@ -326,6 +326,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       videoDetailController.plPlayerController.pipNoDanmaku;
 
   bool isShowing = true;
+  double? _lastPinnedHeight;
   final CompletedGateScheduler _completedGateScheduler =
       CompletedGateScheduler();
   bool _completedProgressSynced = false;
@@ -2345,6 +2346,9 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
   Future<void> playerListener(PlayerStatus status) async {
     _tryRestoreAfterNativePip();
     _startPipReturnPosterFadeCheck();
+    if (mounted && isShowing && videoDetailController.scrollRatio.value > 0) {
+      videoDetailController.scrollRatio.refresh();
+    }
     final isPlaying = status.isPlaying;
     if (isPlaying) {
       _completedProgressSynced = false;
@@ -2962,6 +2966,9 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
           physics: platformClampingPhysics,
           scrollBehavior: const NoOverscrollIndicator(),
           pinnedHeaderSliverHeightBuilder: (_) {
+            if (!isShowing && _lastPinnedHeight != null) {
+              return _lastPinnedHeight!;
+            }
             double pinnedHeight = this.isFullScreen || !isPortrait
                 ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
                 : videoDetailController.isExpanding ||
@@ -2985,6 +2992,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
                 videoDetailController.refreshPage();
               });
             }
+            _lastPinnedHeight = pinnedHeight;
             return pinnedHeight;
           },
           headerSliverBuilder: (context, innerBoxIsScrolled) {
@@ -3065,7 +3073,8 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     if (videoDetailController.playedTime == null) {
       icon = Icons.play_arrow_rounded;
       playStat = '立即';
-    } else if (plPlayerController!.isCompleted) {
+    } else if (plPlayerController?.videoPlayerController != null &&
+        plPlayerController!.isCompleted) {
       icon = CustomIcons.replay_rounded;
       playStat = '重新';
     } else {
@@ -3084,7 +3093,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       ],
     );
     return Opacity(
-      opacity: videoDetailController.scrollRatio.value,
+      opacity: scrollRatio,
       child: Container(
         color: themeData.colorScheme.surface,
         alignment: .topCenter,

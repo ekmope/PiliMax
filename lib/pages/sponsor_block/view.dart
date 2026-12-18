@@ -9,7 +9,6 @@ import 'package:PiliMax/models_new/sponsor_block/user_info.dart';
 import 'package:PiliMax/pages/setting/slide_color_picker.dart';
 import 'package:PiliMax/utils/filtering_text.dart';
 import 'package:PiliMax/utils/page_utils.dart';
-import 'package:PiliMax/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
@@ -30,7 +29,7 @@ class SponsorBlockPage extends StatefulWidget {
 }
 
 class _SponsorBlockPageState extends State<SponsorBlockPage> {
-  final _url = 'https://github.com/hanydd/BilibiliSponsorBlock';
+  final _url = 'https://github.com/BilibiliSponsorBlock/plugin';
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
@@ -58,16 +57,30 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
     super.dispose();
   }
 
+  int _statusRequest = 0;
+  int _infoRequest = 0;
+
   Future<void> _checkServerStatus() async {
-    _serverStatus.value = (await SponsorBlock.uptimeStatus()).isSuccess;
+    final request = ++_statusRequest;
+    _serverStatus.value = null;
+    final status = await SponsorBlock.uptimeStatus();
+    if (mounted && request == _statusRequest) {
+      _serverStatus.value = status.isSuccess;
+    }
   }
 
   Future<void> _getUserInfo() async {
-    _userInfo.value = await SponsorBlock.userInfo(const [
+    final request = ++_infoRequest;
+    final userId = _userId;
+    _userInfo.value = LoadingState<UserInfo>.loading();
+    final info = await SponsorBlock.userInfo(const [
       'viewCount',
       'minutesSaved',
       'segmentCount',
-    ], userId: _userId);
+    ], userId: userId);
+    if (mounted && request == _infoRequest && userId == _userId) {
+      _userInfo.value = info;
+    }
   }
 
   Widget _blockLimitItem(
@@ -367,7 +380,6 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                     Get.back();
                     _blockServer = HttpString.sponsorBlockBaseUrl;
                     setting.delete(SettingBoxKey.blockServer);
-                    AccountManager.blockServer = _blockServer;
                     SponsorBlock.invalidateSegments();
                     _checkServerStatus();
                     _getUserInfo();
@@ -396,7 +408,6 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                     Get.back();
                     _blockServer = normalized;
                     setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
                     SponsorBlock.invalidateSegments();
                     _checkServerStatus();
                     _getUserInfo();

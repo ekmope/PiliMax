@@ -11,6 +11,7 @@ import 'package:PiliMax/models/common/sponsor_block/post_segment_model.dart';
 import 'package:PiliMax/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliMax/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliMax/models_new/sponsor_block/user_info.dart';
+import 'package:PiliMax/utils/accounts/account.dart' show NoAccount;
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -61,6 +62,7 @@ abstract final class SponsorBlock {
   }
 
   static final options = Options(
+    extra: const {'account': NoAccount()},
     followRedirects: true,
     // https://github.com/hanydd/BilibiliSponsorBlock/wiki/API#1-%E5%85%AC%E7%94%A8%E5%8F%82%E6%95%B0
     headers: kDebugMode
@@ -224,6 +226,7 @@ abstract final class SponsorBlock {
       if (forceRefresh) 'x-skip-cache': '1',
     };
     final requestOptions = Options(
+      extra: const {'account': NoAccount()},
       followRedirects: true,
       // SponsorBlock is independent from video playback. Keep its transport
       // budget bounded so a slow endpoint cannot occupy the player request.
@@ -318,8 +321,21 @@ abstract final class SponsorBlock {
   }
 
   static Future<LoadingState<void>> uptimeStatus() async {
+    final server = blockServer;
+    final ready = await Request().get(
+      '$server/api/${SponsorBlockApi.ready}',
+      options: options,
+    );
+    if (ready.statusCode == 200) return const Success(null);
+    if (ready.statusCode != 404 &&
+        ready.statusCode != 405 &&
+        ready.statusCode != 501) {
+      return getErrMsg(ready);
+    }
+
+    // Older self-hosted servers only expose status/uptime.
     final res = await Request().get(
-      _api(SponsorBlockApi.uptimeStatus),
+      '$server/api/${SponsorBlockApi.uptimeStatus}',
       options: options,
     );
     final uptime = switch (res.data) {

@@ -342,6 +342,7 @@ class Request {
 
     final connectionManager = _enableHttp2
         ? ConnectionManager(
+            supportedProtocols: const ['h2', 'http/1.1'],
             idleTimeout: const Duration(seconds: 15),
             onClientCreate: proxy.isValid || allowBadCertificates
                 ? (_, config) => config

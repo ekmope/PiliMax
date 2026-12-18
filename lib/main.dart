@@ -360,8 +360,8 @@ Future<void> _main() async {
         window.maximize();
       }
       void show([_]) => window
-        ..focus()
-        ..show();
+        ..show()
+        ..focus();
       switch (WidgetsBinding.instance.schedulerPhase) {
         case .idle || .postFrameCallbacks:
           WidgetsBinding.instance.scheduleFrameCallback(show);
@@ -532,6 +532,8 @@ class MyApp extends StatelessWidget {
         child: child!,
       );
     }
+    // Consume the gallery's temporary insets on the next layout.
+    tmpPadding = null;
     child = BackDetector(
       onBack: _onBack,
       child: child,

@@ -26,7 +26,9 @@ abstract final class DeviceUtils {
       ? 'pad'
       : 'phone';
 
-  static const desktopMinSize = nativeapi.Size(width: 400, height: 720);
+  static nativeapi.Size get desktopMinSize => Platform.isLinux
+      ? const nativeapi.Size(width: 0, height: 0)
+      : const nativeapi.Size(width: 400, height: 720);
 
   static void exitApp() {
     if (Platform.isWindows) {

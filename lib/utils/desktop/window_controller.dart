@@ -147,8 +147,8 @@ class WindowController {
   void show() {
     _setOpacity(1);
     _window
-      ?..focus()
-      ..show();
+      ?..show()
+      ..focus();
     _playIfNeeded();
   }
 

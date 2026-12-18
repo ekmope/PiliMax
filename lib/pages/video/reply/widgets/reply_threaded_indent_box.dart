@@ -185,7 +185,7 @@ class RenderReplyThreadedIndentBox extends RenderBox
 
       // 2. 顶部分割线
       if (_divColor case final div?) {
-        final dy = offsetY + 0.75;
+        final dy = offsetY + size.height + 0.75;
         canvas.drawLine(
           Offset(baseIndentX - _halfLineW, dy),
           Offset(offset.dx + size.width, dy),

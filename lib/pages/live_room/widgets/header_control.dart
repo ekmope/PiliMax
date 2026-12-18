@@ -76,7 +76,8 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
   bool get _supportsPip =>
       (Platform.isAndroid && PiliAndroidHelper.isPipAvailable) ||
       (Platform.isIOS && IOSPipHelper.isAvailable) ||
-      (PlatformUtils.isDesktop && !isFullScreen);
+      (PlatformUtils.isDesktop &&
+          (plPlayerController.isDesktopPip || !isFullScreen));
 
   void _enterPip() {
     if (PlatformUtils.isDesktop) {

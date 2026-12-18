@@ -17,6 +17,9 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
+const _kAvatarSize = 45.0;
+const _kTopPadding = 8.0;
+
 class SuperChatCard extends StatefulWidget {
   const SuperChatCard({
     super.key,
@@ -207,7 +210,8 @@ class _SuperChatCardState extends State<SuperChatCard> {
                       ),
                     ),
             ),
-            padding: const EdgeInsets.all(8),
+            height: _kAvatarSize + 2 * _kTopPadding,
+            padding: const EdgeInsets.all(_kTopPadding),
             child: Row(
               spacing: 12,
               children: [
@@ -347,7 +351,7 @@ class _SuperChatCardState extends State<SuperChatCard> {
   }
 
   static Widget _avatar(String face, String? faceFrame) {
-    const size = 45.0;
+    const size = _kAvatarSize;
     final avatar = NetworkImgLayer(
       src: face,
       width: size,

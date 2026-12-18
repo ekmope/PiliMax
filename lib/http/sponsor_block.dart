@@ -12,7 +12,6 @@ import 'package:PiliMax/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliMax/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliMax/models_new/sponsor_block/user_info.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
-import 'package:PiliMax/utils/utils.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 
@@ -323,9 +322,15 @@ abstract final class SponsorBlock {
       _api(SponsorBlockApi.uptimeStatus),
       options: options,
     );
+    final uptime = switch (res.data) {
+      num value => value,
+      String value => num.tryParse(value.trim()),
+      _ => null,
+    };
     if (res.statusCode == 200 &&
-        res.data is String &&
-        Utils.isStringNumeric(res.data)) {
+        uptime != null &&
+        uptime.isFinite &&
+        uptime >= 0) {
       return const Success(null);
     }
     return getErrMsg(res);

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:PiliMax/utils/utils.dart';
+import 'package:crypto/crypto.dart';
 import 'package:PiliMax/plugin/pl_player/models/speed_lock_hint.dart';
 import 'package:PiliMax/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart'
     show deviceTouchSlop;
@@ -789,7 +791,9 @@ abstract final class Pref {
   static String get blockUserID {
     String? blockUserID = _setting.get(SettingBoxKey.blockUserID);
     if (blockUserID == null || blockUserID.isEmpty) {
-      blockUserID = 'a758f792ad624253b547458cacd03996';
+      blockUserID = Digest(
+        List.generate(16, (_) => Utils.random.nextInt(256)),
+      ).toString();
       _setting.put(SettingBoxKey.blockUserID, blockUserID);
     }
     return blockUserID;

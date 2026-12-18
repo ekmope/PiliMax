@@ -124,6 +124,22 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
     _position = .zero;
   }
 
+  static Matrix4? flightTransform(BuildContext context) {
+    Matrix4? result;
+    void visit(Element element) {
+      if (result != null) return;
+      final state = element is StatefulElement ? element.state : null;
+      if (state is _ViewerState && state.widget.isLongPic) {
+        result = state._matrix.clone();
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    context.visitChildElements(visit);
+    return result;
+  }
+
   void _initSize() {
     _reset();
     final containerWidth = widget.containerSize.width;
@@ -565,3 +581,6 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
 }
 
 enum _GestureType { pan, scale, drag }
+
+Matrix4? longImageTransform(BuildContext context) =>
+    _ViewerState.flightTransform(context);

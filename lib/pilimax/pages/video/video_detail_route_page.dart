@@ -613,6 +613,8 @@ class _VideoDetailRoutePageState extends State<VideoDetailRoutePage>
     )..addStatusListener(_onDetailRevealStatus);
     _prepareForExitCallback = _prepareForExit;
     _cancelPreparedExitCallback = _cancelPreparedExit;
+    _arguments[videoDetailCoverBoundsKey] = () =>
+        mounted ? _entryLayout(context).playerRect : null;
     _arguments[videoDetailPrepareForExitKey] = _prepareForExitCallback;
     _arguments[videoDetailCancelPreparedExitKey] = _cancelPreparedExitCallback;
     _entryVariant = _resolvedSkeletonVariant();
@@ -1449,6 +1451,7 @@ class _VideoDetailRoutePageState extends State<VideoDetailRoutePage>
     )) {
       _arguments.remove(videoDetailCancelPreparedExitKey);
     }
+    _arguments.remove(videoDetailCoverBoundsKey);
     _session?.dispose();
     _disposePipReplacementFrame(deferUntilFrame: false);
     _entryOverlay?.dispose();

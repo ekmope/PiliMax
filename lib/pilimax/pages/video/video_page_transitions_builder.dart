@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
 import 'package:PiliMax/pilimax/common/widgets/video_card/video_transition_registry.dart';
 import 'package:PiliMax/pilimax/pages/video/video_detail_back_progress.dart';
 import 'package:PiliMax/pilimax/pages/video/video_detail_entry_overlay.dart';
@@ -321,6 +322,7 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
   VideoDetailBackPhase _phase = VideoDetailBackPhase.idle;
   VideoReturnTarget? _returnTarget;
   Rect? _exitPlayerRect;
+  String? _exitPoster;
   VideoDetailExitMode? _exitMode;
   bool _isPipExit = false;
   bool _routeCompleted = false;
@@ -758,7 +760,19 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
             (session.matchesLaunchContent &&
                 session.launchContentKey == token.contentKey));
     final measure = _arguments?[videoDetailPlayerBoundsKey];
-    _exitPlayerRect = measure is Rect? Function() ? measure() : null;
+    final bounds = measure is Rect? Function() ? measure() : null;
+    final layout = _arguments?[videoDetailCoverBoundsKey];
+    final missing = bounds == null || bounds.isEmpty || !bounds.isFinite;
+    _exitPlayerRect = missing && layout is Rect? Function() ? layout() : bounds;
+    final needsCover = _arguments?[videoDetailNeedsCoverKey];
+    final poster = _arguments?['cover'];
+    _exitPoster =
+        canReturnToSource &&
+            poster is String &&
+            poster.isNotEmpty &&
+            (missing || (needsCover is bool Function() && needsCover()))
+        ? poster
+        : null;
     _returnTarget = canReturnToSource
         ? VideoTransitionRegistry.resolveReturn(token)
         : null;
@@ -880,6 +894,7 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
         return VideoPageExitTransition(
           progress: progress,
           returnTarget: _returnTarget,
+          poster: _returnTarget == null ? null : _exitPoster,
           playerRect: _exitPlayerRect,
           handoff: _handoff(progress),
           child: child!,
@@ -894,6 +909,7 @@ class VideoPageExitTransition extends StatelessWidget {
     super.key,
     required this.progress,
     required this.returnTarget,
+    this.poster,
     this.playerRect,
     this.handoff,
     required this.child,
@@ -901,6 +917,7 @@ class VideoPageExitTransition extends StatelessWidget {
 
   final double progress;
   final VideoReturnTarget? returnTarget;
+  final String? poster;
   final Rect? playerRect;
   final double? handoff;
   final Widget child;
@@ -1061,6 +1078,24 @@ class VideoPageExitTransition extends StatelessWidget {
     );
     final layers = <Widget>[
       _DetailFade(bottom: media?.bottom, fade: fade, child: live),
+      if (poster != null && media != null && progress > 0)
+        Positioned.fromRect(
+          rect: media,
+          child: IgnorePointer(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(geometry.borderRadius),
+              child: NetworkImgLayer(
+                src: poster!,
+                width: playerRect!.width,
+                height: playerRect!.height,
+                fit: BoxFit.cover,
+                clip: false,
+                fadeInDuration: Duration.zero,
+                fadeOutDuration: Duration.zero,
+              ),
+            ),
+          ),
+        ),
     ];
     if (target != null &&
         media != null &&

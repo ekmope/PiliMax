@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' as fw show Image;
 /*
  * This file is part of PiliMax
  *
@@ -561,14 +562,75 @@ class _GalleryViewerState extends State<GalleryViewer>
             url: item.url,
             index: index,
           );
-    if (item.isLongPic) {
-      // The grid thumbnail is intentionally capped in height. A standard
-      // Hero RectTween would therefore scale that cropped rectangle
-      // non-uniformly into the full long image. Let the viewer open in place
-      // until a ratio-preserving long-image shuttle is available.
-      return child;
-    }
     return Hero(
+      flightShuttleBuilder:
+          item.isLongPic && item.sourceType == SourceType.networkImage
+          ? (context, animation, direction, from, to) {
+              final opening = direction == HeroFlightDirection.push;
+              final start = opening ? null : longImageTransform(from);
+              final viewportWidth = _containerSize.width;
+              final grid = (opening ? from : to).widget as Hero;
+              final provider = CachedNetworkImageProvider(
+                _getActualUrl(item.url),
+              );
+              return ClipRect(
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    final width = bounds.maxWidth;
+                    final sourceWidth = item.width ?? 0;
+                    final sourceHeight = item.height ?? 0;
+                    final height = sourceWidth > 0 && sourceHeight > 0
+                        ? width * sourceHeight / sourceWidth
+                        : null;
+                    final picture = OverflowBox(
+                      alignment: Alignment.topCenter,
+                      minWidth: width,
+                      maxWidth: width,
+                      minHeight: height ?? 0,
+                      maxHeight: height ?? double.infinity,
+                      child: fw.Image(
+                        image: provider,
+                        alignment: Alignment.topCenter,
+                        width: width,
+                        height: height,
+                        fit: height == null ? BoxFit.fitWidth : BoxFit.fill,
+                        frameBuilder: (_, image, frame, _) => frame == null
+                            ? SizedBox(
+                                width: width,
+                                height: bounds.maxHeight,
+                                child: grid.child,
+                              )
+                            : image,
+                        errorBuilder: (_, _, _) => grid.child,
+                      ),
+                    );
+                    if (start == null || viewportWidth <= 0) return picture;
+                    return AnimatedBuilder(
+                      animation: animation,
+                      child: picture,
+                      builder: (_, child) {
+                        final t = Curves.easeInOut.transform(animation.value);
+                        final factor = width / viewportWidth;
+                        final zoom = 1 + (start.storage[0] - 1) * t;
+                        return Transform(
+                          alignment: Alignment.topLeft,
+                          transform: Matrix4.identity()
+                            ..translateByDouble(
+                              start.storage[12] * factor * t,
+                              start.storage[13] * factor * t,
+                              0,
+                              1,
+                            )
+                            ..scaleByDouble(zoom, zoom, 1, 1),
+                          child: child,
+                        );
+                      },
+                    );
+                  },
+                ),
+              );
+            }
+          : null,
       tag: tag,
       transitionOnUserGestures: true,
       createRectTween: createEndRectTween,

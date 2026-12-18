@@ -265,6 +265,18 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
   int? _pipReturnPosterSourceRevision;
   bool _pipReturnPosterWaiting = false;
   int? _pipReturnPosterRetirementScheduledFor;
+  bool _needsExitCover() {
+    if (!mounted || !_isPageOwner || videoDetailController.isFileSource) {
+      return false;
+    }
+    final controller = plPlayerController;
+    return !_allowPlayerMount ||
+        !videoDetailController.videoState.value ||
+        controller?.videoController == null ||
+        !videoDetailController.isCurrentPlayerSource ||
+        (controller?.videoPlayerController?.state.width ?? 0) <= 0;
+  }
+
   Rect? _exitBounds() =>
       mounted && _isPageOwner ? _playerRect(relativeToPage: true) : null;
   final _pageRootKey = GlobalKey();
@@ -1252,6 +1264,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     videoDetailController.pageOwner = this;
 
     _pipExitIntentProvider = _canUseInAppPipExit;
+    _videoArgs[videoDetailNeedsCoverKey] = _needsExitCover;
     _videoArgs[videoDetailPlayerBoundsKey] = _exitBounds;
     _videoArgs[videoDetailPipExitIntentKey] = _pipExitIntentProvider;
 
@@ -2494,7 +2507,9 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     }
     _initialVisualReadyGeneration++;
     if (_videoArgs[videoDetailPlayerBoundsKey] == _exitBounds) {
-      _videoArgs.remove(videoDetailPlayerBoundsKey);
+      _videoArgs
+        ..remove(videoDetailNeedsCoverKey)
+        ..remove(videoDetailPlayerBoundsKey);
     }
     if (identical(
       _videoArgs[videoDetailPipExitIntentKey],

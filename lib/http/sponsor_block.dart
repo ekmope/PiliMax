@@ -11,7 +11,7 @@ import 'package:PiliMax/models/common/sponsor_block/post_segment_model.dart';
 import 'package:PiliMax/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliMax/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliMax/models_new/sponsor_block/user_info.dart';
-import 'package:PiliMax/utils/accounts/account.dart' show NoAccount;
+import 'package:PiliMax/pilimax/forks/utils/accounts/account.dart' show NoAccount;
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;

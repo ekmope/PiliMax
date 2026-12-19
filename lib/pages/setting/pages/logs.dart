@@ -3,6 +3,7 @@ import 'package:PiliMax/pilimax/services/crash/native_crash_bridge.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_reporter.dart';
 import 'package:PiliMax/pilimax/services/route_restore_service.dart';
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:PiliMax/build_config.dart';
@@ -43,6 +44,16 @@ class _LogsPageState extends State<LogsPage>
   String query = '', kind = '', stats = '正在加载';
   int generation = 0, limit = 50;
   bool searching = false;
+  Timer? _refresh;
+  void _archiveChanged() {
+    _refresh ??= Timer(const Duration(milliseconds: 350), () {
+      _refresh = null;
+      if (mounted) {
+        unawaited(reload());
+      }
+    });
+  }
+
   _ExpandedItem<_DeviceInfo>? info;
   @override
   void initState() {
@@ -54,13 +65,14 @@ class _LogsPageState extends State<LogsPage>
         c.customParameters,
       ));
     }
-    CrashReportStore.changes.addListener(reload);
+    CrashReportStore.changes.addListener(_archiveChanged);
     reload();
   }
 
   @override
   void dispose() {
-    CrashReportStore.changes.removeListener(reload);
+    _refresh?.cancel();
+    CrashReportStore.changes.removeListener(_archiveChanged);
     tabs.dispose();
     search.dispose();
     super.dispose();
@@ -251,7 +263,7 @@ class _LogsPageState extends State<LogsPage>
     }
   }
 
-  Widget card(_Entry e) {
+  Widget card(_Entry e, int tab) {
     final report = e.crash;
     if (report == null) {
       return _ReportCard(report: e.log!);
@@ -293,7 +305,9 @@ class _LogsPageState extends State<LogsPage>
             ),
             trailing: const Icon(Icons.chevron_right),
           ),
-          ExpansionTile(
+          LogTimeline(
+            tab: tab,
+            reportId: report.reportId,
             title: Text('故障时间线 · 附近 ${related.length} 条错误'),
             children: [
               for (final event in report.recentEvents)
@@ -334,7 +348,7 @@ class _LogsPageState extends State<LogsPage>
     return RefreshIndicator(
       onRefresh: reload,
       child: ListView.builder(
-        key: PageStorageKey(i),
+        key: PageStorageKey<String>('logs-list-$i'),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(12),
         itemCount: items.isEmpty
@@ -356,10 +370,26 @@ class _LogsPageState extends State<LogsPage>
               child: const Text('再加载 50 条'),
             );
           }
-          return KeyedSubtree(
-            key: ObjectKey(items[index]),
-            child: card(items[index]),
-          );
+          final entry = items[index];
+          final key =
+              entry.crash?.reportId ??
+              entry.log?.item.customParameters['eventId'] ??
+              '${entry.time}-$index';
+          try {
+            return KeyedSubtree(
+              key: ValueKey((i, entry.crash != null, key)),
+              child: card(entry, i),
+            );
+          } catch (_) {
+            return ListTile(
+              title: const Text('此条日志无法显示'),
+              trailing: IconButton(
+                tooltip: '复制日志',
+                icon: const Icon(Icons.copy_outlined),
+                onPressed: () => LogFileExport.copy(entry.content),
+              ),
+            );
+          }
         },
       ),
     );
@@ -450,6 +480,27 @@ class _LogsPageState extends State<LogsPage>
       ),
     );
   }
+}
+
+class LogTimeline extends StatelessWidget {
+  const LogTimeline({
+    super.key,
+    required this.tab,
+    required this.reportId,
+    required this.title,
+    required this.children,
+  });
+  final int tab;
+  final String reportId;
+  final Widget title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    // Otherwise ExpansionTile reads the enclosing scroll offset as a bool.
+    key: PageStorageKey<String>('logs-timeline-$tab-$reportId'),
+    title: title,
+    children: children,
+  );
 }
 
 class _Entry {

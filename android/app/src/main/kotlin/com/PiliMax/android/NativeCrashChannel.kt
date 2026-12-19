@@ -18,6 +18,12 @@ internal class NativeCrashChannel(
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
+                "collectorStatus" -> result.success(ProcessExitCollector.status)
+                "recordNavigation" -> {
+                    val state = call.arguments as? Map<*, *>
+                    if (state != null) PlaybackExitSnapshot.recordNavigation(context.applicationContext, state)
+                    result.success(null)
+                }
                 "recordPlaybackState" -> {
                     val state = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
                     PlaybackExitSnapshot.recordPlayback(context.applicationContext, state)

@@ -2,12 +2,12 @@ abstract final class LogRedactor {
   static const redacted = '[REDACTED]';
 
   static final RegExp _sensitiveKey = RegExp(
-    r'^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-bili-(?:device|metadata|fawkes-req)-bin|x-bili-(?:aurora-eid|mid|gaia-vtoken)|gaia[_-]?vtoken|sessdata|bili_jct|buvid|buvid3|buvid4|csrf|csrf_token|tmp_token|token|device_token|access[_-]?(?:key|token)|accesskey|auth[_-]?token|session[_-]?token|refresh[_-]?token|refreshtoken|qrcode[_-]?key|captcha[_-]?key|verify[_-]?key|verify[_-]?code|sms[_-]?code|recaptcha[_-]?token|api[_-]?key|private[_-]?key|secret[_-]?key|client[_-]?secret|id[_-]?token|jwt|secret|password|passwd|pwd|keypassword|storepassword)$',
+    r'^(user[_-]?id|block[_-]?user[_-]?id|authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-bili-(?:device|metadata|fawkes-req)-bin|x-bili-(?:aurora-eid|mid|gaia-vtoken)|gaia[_-]?vtoken|sessdata|bili_jct|buvid|buvid3|buvid4|csrf|csrf_token|tmp_token|token|device_token|access[_-]?(?:key|token)|accesskey|auth[_-]?token|session[_-]?token|refresh[_-]?token|refreshtoken|qrcode[_-]?key|captcha[_-]?key|verify[_-]?key|verify[_-]?code|sms[_-]?code|recaptcha[_-]?token|api[_-]?key|private[_-]?key|secret[_-]?key|client[_-]?secret|id[_-]?token|jwt|secret|password|passwd|pwd|keypassword|storepassword)$',
     caseSensitive: false,
   );
 
   static final RegExp _queryParam = RegExp(
-    r'\b(SESSDATA|bili_jct|buvid|buvid3|buvid4|gaia_vtoken|gaiaVtoken|gaia-vtoken|csrf|csrf_token|tmp_token|token|device_token|access_key|accessKey|access_token|accessToken|auth_token|authToken|session_token|sessionToken|refresh_token|refreshToken|qrcode_key|captcha_key|verify_key|verify_code|recaptcha_token|api_key|apiKey|private_key|privateKey|secret_key|secretKey|client_secret|clientSecret|id_token|idToken|jwt|code|password|passwd|pwd)=([^&\s;,]+)',
+    r'\b(user[_-]?id|block[_-]?user[_-]?id|SESSDATA|bili_jct|buvid|buvid3|buvid4|gaia_vtoken|gaiaVtoken|gaia-vtoken|csrf|csrf_token|tmp_token|token|device_token|access_key|accessKey|access_token|accessToken|auth_token|authToken|session_token|sessionToken|refresh_token|refreshToken|qrcode_key|captcha_key|verify_key|verify_code|recaptcha_token|api_key|apiKey|private_key|privateKey|secret_key|secretKey|client_secret|clientSecret|id_token|idToken|jwt|code(?!=\-?\d{1,5}(?:\s|$|[,;]))|password|passwd|pwd)=([^&\s;,]+)',
     caseSensitive: false,
   );
   static final RegExp _header = RegExp(
@@ -15,11 +15,11 @@ abstract final class LogRedactor {
     caseSensitive: false,
   );
   static final RegExp _jsonString = RegExp(
-    r'("?(?:SESSDATA|bili_jct|buvid|buvid3|buvid4|gaia_vtoken|gaiaVtoken|gaia-vtoken|csrf|csrf_token|tmp_token|token|device_token|access_key|accessKey|access_token|accessToken|auth_token|authToken|session_token|sessionToken|refresh_token|refreshToken|qrcode_key|captcha_key|verify_key|verify_code|recaptcha_token|api_key|apiKey|private_key|privateKey|secret_key|secretKey|client_secret|clientSecret|id_token|idToken|jwt|password|passwd|pwd|authorization|proxy-authorization|cookie|x-api-key|x-auth-token)"?\s*:\s*)"[^"]*"',
+    r'("?(?:user[_-]?id|block[_-]?user[_-]?id|SESSDATA|bili_jct|buvid|buvid3|buvid4|gaia_vtoken|gaiaVtoken|gaia-vtoken|csrf|csrf_token|tmp_token|token|device_token|access_key|accessKey|access_token|accessToken|auth_token|authToken|session_token|sessionToken|refresh_token|refreshToken|qrcode_key|captcha_key|verify_key|verify_code|recaptcha_token|api_key|apiKey|private_key|privateKey|secret_key|secretKey|client_secret|clientSecret|id_token|idToken|jwt|password|passwd|pwd|authorization|proxy-authorization|cookie|x-api-key|x-auth-token)"?\s*:\s*)"[^"]*"',
     caseSensitive: false,
   );
   static final RegExp _structuredValue = RegExp(
-    r'''(["']?(?:SESSDATA|bili_jct|buvid|buvid3|buvid4|gaia_vtoken|gaiaVtoken|gaia-vtoken|csrf|csrf_token|tmp_token|token|device_token|access_key|accessKey|access_token|accessToken|auth_token|authToken|session_token|sessionToken|refresh_token|refreshToken|qrcode_key|captcha_key|verify_key|verify_code|sms_code|recaptcha_token|api_key|apiKey|private_key|privateKey|secret_key|secretKey|client_secret|clientSecret|id_token|idToken|jwt|password|passwd|pwd|authorization|proxy-authorization|cookie|x-api-key|x-auth-token)["']?\s*:\s*)(?:"[^"]*"|'[^']*'|[^,}\]\r\n]+)''',
+    r'''(["']?(?:user[_-]?id|block[_-]?user[_-]?id|SESSDATA|bili_jct|buvid|buvid3|buvid4|gaia_vtoken|gaiaVtoken|gaia-vtoken|csrf|csrf_token|tmp_token|token|device_token|access_key|accessKey|access_token|accessToken|auth_token|authToken|session_token|sessionToken|refresh_token|refreshToken|qrcode_key|captcha_key|verify_key|verify_code|sms_code|recaptcha_token|api_key|apiKey|private_key|privateKey|secret_key|secretKey|client_secret|clientSecret|id_token|idToken|jwt|password|passwd|pwd|authorization|proxy-authorization|cookie|x-api-key|x-auth-token)["']?\s*:\s*)(?:"[^"]*"|'[^']*'|[^,}\]\r\n]+)''',
     caseSensitive: false,
   );
   static final RegExp _shortSecretCode = RegExp(

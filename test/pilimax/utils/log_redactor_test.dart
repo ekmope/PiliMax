@@ -4,6 +4,14 @@ import 'package:PiliMax/pilimax/utils/log_redactor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('preserve diagnostic signal while hiding identity and login codes', () {
+    final value = LogRedactor.redactText(
+      'signalCode=1 code=-3 userID=private code=123456',
+    );
+    expect(value, contains('signalCode=1 code=-3'));
+    expect(value, isNot(contains('private')));
+    expect(value, isNot(contains('123456')));
+  });
   group('LogRedactor', () {
     test('redacts sensitive map keys recursively', () {
       final redacted = LogRedactor.redact({
@@ -89,15 +97,13 @@ void main() {
     });
 
     test('redacts encoded Bilibili identity headers', () {
-      final structured =
-          LogRedactor.redact({
-                'x-bili-device-bin': 'encoded-device-secret',
-                'x-bili-metadata-bin': 'encoded-account-secret',
-                'x-bili-aurora-eid': 'derived-mid-secret',
-                'x-bili-gaia-vtoken': 'gaia-secret',
-                'requestId': 'request-123',
-              })
-              as Map<Object?, Object?>;
+      final structured = LogRedactor.redact({
+        'x-bili-device-bin': 'encoded-device-secret',
+        'x-bili-metadata-bin': 'encoded-account-secret',
+        'x-bili-aurora-eid': 'derived-mid-secret',
+        'x-bili-gaia-vtoken': 'gaia-secret',
+        'requestId': 'request-123',
+      }) as Map<Object?, Object?>;
       final text = LogRedactor.redactText(
         'x-bili-device-bin: encoded-device-secret\n'
         '"x-bili-metadata-bin":"encoded-account-secret"\n'

@@ -1,4 +1,9 @@
 import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:PiliMax/pilimax/common/widgets/glass/liquid_glass.dart';
+import 'package:PiliMax/pilimax/services/crash/native_crash_bridge.dart';
+
 import 'dart:math' as math;
 
 import 'package:PiliMax/common/widgets/view_safe_area.dart';
@@ -377,7 +382,92 @@ class MainController extends GetxController
     }
   }
 
+  final _navClock = Stopwatch()..start();
+  int _navSequence = 0;
+  int? _lastTap;
+  int? _previousFrom;
+  void Function(String)? _finishTrace;
+
+  void _traceNavigation(int value) {
+    if (!Platform.isAndroid) return;
+    final from = selectedIndex.value;
+    final start = _navClock.elapsedMilliseconds;
+    _finishTrace?.call('interrupted');
+    final seq = ++_navSequence;
+    final event = {
+      'seq': seq,
+      'from': navigationBars[from].name,
+      'to': navigationBars[value].name,
+      'reverse':
+          value == _previousFrom &&
+          from != value &&
+          _lastTap != null &&
+          start - _lastTap! < 1500,
+      'gapMs': _lastTap == null ? -1 : start - _lastTap!,
+      'tabs': mainTabBarView,
+      'floating': floatingNavBar && useBottomNav,
+      'glass': glassStyle.value.name,
+      'strength': liquidGlassStrength.value,
+    };
+    _previousFrom = from;
+    _lastTap = start;
+    void sample(String phase) {
+      if (isClosed || seq != _navSequence) return;
+      unawaited(
+        NativeCrashBridge.recordNavigation({
+          ...event,
+          'phase': phase,
+          'elapsedMs': _navClock.elapsedMilliseconds - start,
+          'animating':
+              mainTabBarView && (controller as TabController).indexIsChanging,
+          'selected': selectedIndex.value,
+          if (mainTabBarView)
+            'page':
+                (((controller as TabController).animation?.value ?? 0) * 1000)
+                    .round(),
+          if (LiquidGlassHost.activeHost != null &&
+              LiquidGlassHost.captureAge.elapsedMilliseconds < 1000) ...{
+            'host': LiquidGlassHost.activeHost,
+            'glassAgeMs': LiquidGlassHost.captureAge.elapsedMilliseconds,
+            'captures': LiquidGlassHost.captureCount,
+            'width': LiquidGlassHost.lastWidth,
+            'height': LiquidGlassHost.lastHeight,
+            'atlases': LiquidGlassHost.lastAtlasCount,
+          },
+        }),
+      );
+    }
+
+    sample('tap');
+    _finishTrace = (phase) {
+      sample(phase);
+      _finishTrace = null;
+    };
+    void check(Duration time) {
+      if (isClosed || seq != _navSequence || _finishTrace == null) return;
+      if (_navClock.elapsedMilliseconds - start > 2000) {
+        _finishTrace?.call('timeout');
+        return;
+      }
+      if ((mainTabBarView && (controller as TabController).indexIsChanging) ||
+          (NativeCrashBridge.bar?.isAnimating ?? false)) {
+        WidgetsBinding.instance.addPostFrameCallback(check);
+      } else {
+        _finishTrace?.call(
+          selectedIndex.value == value ? 'settled' : 'interrupted',
+        );
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((time) {
+      if (isClosed || seq != _navSequence) return;
+      sample('firstFrame');
+      check(time);
+    });
+  }
+
   void selectNavigation(int value) {
+    _traceNavigation(value);
     startupRestoreIntent.recordUserNavigation();
     _setIndex(value, animate: true);
   }

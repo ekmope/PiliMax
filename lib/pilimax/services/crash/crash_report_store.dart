@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
-import 'package:PiliMax/pilimax/services/crash/crash_context.dart';
+import 'package:flutter/foundation.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_report.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_report_archive.dart';
 import 'package:path/path.dart' as p;
@@ -114,6 +114,27 @@ abstract final class CrashReportStore {
     );
   }
 
+  static final changes = ValueNotifier<int>(0);
+  static Future<({List<CrashReport> reports, int bytes, bool damaged})>
+  inspect() async {
+    final files = _requireFiles();
+    await _archiveMutationTail;
+    return Isolate.run(() {
+      final file = files.first;
+      final bytes = file.existsSync() ? file.lengthSync() : 0;
+      try {
+        final archive = _loadArchiveFromFiles(files, strict: true);
+        return (
+          reports: archive.reports,
+          bytes: bytes,
+          damaged: File('${file.path}.damaged').existsSync(),
+        );
+      } catch (_) {
+        return (reports: <CrashReport>[], bytes: bytes, damaged: true);
+      }
+    });
+  }
+
   static CrashReport? load() => _loadArchive().pendingReport;
 
   static List<CrashReport> loadAll() => _loadArchive().reports;
@@ -149,6 +170,13 @@ abstract final class CrashReportStore {
     var saved = false;
     for (final file in files) {
       try {
+        if (file.existsSync()) {
+          try {
+            _loadArchiveFromFiles([file], strict: true);
+          } on FormatException {
+            file.renameSync('${file.path}.damaged');
+          }
+        }
         _writeAtomically(file, payload);
         saved = true;
       } catch (_) {
@@ -167,7 +195,10 @@ abstract final class CrashReportStore {
     return _loadArchiveFromFiles(_requireFiles());
   }
 
-  static CrashReportArchive _loadArchiveFromFiles(List<File> files) {
+  static CrashReportArchive _loadArchiveFromFiles(
+    List<File> files, {
+    bool strict = false,
+  }) {
     final replicas = <({int modifiedAt, CrashReportArchive archive})>[];
     for (final file in files) {
       if (!file.existsSync()) continue;
@@ -187,7 +218,12 @@ abstract final class CrashReportStore {
         continue;
       }
     }
-    if (replicas.isEmpty) return const CrashReportArchive.empty();
+    if (replicas.isEmpty) {
+      if (strict && files.any((f) => f.existsSync())) {
+        throw const FormatException('Invalid archive');
+      }
+      return const CrashReportArchive.empty();
+    }
     var latestModifiedAt = replicas.first.modifiedAt;
     for (final replica in replicas.skip(1)) {
       if (replica.modifiedAt > latestModifiedAt) {
@@ -266,7 +302,9 @@ abstract final class CrashReportStore {
   ) {
     final result = _archiveMutationTail.then((_) => operation());
     _archiveMutationTail = result.then<void>(
-      (_) {},
+      (_) {
+        changes.value++;
+      },
       onError: (Object _, StackTrace _) {},
     );
     return result;
@@ -308,7 +346,8 @@ abstract final class CrashReportStore {
           Map<String, dynamic>.from(entry),
           systemInfo: systemInfo,
         );
-        if (!_isDuplicateGenericExit(archive, report)) {
+        // Keep independent sources even when they describe the same second.
+        if (!archive.reports.any((r) => r.reportId == report.reportId)) {
           archive = archive.add(
             report,
             makePending: report.isFatalCandidate,
@@ -348,19 +387,8 @@ abstract final class CrashReportStore {
     for (final path in paths) {
       final file = File(path);
       if (file.existsSync()) file.deleteSync();
+      final bad = File('$path.damaged');
+      if (bad.existsSync()) bad.deleteSync();
     }
-  }
-
-  static bool _isDuplicateGenericExit(
-    CrashReportArchive archive,
-    CrashReport report,
-  ) {
-    if (report.source != CrashSource.androidExitInfo ||
-        (report.reason != 'java_crash' && report.reason != 'native_crash')) {
-      return false;
-    }
-    final pending = archive.pendingReport;
-    if (pending == null || !pending.isFatalCandidate) return false;
-    return (pending.crashedAtMillis - report.crashedAtMillis).abs() <= 10_000;
   }
 }

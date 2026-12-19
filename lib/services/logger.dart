@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:PiliMax/build_config.dart';
 import 'package:PiliMax/utils/json_file_handler.dart';
 import 'package:PiliMax/pilimax/utils/log_redactor.dart';
-import 'package:PiliMax/utils/storage_pref.dart';
+
 import 'package:catcher_2/catcher_2.dart';
 import 'package:catcher_2/utils/log_printer.dart';
 import 'package:logger/logger.dart';
@@ -24,7 +24,7 @@ class PiliLogger extends Logger {
 
   bool _isLoggingEnabled() {
     try {
-      return Pref.enableLog;
+      return JsonFileHandler.active;
     } catch (_) {
       // Logging must not break startup, background isolates, or isolated
       // tests that run before the settings box has been initialized.
@@ -96,14 +96,7 @@ abstract final class LoggerUtils {
 
   static Future<bool> clearLogs() async {
     try {
-      if (Pref.enableLog) {
-        await JsonFileHandler.add(
-          (raf) => raf.setPosition(0).then((raf) => raf.truncate(0)),
-        );
-      } else {
-        final file = await getLogsPath();
-        await file.writeAsBytes(const [], flush: true);
-      }
+      await JsonFileHandler.clear();
     } catch (e) {
       // if (kDebugMode) debugPrint('Error clearing file: $e');
       return false;

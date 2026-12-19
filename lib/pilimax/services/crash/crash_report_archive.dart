@@ -4,9 +4,9 @@ import 'package:PiliMax/pilimax/services/crash/crash_report.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_context.dart';
 
 class CrashReportArchive {
-  static const maxReports = 20;
-  static const maxProcessExitDiagnostics = 4;
-  static const maxSerializedBytes = 1024 * 1024;
+  static const maxReports = 30;
+  static const maxProcessExitDiagnostics = 8;
+  static const maxSerializedBytes = 2 * 1024 * 1024;
   static const currentVersion = 2;
 
   final String? pendingReportId;
@@ -240,7 +240,9 @@ class CrashReportArchive {
   }
 
   static bool _isSameOccurrence(CrashReport a, CrashReport b) {
-    return (a.crashedAtMillis - b.crashedAtMillis).abs() <= 2000 &&
+    return a.sessionId == b.sessionId &&
+        a.processName == b.processName &&
+        (a.crashedAtMillis - b.crashedAtMillis).abs() <= 2000 &&
         a.exceptionType == b.exceptionType &&
         a.rootCause == b.rootCause &&
         a.stackTrace == b.stackTrace;

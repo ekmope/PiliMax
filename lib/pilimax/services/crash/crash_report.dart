@@ -288,7 +288,9 @@ class CrashReport {
     );
     final nativeInfo = _sanitize(
       <String>[
+        'Collector process context (not the faulting process):',
         systemInfo,
+        'Event evidence (PID $pidValue):',
         if (capturedSystemInfo.isNotEmpty) capturedSystemInfo,
         if (source == CrashSource.androidExitInfo) ...[
           'Exit collector app: ${_text(json['appVersion'], 'unknown')}',
@@ -305,8 +307,10 @@ class CrashReport {
           'Exit reason code: ${json['exitReasonCode']}',
         if (json['importance'] != null)
           'Exit importance: ${json['importance']}',
-        if (json['pss'] != null) 'Exit PSS (KiB): ${json['pss']}',
-        if (json['rss'] != null) 'Exit RSS (KiB): ${json['rss']}',
+        if (json['pss'] != null)
+          "Exit PSS (KiB): ${json['pss'] == 0 ? 'unavailable' : json['pss']}",
+        if (json['rss'] != null)
+          "Exit RSS (KiB): ${json['rss'] == 0 ? 'unavailable' : json['rss']}",
         if (_number(json['playbackSnapshotAgeMillis']) case final age?)
           'Last diagnostic event age at exit (ms): $age',
         if (_number(json['playbackStateAgeMillis']) case final age?)
@@ -346,7 +350,10 @@ class CrashReport {
       recentEvents: recentEvents,
       source: source,
       severity: CrashSeverity.parse(json['severity']),
-      sessionId: _context('native:$processName:$crashedAtMillis', 'native'),
+      sessionId: _context(
+        'native:$pidValue:$processName:$crashedAtMillis',
+        'native',
+      ),
       module: _context(json['module'], 'android'),
       reason: _context(json['reason'], 'native_failure'),
     ).normalized();
@@ -747,7 +754,7 @@ abstract final class CrashReportSystemInfo {
       'Commit: ${BuildConfig.commitHash}',
       'OS: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
       'Locale: ${Platform.localeName}',
-      'Memory: $usedMb MiB used / $maxMb MiB max',
+      'Process RSS: $usedMb MiB current / $maxMb MiB peak',
     ].join('\n');
   }
 

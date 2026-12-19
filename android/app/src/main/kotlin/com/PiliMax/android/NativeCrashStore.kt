@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
 internal object NativeCrashStore {
     private const val DIRECTORY_NAME = "native_crashes"
     private const val MAX_REPORTS = 12
-    private const val MAX_DIAGNOSTIC_REPORTS = 4
+    private const val MAX_DIAGNOSTIC_REPORTS = 8
     private const val MAX_MESSAGE_LENGTH = 4096
     private const val MAX_STACK_LENGTH = 32 * 1024
     private const val MAX_BRIDGE_STACK_LENGTH = 32 * 1024
@@ -62,9 +62,6 @@ internal object NativeCrashStore {
         fatal: Boolean,
         playbackSnapshot: PlaybackExitSnapshot.ExitSnapshot?,
     ) {
-        if (reason == "java_crash" &&
-            hasNearbyUncaught(context, timestamp, processName)
-        ) return
         val record = baseRecord(context, timestamp, "android_exit_info").apply {
             put("severity", if (fatal) "fatal" else "diagnostic")
             put("module", "android_process")
@@ -74,7 +71,9 @@ internal object NativeCrashStore {
                 "message",
                 sanitizeAndTruncate(description.ifBlank { reason }, MAX_MESSAGE_LENGTH),
             )
-            put("threadName", "unknown")
+            put("threadName", if (reason == "native_crash" && trace.startsWith("tid=")) {
+                trace.substringBefore('\n').substringAfter(" thread=", trace.substringBefore(' '))
+            } else "unknown")
             put("processName", processName)
             put("pid", pid)
             put("exitReasonCode", exitReasonCode)
@@ -100,7 +99,7 @@ internal object NativeCrashStore {
         return reportDirectory(context)
             .listFiles { file -> file.extension == "json" }
             ?.sortedBy(File::lastModified)
-            ?.take(requestedLimit)
+            ?.asSequence()
             ?.mapNotNull { file ->
                 try {
                     jsonToMap(JSONObject(file.readText())).toMutableMap().apply {
@@ -113,19 +112,22 @@ internal object NativeCrashStore {
                         }
                         put("recordId", file.nameWithoutExtension)
                     }
-                } catch (_: Exception) {
-                    file.delete()
+                } catch (_: org.json.JSONException) {
+                    file.renameTo(File(file.parentFile, file.nameWithoutExtension + ".damaged"))
+                    null
+                } catch (_: java.io.IOException) {
                     null
                 }
             }
-            ?: emptyList()
+            ?.take(requestedLimit)?.toList() ?: emptyList()
     }
 
     fun acknowledge(context: Context, recordIds: List<String>) {
         val directory = reportDirectory(context)
         for (recordId in recordIds) {
             if (!recordId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) continue
-            File(directory, "$recordId.json").delete()
+            val file = File(directory, "$recordId.json")
+            check(!file.exists() || file.delete() || !file.exists())
         }
     }
 
@@ -183,26 +185,6 @@ internal object NativeCrashStore {
 
     private fun reportDirectory(context: Context) =
         File(context.noBackupFilesDir, DIRECTORY_NAME).apply { mkdirs() }
-
-    private fun hasNearbyUncaught(
-        context: Context,
-        timestamp: Long,
-        processName: String,
-    ): Boolean {
-        return reportDirectory(context)
-            .listFiles { file -> file.extension == "json" }
-            ?.any { file ->
-                try {
-                    val json = JSONObject(file.readText())
-                    json.optString("source") == "android_uncaught" &&
-                        json.optString("processName") == processName &&
-                        kotlin.math.abs(json.optLong("timestamp") - timestamp) <= 5000
-                } catch (_: Exception) {
-                    false
-                }
-            }
-            ?: false
-    }
 
     private fun moduleFrom(error: Throwable): String {
         for (frame in error.stackTrace) {

@@ -4,6 +4,18 @@ import 'package:PiliMax/pilimax/services/crash/crash_context.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('same stack in another process session stays distinct', () {
+    final a = _report(100);
+    final b = CrashReport.fromJson({
+      ...a.toJson(),
+      'sessionId': 'second',
+      'reportId': 'other',
+    });
+    expect(
+      const CrashReportArchive.empty().add(a).add(b).reports,
+      hasLength(2),
+    );
+  });
   test('repeated system exits cannot fill the crash history', () {
     var archive = const CrashReportArchive.empty();
     for (var i = 0; i < 16; i++) {
@@ -31,7 +43,10 @@ void main() {
       hasLength(CrashReportArchive.maxProcessExitDiagnostics),
     );
     final restored = CrashReportArchive.fromJson(archive.toJson());
-    expect(restored.reports, hasLength(20));
+    expect(
+      restored.reports,
+      hasLength(16 + CrashReportArchive.maxProcessExitDiagnostics),
+    );
     expect(restored.pendingReport, isNull);
   });
 
@@ -127,7 +142,10 @@ void main() {
       }
 
       expect(archive.reports, hasLength(CrashReportArchive.maxReports));
-      expect(archive.reports.first.crashedAtMillis, 21);
+      expect(
+        archive.reports.first.crashedAtMillis,
+        CrashReportArchive.maxReports + 1,
+      );
       expect(archive.reports.last.crashedAtMillis, 2);
     });
 

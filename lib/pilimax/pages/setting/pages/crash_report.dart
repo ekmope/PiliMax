@@ -6,15 +6,16 @@ import 'package:PiliMax/pilimax/services/crash/crash_report.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_report_store.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_reporter.dart';
 import 'package:PiliMax/pilimax/services/route_restore_service.dart';
-import 'package:PiliMax/pilimax/utils/app_temporary_files.dart';
+
+import 'dart:convert';
+
+import 'package:PiliMax/pilimax/utils/log_file_export.dart';
+import 'package:PiliMax/utils/json_file_handler.dart';
 import 'package:PiliMax/utils/share_utils.dart';
-import 'package:PiliMax/utils/utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
-import 'package:path/path.dart' as p;
-import 'package:share_plus/share_plus.dart';
 
 const crashReportRouteName = '/__crash_report__';
 
@@ -427,12 +428,12 @@ class _ActionPanel extends StatelessWidget {
         runSpacing: 8,
         children: [
           FilledButton.icon(
-            onPressed: () => Utils.copyText(report.reportId),
+            onPressed: () => LogFileExport.copy(report.reportId),
             icon: const Icon(Icons.tag_outlined),
             label: const Text('复制报告 ID'),
           ),
           FilledButton.icon(
-            onPressed: () => Utils.copyText(report.toClipboardText()),
+            onPressed: () => LogFileExport.copy(report.toClipboardText()),
             icon: const Icon(Icons.copy_outlined),
             label: const Text('复制报告'),
           ),
@@ -442,11 +443,21 @@ class _ActionPanel extends StatelessWidget {
             label: const Text('分享报告'),
           ),
           OutlinedButton.icon(
+            onPressed: () => _shareReportFile(report, related: true),
+            icon: const Icon(Icons.timeline),
+            label: const Text('导出关联诊断（前后 2 分钟）'),
+          ),
+          OutlinedButton.icon(
             onPressed: () async {
-              if (markStoredReportSeenOnContinue) {
-                await CrashReportStore.markSeen(report.reportId);
-              } else {
-                await CrashReportStore.remove(report.reportId);
+              try {
+                if (markStoredReportSeenOnContinue) {
+                  await CrashReportStore.markSeen(report.reportId);
+                } else {
+                  await CrashReportStore.remove(report.reportId);
+                }
+              } catch (_) {
+                SmartDialog.showToast('保存或删除报告失败');
+                return;
               }
               if (context.mounted) {
                 Navigator.of(context).pop();
@@ -498,27 +509,41 @@ class _ActionPanel extends StatelessWidget {
     );
   }
 
-  Future<void> _shareReportFile(CrashReport report) async {
+  Future<void> _shareReportFile(
+    CrashReport report, {
+    bool related = false,
+  }) async {
     try {
-      final dir = await AppTemporaryFiles.reset(
-        AppTemporaryOwner.crashReportExport,
+      final out = StringBuffer(report.toClipboardText());
+      if (related) {
+        out.writeln('\n时间相近的日志，关联不代表因果关系');
+        final data = await JsonFileHandler.read();
+        var count = 0;
+        for (final line in data.lines) {
+          final json = jsonDecode(line);
+          final time = DateTime.parse(json['dateTime']).millisecondsSinceEpoch;
+          if ((time - report.crashedAtMillis).abs() > 120000) continue;
+          final session = json['customParameters']?['diagnosticSession'];
+          if (session != null &&
+              !report.sessionId.startsWith('native:') &&
+              report.sessionId != 'legacy' &&
+              session != report.sessionId) {
+            continue;
+          }
+          out
+            ..writeln(session == report.sessionId ? '同会话' : '仅时间相近')
+            ..writeln(line);
+          count++;
+        }
+        out.writeln('共 $count 条，损坏或截断 ${data.damaged}');
+      }
+      await LogFileExport.share(
+        content: out.toString(),
+        filePrefix: 'pilimax_crash_report',
+        subject: 'PiliMax 异常报告',
       );
-      final file = File(
-        p.join(
-          dir.path,
-          'pilimax_crash_report_${report.crashedAtMillis}.txt',
-        ),
-      );
-      await file.writeAsString(report.toClipboardText(), flush: true);
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path)],
-          subject: 'PiliMax 异常报告',
-          sharePositionOrigin: await ShareUtils.sharePositionOrigin,
-        ),
-      );
-    } catch (e) {
-      SmartDialog.showToast(e.toString());
+    } catch (_) {
+      SmartDialog.showToast('导出报告失败');
     }
   }
 }

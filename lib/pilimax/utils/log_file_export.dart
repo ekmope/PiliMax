@@ -1,4 +1,9 @@
+// Directory cleanup must not block the UI isolate.
+// ignore_for_file: avoid_slow_async_io
 import 'dart:io';
+
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/services.dart';
 
 import 'package:PiliMax/pilimax/utils/app_temporary_files.dart';
 import 'package:PiliMax/pilimax/utils/log_redactor.dart';
@@ -50,6 +55,15 @@ abstract final class LogFileExport {
     return file;
   }
 
+  static Future<void> copy(String text) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: buildExportText(text)));
+      SmartDialog.showToast('已复制');
+    } catch (_) {
+      SmartDialog.showToast('复制失败');
+    }
+  }
+
   static Future<bool> share({
     required String content,
     required String filePrefix,
@@ -57,21 +71,39 @@ abstract final class LogFileExport {
   }) async {
     if (content.trim().isEmpty) return false;
 
-    final directory = await AppTemporaryFiles.reset(
-      AppTemporaryOwner.logExport,
-    );
+    final root = await AppTemporaryFiles.ensure(AppTemporaryOwner.logExport);
+    await for (final item in root.list(followLinks: false)) {
+      if (item is! Directory || !p.basename(item.path).startsWith('report_')) {
+        continue;
+      }
+      try {
+        if (DateTime.now().difference((await item.stat()).modified).inHours >=
+            24) {
+          await item.delete(recursive: true);
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+    final directory = await root.createTemp('report_');
     final file = await writeToDirectory(
       content: content,
       filePrefix: filePrefix,
       directory: directory,
     );
-    await SharePlus.instance.share(
+    final result = await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path, mimeType: 'text/plain')],
         subject: subject,
         sharePositionOrigin: await ShareUtils.sharePositionOrigin,
       ),
     );
+    if (result.status == ShareResultStatus.dismissed) {
+      SmartDialog.showToast('已取消分享');
+    }
+    if (result.status == ShareResultStatus.unavailable) {
+      SmartDialog.showToast('系统未返回分享结果');
+    }
     return true;
   }
 }

@@ -89,18 +89,27 @@ abstract final class CrashReporter {
   /// files are acknowledged only after the archive has been removed; a
   /// channel failure leaves them available for the next import attempt.
   static Future<void> clearHistory() async {
-    await CrashReportStore.clear();
-    try {
-      final reports = await NativeCrashBridge.getPendingReports();
-      final recordIds = [
-        for (final report in reports)
-          if (report['recordId'] is String) report['recordId'] as String,
-      ];
-      await NativeCrashBridge.acknowledgeReports(recordIds);
-    } catch (_) {
-      // Native cleanup is best-effort; a later launch can retry it.
-    }
+    final cutoff = DateTime.now().millisecondsSinceEpoch;
+    _clearEpoch++;
+    _persistedOccurrences.clear();
+    _queuedReports.clear();
+    final cleared = CrashReportStore.clear();
+    await cleared;
+    if (!Platform.isAndroid) return;
+    final pending = await NativeCrashBridge.getPendingReports();
+    await NativeCrashBridge.acknowledgeReports([
+      for (final item in pending)
+        if (item['recordId'] is String &&
+            item['timestamp'] is int &&
+            (item['timestamp'] as int) < cutoff)
+          item['recordId'] as String,
+    ]);
   }
+
+  static int _clearEpoch = 0;
+  static int _retries = 0;
+  static Timer? _retry;
+  static String get health => '待写入 ${_queuedReports.length} · 重试 $_retries';
 
   static void install({bool force = false}) {
     if (_installed && !force) return;
@@ -240,7 +249,9 @@ abstract final class CrashReporter {
       // The native channel performs exit-history collection on its serial
       // background executor. Dart conversion, redaction, and archive I/O run
       // in CrashReportStore's worker isolate before a record is acknowledged.
+      final epoch = _clearEpoch;
       final reports = await NativeCrashBridge.getPendingReports(limit: limit);
+      if (epoch != _clearEpoch) return;
       final acknowledged = await CrashReportStore.importNativeBatch(
         reports,
         systemInfo: CrashReportSystemInfo.cached,
@@ -335,6 +346,7 @@ abstract final class CrashReporter {
     var madeProgress = false;
     try {
       while (_queuedReports.isNotEmpty && CrashReportStore.isInitialized) {
+        final epoch = _clearEpoch;
         final batch = List<_QueuedCrashReport>.from(_queuedReports);
         _queuedReports.clear();
         try {
@@ -343,14 +355,25 @@ abstract final class CrashReporter {
               (report: entry.report, makePending: entry.makePending),
           ]);
         } catch (error) {
+          if (epoch != _clearEpoch) continue;
           _queuedReports.insertAll(0, batch);
+          if (_retries < 4) {
+            _retry?.cancel();
+            _retry = Timer(
+              Duration(seconds: 1 << _retries++),
+              _scheduleQueuedReportPersistence,
+            );
+          }
+          madeProgress = false;
           if (kDebugMode) {
             debugPrint('Crash report save failed: ${_safeTypeName(error)}');
           }
           return;
         }
+        _retries = 0;
+        _retry?.cancel();
         madeProgress = true;
-        _rememberPersistedReports(batch);
+        if (epoch == _clearEpoch) _rememberPersistedReports(batch);
       }
     } finally {
       _isPersistingReports = false;
@@ -373,15 +396,28 @@ abstract final class CrashReporter {
         batchIndex < _maximumBackgroundNativeImportBatches;
         batchIndex++
       ) {
+        final epoch = _clearEpoch;
         final reports = await NativeCrashBridge.getPendingReports(
           limit: _backgroundNativeImportLimit,
         );
         if (reports.isEmpty) return;
+        if (epoch != _clearEpoch) return;
         final acknowledged = await CrashReportStore.importNativeBatch(
           reports,
           systemInfo: CrashReportSystemInfo.cached,
         );
-        if (acknowledged.isEmpty) return;
+        if (acknowledged.isEmpty) {
+          final all = await NativeCrashBridge.getPendingReports();
+          if (epoch != _clearEpoch) return;
+          final valid = await CrashReportStore.importNativeBatch(
+            all,
+            systemInfo: CrashReportSystemInfo.cached,
+          );
+          if (valid.isNotEmpty) {
+            await NativeCrashBridge.acknowledgeReports(valid);
+          }
+          return;
+        }
         await NativeCrashBridge.acknowledgeReports(acknowledged);
         await Future<void>.delayed(Duration.zero);
       }
@@ -525,8 +561,8 @@ abstract final class CrashReporter {
       'Commit: ${BuildConfig.commitHash}',
       'OS: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
       'Locale: ${Platform.localeName}',
-      'Memory: ${ProcessInfo.currentRss ~/ _bytesPerMebibyte} MiB used / '
-          '${ProcessInfo.maxRss ~/ _bytesPerMebibyte} MiB max',
+      'Process RSS: ${ProcessInfo.currentRss ~/ _bytesPerMebibyte} MiB current / '
+          '${ProcessInfo.maxRss ~/ _bytesPerMebibyte} MiB peak',
     ];
     final deviceInfo = await _deviceInfo();
     if (deviceInfo.isNotEmpty) {

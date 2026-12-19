@@ -60,6 +60,13 @@ class LiquidGlassHost extends StatelessWidget {
   @visibleForTesting
   static int debugCaptures = 0;
 
+  static int? activeHost;
+  static final captureAge = Stopwatch();
+  static int captureCount = 0;
+  static int lastWidth = 0;
+  static int lastHeight = 0;
+  static int lastAtlasCount = 0;
+
   @visibleForTesting
   static bool? debugCarryBandsOverride;
 
@@ -322,6 +329,9 @@ class _LiquidGlassHostLayer extends ContainerLayer {
       atlas.image.dispose();
     }
     _atlases.clear();
+    if (LiquidGlassHost.activeHost == identityHashCode(this)) {
+      LiquidGlassHost.activeHost = null;
+    }
   }
 
   /// A pane takes a level above overlapping earlier panes in its root,
@@ -678,6 +688,14 @@ class _LiquidGlassHostLayer extends ContainerLayer {
       previous.image.dispose();
       _atlases[level] = (image: image, bands: bands);
     }
+    LiquidGlassHost.activeHost = identityHashCode(this);
+    LiquidGlassHost.captureAge
+      ..reset()
+      ..start();
+    LiquidGlassHost.captureCount++;
+    LiquidGlassHost.lastWidth = image.width;
+    LiquidGlassHost.lastHeight = image.height;
+    LiquidGlassHost.lastAtlasCount = _atlases.length;
     return (atlas: image, taken: true, kept: kept);
   }
 

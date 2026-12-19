@@ -1,29 +1,32 @@
+import 'package:PiliMax/pilimax/pages/setting/pages/crash_report.dart';
+import 'package:PiliMax/pilimax/services/crash/native_crash_bridge.dart';
+import 'package:PiliMax/pilimax/services/crash/crash_reporter.dart';
+import 'package:PiliMax/pilimax/services/route_restore_service.dart';
+
 import 'dart:convert';
 
 import 'package:PiliMax/build_config.dart';
 import 'package:PiliMax/common/constants.dart';
 import 'package:PiliMax/common/widgets/button/icon_button.dart';
-import 'package:PiliMax/pilimax/forks/common/widgets/flutter/popup_menu.dart';
+
 import 'package:PiliMax/pilimax/common/widgets/selectable_text.dart';
-import 'package:PiliMax/pilimax/pages/setting/pages/crash_report_history.dart';
+
 import 'package:PiliMax/pilimax/services/crash/crash_report.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_report_store.dart';
-import 'package:PiliMax/pilimax/services/crash/crash_reporter.dart';
+
 import 'package:PiliMax/services/logger.dart';
 import 'package:PiliMax/utils/date_utils.dart';
 import 'package:PiliMax/pilimax/utils/log_file_export.dart';
-import 'package:PiliMax/pilimax/utils/log_redactor.dart';
+
 import 'package:PiliMax/utils/page_utils.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
-import 'package:PiliMax/utils/utils.dart';
+import 'package:PiliMax/utils/json_file_handler.dart';
 import 'package:catcher_2/catcher_2.dart';
 import 'package:catcher_2/utils/log_printer.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-
-const _snackBarDisplayDuration = Duration(seconds: 1);
 
 class LogsPage extends StatefulWidget {
   const LogsPage({super.key});
@@ -32,192 +35,414 @@ class LogsPage extends StatefulWidget {
   State<LogsPage> createState() => _LogsPageState();
 }
 
-class _LogsPageState extends State<LogsPage> {
-  List<_ExpandedItem<Report>> logsContent = [];
-  _ExpandedItem<_DeviceInfo>? _deviceInfo;
-  List<CrashReport> _storedCrashReports = const [];
-  late bool enableLog = Pref.enableLog;
-  late bool enableNetworkLog = Pref.enableNetworkLog;
-
+class _LogsPageState extends State<LogsPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController tabs = TabController(length: 3, vsync: this);
+  final search = TextEditingController();
+  List<_Entry> entries = [];
+  String query = '', kind = '', stats = '正在加载';
+  int generation = 0, limit = 50;
+  bool searching = false;
+  _ExpandedItem<_DeviceInfo>? info;
   @override
   void initState() {
-    _initDeviceInfo();
-    _initCrashReports();
-    getLog();
     super.initState();
-  }
-
-  void _initDeviceInfo() {
     if (Catcher2.instance case final c?) {
-      _deviceInfo = _ExpandedItem((
+      info = _ExpandedItem((
         c.deviceParameters,
         c.applicationParameters,
         c.customParameters,
       ));
     }
+    CrashReportStore.changes.addListener(reload);
+    reload();
   }
 
-  void _initCrashReports() {
-    _storedCrashReports = CrashReportStore.loadAll();
+  @override
+  void dispose() {
+    CrashReportStore.changes.removeListener(reload);
+    tabs.dispose();
+    search.dispose();
+    super.dispose();
   }
 
-  Future<void> getLog() async {
-    final logsPath = await LoggerUtils.getLogsPath();
-    logsContent = (await logsPath.readAsLines()).reversed.map((i) {
-      try {
-        final log = Report.fromJson(jsonDecode(i));
-        return _ExpandedItem(log);
-      } catch (e, s) {
-        return _ExpandedItem(
-          Report(
-            'Parse log failed: $e\n\n\n$i',
-            s,
-            DateTime.now(),
-            const {},
-            const {},
-            const {},
-            null,
-          ),
-        );
-      }
-    }).toList();
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  void copyLogs() {
-    Utils.copyText(
-      LogRedactor.redactText('```\n${logsContent.join('\n\n')}```'),
-      needToast: false,
-    );
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('复制成功'),
-          duration: _snackBarDisplayDuration,
-        ),
-      );
-    }
-  }
-
-  Future<void> exportLogs() async {
+  Future<void> reload() async {
+    final id = ++generation;
+    final next = <_Entry>[];
+    final notes = <String>[];
     try {
-      final shared = await LogFileExport.share(
-        content: logsContent.join('\n\n'),
-        filePrefix: 'pilimax_error_log',
-        subject: 'PiliMax 错误日志',
+      final data = await CrashReportStore.inspect();
+      notes.add(
+        '异常报告 ${data.reports.length}/30 · ${data.bytes ~/ 1024} KiB / 2 MiB${data.damaged ? " · 归档损坏" : ""}',
       );
-      if (!shared) {
-        SmartDialog.showToast('暂无错误日志');
+      for (final report in data.reports) {
+        next.add(_Entry(report, null, report.crashedAtMillis));
       }
     } catch (_) {
-      SmartDialog.showToast('导出日志失败，请稍后重试');
+      notes.add('异常报告读取失败，请刷新');
+    }
+    try {
+      final data = await JsonFileHandler.read();
+      notes.add(
+        '普通错误 ${data.lines.length} 条 · ${data.bytes ~/ 1024} KiB / 6 MiB · 损坏或截断 ${data.damaged}',
+      );
+      for (final line in data.lines) {
+        final report = Report.fromJson(jsonDecode(line));
+        next.add(
+          _Entry(
+            null,
+            _ExpandedItem(report),
+            report.dateTime.millisecondsSinceEpoch,
+          ),
+        );
+      }
+    } catch (_) {
+      notes.add('普通错误读取失败，请刷新');
+    }
+    next.sort((a, b) => b.time.compareTo(a.time));
+    notes.add(await NativeCrashBridge.status());
+    if (mounted && generation == id) {
+      setState(() {
+        entries = next;
+        stats = notes.join('\n');
+      });
     }
   }
 
-  Future<void> clearLogs() async {
-    if (await LoggerUtils.clearLogs()) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('已清空'),
-            duration: _snackBarDisplayDuration,
+  List<_Entry> filtered(int index) => entries
+      .where(
+        (e) =>
+            (index == 0 || (index == 1) == (e.crash != null)) &&
+            (kind.isEmpty || kind == e.label) &&
+            (query.isEmpty || e.content.toLowerCase().contains(query)),
+      )
+      .toList();
+  Future<void> clear(int scope) async {
+    final name = ['全部日志', '异常报告', '普通错误'][scope];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('清空$name？'),
+        content: const Text('包含所有版本和筛选范围之外的记录，无法撤销。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
           ),
-        );
-        logsContent.clear();
-        setState(() {});
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('清空'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    ++generation;
+    var success = true;
+    try {
+      if (scope != 2) {
+        await CrashReporter.clearHistory();
       }
+    } catch (_) {
+      success = false;
     }
+    if (scope != 1 && !await LoggerUtils.clearLogs()) {
+      success = false;
+    }
+    SmartDialog.showToast(success ? '已清空$name' : '清空未完成，请查看剩余记录');
+    if (mounted) {
+      await reload();
+    }
+  }
+
+  Future<void> action(String value) async {
+    if (value.startsWith('delete')) {
+      await clear(int.parse(value.substring(6)));
+      return;
+    }
+    if (value.startsWith('filter')) {
+      setState(() {
+        kind = value.substring(6);
+        limit = 50;
+      });
+      return;
+    }
+    if (value == 'refresh') {
+      await reload();
+      return;
+    }
+    if (value == 'feedback') {
+      PageUtils.launchURL('${Constants.sourceCodeUrl}/issues');
+      return;
+    }
+    if (value == 'info') {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('日志统计与设备信息'),
+          content: SizedBox(
+            width: 360,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '$stats\n${CrashReporter.health}\n本次普通日志${JsonFileHandler.active ? "已启用" : "已关闭"} · 文件操作失败 ${JsonFileHandler.failures} · 轮换 ${JsonFileHandler.rotations}\n最近写入 ${JsonFileHandler.lastWrite ?? "暂无"}\n普通日志设置重启生效，异常报告独立采集。',
+                  ),
+                  if (info case final device?) _InfoCard(info: device),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      if (value == 'log' || value == 'network') {
+        final ordinary = value == 'log';
+        await GStorage.setting.put(
+          ordinary ? SettingBoxKey.enableLog : SettingBoxKey.enableNetworkLog,
+          ordinary ? !Pref.enableLog : !Pref.enableNetworkLog,
+        );
+        if (mounted) {
+          setState(() {});
+        }
+        SmartDialog.showToast('设置已保存，重启生效');
+        return;
+      }
+      final full = value == 'full';
+      final list = full ? entries : filtered(tabs.index);
+      final extra = full
+          ? await RouteRestoreService.exportStartupDiagnostics()
+          : '';
+      final output = [
+        if (full) stats,
+        if (extra.isNotEmpty) extra,
+        for (final e in list)
+          value == 'brief'
+              ? '${DateTime.fromMillisecondsSinceEpoch(e.time)} ${e.label} ${e.crash?.rootCause ?? e.log?.item.error}'
+              : e.content,
+      ].join('\n\n');
+      if (output.isEmpty) {
+        SmartDialog.showToast('暂无匹配记录');
+        return;
+      }
+      if (value == 'copy') {
+        await LogFileExport.copy(output);
+      } else {
+        await LogFileExport.share(
+          content: output,
+          filePrefix: 'pilimax_diagnostics',
+          subject: 'PiliMax 错误日志',
+        );
+      }
+    } catch (_) {
+      SmartDialog.showToast('操作失败，请稍后重试');
+    }
+  }
+
+  Future<void> open(CrashReport report) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => CrashReportPage(report: report)),
+    );
+    if (mounted) {
+      await reload();
+    }
+  }
+
+  Widget card(_Entry e) {
+    final report = e.crash;
+    if (report == null) {
+      return _ReportCard(report: e.log!);
+    }
+    final related = entries
+        .where(
+          (item) =>
+              item.log != null &&
+              (item.time - e.time).abs() <= 120000 &&
+              (report.sessionId.startsWith('native:') ||
+                  report.sessionId == 'legacy' ||
+                  item.log!.item.customParameters['diagnosticSession'] ==
+                      null ||
+                  item.log!.item.customParameters['diagnosticSession'] ==
+                      report.sessionId),
+        )
+        .toList();
+    final scheme = ColorScheme.of(context);
+    return Card(
+      child: Column(
+        children: [
+          ListTile(
+            onTap: () => open(report),
+            leading: Icon(
+              report.isFatalCandidate
+                  ? Icons.error_outline
+                  : Icons.info_outline,
+              color: report.isFatalCandidate ? scheme.error : scheme.primary,
+            ),
+            title: Text(
+              '${e.label} · ${report.exceptionType}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              '${report.crashedAtText}\n${report.rootCause}',
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+          ),
+          ExpansionTile(
+            title: Text('故障时间线 · 附近 ${related.length} 条错误'),
+            children: [
+              for (final event in report.recentEvents)
+                ListTile(dense: true, title: Text(event)),
+              for (final item in ([
+                ...related,
+                e,
+              ]..sort((a, b) => a.time.compareTo(b.time))))
+                ListTile(
+                  dense: true,
+                  leading: Icon(
+                    item == e ? Icons.error_outline : Icons.schedule,
+                  ),
+                  title: Text(
+                    item == e
+                        ? report.exceptionType
+                        : item.log!.item.error.toString(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    '${DateTime.fromMillisecondsSinceEpoch(item.time)} · ${item == e
+                        ? "报告发生"
+                        : item.log!.item.customParameters["diagnosticSession"] == report.sessionId
+                        ? "同会话"
+                        : "仅时间相近"}',
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget page(int i) {
+    final items = filtered(i);
+    return RefreshIndicator(
+      onRefresh: reload,
+      child: ListView.builder(
+        key: PageStorageKey(i),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(12),
+        itemCount: items.isEmpty
+            ? 1
+            : items.length > limit
+            ? limit + 1
+            : items.length,
+        itemBuilder: (context, index) {
+          if (items.isEmpty) {
+            return Center(
+              child: Text(
+                stats == '正在加载' || stats.contains('失败') ? stats : '暂无匹配记录',
+              ),
+            );
+          }
+          if (index == limit) {
+            return TextButton(
+              onPressed: () => setState(() => limit += 50),
+              child: const Text('再加载 50 条'),
+            );
+          }
+          return KeyedSubtree(
+            key: ObjectKey(items[index]),
+            child: card(items[index]),
+          );
+        },
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final padding = MediaQuery.viewPaddingOf(context);
+    PopupMenuItem<String> option(String key, String label) =>
+        PopupMenuItem(value: key, child: Text(label));
     return Scaffold(
-      resizeToAvoidBottomInset: false,
       appBar: AppBar(
-        title: const Text('错误日志'),
+        title: searching
+            ? TextField(
+                controller: search,
+                autofocus: true,
+                decoration: const InputDecoration(hintText: '搜索错误、版本、会话'),
+                onSubmitted: (v) => setState(() {
+                  query = v.trim().toLowerCase();
+                  limit = 50;
+                }),
+              )
+            : const Text('错误日志'),
         actions: [
-          StaticPopupMenuButton(
+          IconButton(
+            tooltip: searching ? '关闭搜索' : '搜索',
+            icon: Icon(searching ? Icons.close : Icons.search),
+            onPressed: () => setState(() {
+              searching = !searching;
+              query = '';
+              search.clear();
+            }),
+          ),
+          PopupMenuButton<String>(
+            tooltip: '筛选',
+            icon: const Icon(Icons.filter_list),
+            onSelected: action,
             itemBuilder: (_) => [
-              PopupMenuItem(
-                onTap: () {
-                  enableLog = !enableLog;
-                  GStorage.setting.put(SettingBoxKey.enableLog, enableLog);
-                  SmartDialog.showToast('已${enableLog ? '开启' : '关闭'}，重启生效');
-                },
-                child: Text('${enableLog ? '关闭' : '开启'}日志'),
-              ),
-              if (BuildConfig.localDiagnostics)
-                PopupMenuItem(
-                  onTap: () {
-                    enableNetworkLog = !enableNetworkLog;
-                    GStorage.setting.put(
-                      SettingBoxKey.enableNetworkLog,
-                      enableNetworkLog,
-                    );
-                    SmartDialog.showToast(
-                      '已${enableNetworkLog ? '开启' : '关闭'}网络日志，重启生效',
-                    );
-                  },
-                  child: Text('${enableNetworkLog ? '关闭' : '开启'}网络日志'),
-                ),
-              PopupMenuItem(
-                onTap: copyLogs,
-                child: const Text('复制日志'),
-              ),
-              PopupMenuItem(
-                onTap: exportLogs,
-                child: const Text('导出错误日志（当前页）'),
-              ),
-              PopupMenuItem(
-                onTap: () =>
-                    PageUtils.launchURL('${Constants.sourceCodeUrl}/issues'),
-                child: const Text('错误反馈'),
-              ),
-              PopupMenuItem(
-                onTap: clearLogs,
-                child: const Text('清空日志'),
-              ),
+              option('filter', '所有分类'),
+              for (final label in entries.map((e) => e.label).toSet())
+                option('filter$label', label),
             ],
           ),
-          const SizedBox(width: 6),
+          PopupMenuButton<String>(
+            onSelected: action,
+            itemBuilder: (_) => [
+              option('refresh', '刷新日志'),
+              option('info', '日志统计与设备信息'),
+              option('copy', '复制当前筛选结果'),
+              option('export', '导出当前筛选结果'),
+              option('brief', '导出精简日志'),
+              option('full', '导出完整诊断日志'),
+              const PopupMenuDivider(),
+              option('log', '${Pref.enableLog ? "关闭" : "开启"}普通日志'),
+              if (BuildConfig.localDiagnostics)
+                option('network', '${Pref.enableNetworkLog ? "关闭" : "开启"}网络日志'),
+              option('delete2', '清空普通错误'),
+              option('delete1', '清空异常报告'),
+              option('delete0', '清空全部日志'),
+              option('feedback', '错误反馈'),
+            ],
+          ),
         ],
-      ),
-      body: Padding(
-        padding: EdgeInsets.only(
-          left: padding.left + 12,
-          right: padding.right + 12,
+        bottom: TabBar(
+          controller: tabs,
+          tabs: const [
+            Tab(text: '全部'),
+            Tab(text: '异常报告'),
+            Tab(text: '普通错误'),
+          ],
         ),
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const .only(bottom: 12),
-                child: _CrashReportCard(
-                  reports: _storedCrashReports,
-                  onChanged: () {
-                    _initCrashReports();
-                    setState(() {});
-                  },
-                ),
-              ),
-            ),
-            if (_deviceInfo != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const .only(bottom: 12),
-                  child: _InfoCard(info: _deviceInfo!),
-                ),
-              ),
-            SliverPadding(
-              padding: EdgeInsets.only(bottom: padding.bottom + 100),
-              sliver: SliverList.separated(
-                itemCount: logsContent.length,
-                itemBuilder: (context, index) =>
-                    _ReportCard(report: logsContent[index]),
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            if (kind.isNotEmpty)
+              InputChip(label: Text(kind), onDeleted: () => action('filter')),
+            if (stats.contains('失败') || stats.contains('归档损坏'))
+              TextButton(onPressed: reload, child: Text(stats)),
+            Expanded(
+              child: TabBarView(
+                controller: tabs,
+                children: [for (int i = 0; i < 3; i++) page(i)],
               ),
             ),
           ],
@@ -227,61 +452,27 @@ class _LogsPageState extends State<LogsPage> {
   }
 }
 
+class _Entry {
+  final CrashReport? crash;
+  final _ExpandedItem<Report>? log;
+  final int time;
+  _Entry(this.crash, this.log, this.time);
+  String get content => crash?.toClipboardText() ?? log.toString();
+  String get label {
+    final r = crash;
+    if (r == null) return '普通错误';
+    if (r.reason.toLowerCase() == 'anr') return '应用无响应';
+    if (r.isFatalCandidate) return '致命异常';
+    if (r.source.name == 'androidExitInfo') return '系统退出';
+    return '诊断';
+  }
+}
+
 typedef _DeviceInfo = (
   Map<String, dynamic>,
   Map<String, dynamic>,
   Map<String, dynamic>,
 );
-
-class _CrashReportCard extends StatelessWidget {
-  final List<CrashReport> reports;
-  final VoidCallback onChanged;
-
-  const _CrashReportCard({required this.reports, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
-    return Card(
-      child: ListTile(
-        leading: Icon(Icons.warning_amber_rounded, color: colorScheme.error),
-        title: const Text('异常报告历史'),
-        subtitle: Text(
-          reports.isEmpty
-              ? '暂无异常报告'
-              : '共 ${reports.length} 条 · 最近 ${reports.first.crashedAtText}',
-        ),
-        trailing: Icon(
-          Icons.arrow_forward,
-          size: 16,
-          color: colorScheme.outline,
-        ),
-        onTap: () async {
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const CrashReportHistoryPage(),
-            ),
-          );
-          onChanged();
-        },
-        onLongPress: reports.isEmpty
-            ? null
-            : () async {
-                await CrashReporter.clearHistory();
-                onChanged();
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('异常报告历史已清空'),
-                      duration: _snackBarDisplayDuration,
-                    ),
-                  );
-                }
-              },
-      ),
-    );
-  }
-}
 
 class _InfoCard extends StatelessWidget {
   final _ExpandedItem<_DeviceInfo> info;
@@ -359,16 +550,7 @@ class _InfoCard extends StatelessWidget {
                 info.item.$3,
                 null,
               ).formatInfo();
-              Utils.copyText(
-                LogRedactor.redactText('```\n$report```'),
-                needToast: false,
-              );
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('已将相关信息复制至剪贴板'),
-                  duration: _snackBarDisplayDuration,
-                ),
-              );
+              LogFileExport.copy(report);
             },
             icon: const Icon(Icons.copy_outlined, size: 16),
           ),
@@ -438,18 +620,7 @@ class _ReportCard extends StatelessWidget {
             size: 34,
             iconSize: 22,
             tooltip: '复制',
-            onPressed: () {
-              Utils.copyText(
-                LogRedactor.redactText('```\n$report```'),
-                needToast: false,
-              );
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('已将 $dateTime 复制至剪贴板'),
-                  duration: _snackBarDisplayDuration,
-                ),
-              );
-            },
+            onPressed: () => LogFileExport.copy(report.toString()),
             icon: const Icon(Icons.copy_outlined, size: 16),
           ),
           iconButton(

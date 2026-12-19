@@ -1,3 +1,5 @@
+import 'package:PiliMax/pilimax/services/crash/native_crash_bridge.dart';
+
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -287,6 +289,7 @@ class _InteractiveFloatingNavigationBarState
       vsync: this,
       value: _selectionTarget,
     )..addListener(_dropLiftWhenReady);
+    NativeCrashBridge.bar = _selectionController;
     _pressController = AnimationController(
       vsync: this,
       duration: _kPressDuration,
@@ -345,6 +348,9 @@ class _InteractiveFloatingNavigationBarState
 
   @override
   void dispose() {
+    if (identical(NativeCrashBridge.bar, _selectionController)) {
+      NativeCrashBridge.bar = null;
+    }
     _selectionController.dispose();
     _pressController.dispose();
     _glowController.dispose();
@@ -699,9 +705,7 @@ class _InteractiveFloatingNavigationBarState
     required ColorScheme colorScheme,
   }) {
     final destinations = widget.onDestinationSelected == null
-        ? widget.destinations
-              .map(_disableDestination)
-              .toList(growable: false)
+        ? widget.destinations.map(_disableDestination).toList(growable: false)
         : widget.destinations;
     return NavigationBar(
       key: duplicate ? null : const ValueKey('floatingNavigationSemanticsBar'),

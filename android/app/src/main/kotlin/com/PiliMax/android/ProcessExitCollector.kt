@@ -12,7 +12,10 @@ internal object ProcessExitCollector {
     private const val LAST_EXIT_TIMESTAMP = "last_exit_timestamp"
     private const val LAST_EXIT_KEYS = "last_exit_keys"
     private const val MAX_TRACE_BYTES = 32 * 1024
-    private const val FIRST_COLLECTION_WINDOW_MS = 10 * 60 * 1000L
+    private const val FIRST_COLLECTION_WINDOW_MS = 24 * 60 * 60 * 1000L
+
+    @Volatile var status = "unavailable"
+        private set
 
     fun collect(context: Context) {
         if (Build.VERSION.SDK_INT < 30) return
@@ -21,8 +24,9 @@ internal object ProcessExitCollector {
             val exits = activityManager.getHistoricalProcessExitReasons(
                 context.packageName,
                 0,
-                32,
+                128,
             )
+            status = "records=${exits.size}" + if (exits.size >= 128) " possibly truncated" else ""
             val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
             val initialized = preferences.contains(LAST_EXIT_TIMESTAMP)
             if (exits.isEmpty()) {
@@ -37,7 +41,7 @@ internal object ProcessExitCollector {
             }
             val latestTimestamp = exits.maxOf { it.timestamp }
             val lastTimestamp = if (initialized) {
-                preferences.getLong(LAST_EXIT_TIMESTAMP, 0)
+                preferences.getLong(LAST_EXIT_TIMESTAMP, 0).let { if (it > System.currentTimeMillis()) System.currentTimeMillis() - FIRST_COLLECTION_WINDOW_MS else it }
             } else {
                 System.currentTimeMillis() - FIRST_COLLECTION_WINDOW_MS
             }
@@ -69,9 +73,11 @@ internal object ProcessExitCollector {
                 timestamp = nextTimestamp,
                 keys = nextKeys,
             )
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            status = "collection failed: " + error.javaClass.simpleName
             // Exit history is best-effort and varies across OEM implementations.
         } catch (_: LinkageError) {
+            status = "unsupported framework"
             // Older or modified frameworks may not expose the expected API surface.
         }
     }
@@ -92,10 +98,11 @@ internal object ProcessExitCollector {
         val trace = if (!fatal) {
             ""
         } else if (info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
-            // Native crash traces are tombstone protobufs, not UTF-8 text.
-            // Keep them out of the local text report instead of emitting
-            // binary noise which cannot be safely redacted or shared.
-            "Native tombstone trace omitted (binary protobuf)."
+            try {
+                info.traceInputStream.use { TombstoneSummary.read(it, info.pid) }
+            } catch (_: Exception) {
+                "Native trace unreadable or malformed"
+            }
         } else {
             try {
                 readTrace(info.traceInputStream)

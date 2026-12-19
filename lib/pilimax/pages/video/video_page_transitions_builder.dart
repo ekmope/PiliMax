@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
@@ -748,6 +749,12 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
     }
   }
 
+  bool _keepExitPoster() {
+    final needsCover = _arguments?[videoDetailNeedsCoverKey];
+    return _session?.matchesLaunchContent != false &&
+        (needsCover is! bool Function() || needsCover());
+  }
+
   void _resolveReturnTarget() {
     if (_isPipExit) {
       return;
@@ -770,7 +777,7 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
         canReturnToSource &&
             poster is String &&
             poster.isNotEmpty &&
-            (missing || (needsCover is bool Function() && needsCover()))
+            (needsCover is bool Function() ? needsCover() : missing)
         ? poster
         : null;
     _returnTarget = canReturnToSource
@@ -895,6 +902,7 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
           progress: progress,
           returnTarget: _returnTarget,
           poster: _returnTarget == null ? null : _exitPoster,
+          keepPoster: _keepExitPoster,
           playerRect: _exitPlayerRect,
           handoff: _handoff(progress),
           child: child!,
@@ -910,6 +918,7 @@ class VideoPageExitTransition extends StatelessWidget {
     required this.progress,
     required this.returnTarget,
     this.poster,
+    this.keepPoster,
     this.playerRect,
     this.handoff,
     required this.child,
@@ -918,6 +927,7 @@ class VideoPageExitTransition extends StatelessWidget {
   final double progress;
   final VideoReturnTarget? returnTarget;
   final String? poster;
+  final bool Function()? keepPoster;
   final Rect? playerRect;
   final double? handoff;
   final Widget child;
@@ -1084,14 +1094,17 @@ class VideoPageExitTransition extends StatelessWidget {
           child: IgnorePointer(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(geometry.borderRadius),
-              child: NetworkImgLayer(
-                src: poster!,
-                width: playerRect!.width,
-                height: playerRect!.height,
-                fit: BoxFit.cover,
-                clip: false,
-                fadeInDuration: Duration.zero,
-                fadeOutDuration: Duration.zero,
+              child: ExitPosterGate(
+                keepPoster: keepPoster,
+                child: NetworkImgLayer(
+                  src: poster!,
+                  width: playerRect!.width,
+                  height: playerRect!.height,
+                  fit: BoxFit.cover,
+                  clip: false,
+                  fadeInDuration: Duration.zero,
+                  fadeOutDuration: Duration.zero,
+                ),
               ),
             ),
           ),
@@ -1323,5 +1336,65 @@ class _RenderDetailFade extends RenderProxyBox {
       ..maskRect = bounds.shift(offset)
       ..blendMode = BlendMode.dstIn;
     context.pushLayer(mask, super.paint, offset);
+  }
+}
+
+/// Check only while the fallback is visible, including stationary gestures.
+class ExitPosterGate extends StatefulWidget {
+  const ExitPosterGate({
+    super.key,
+    required this.keepPoster,
+    required this.child,
+  });
+  final bool Function()? keepPoster;
+  final Widget child;
+  @override
+  State<ExitPosterGate> createState() => _ExitPosterGateState();
+}
+
+class _ExitPosterGateState extends State<ExitPosterGate>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _opacity = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 120),
+    value: 1,
+  );
+  bool retired = false;
+  Timer? _pending;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.keepPoster != null) {
+      _pending = Timer(const Duration(milliseconds: 50), _check);
+    }
+  }
+
+  void _check() {
+    if (!mounted || retired) return;
+    if (widget.keepPoster?.call() ?? false) {
+      _pending = Timer(const Duration(milliseconds: 50), _check);
+      return;
+    }
+    retired = true;
+    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+      _opacity.value = 0;
+    } else {
+      _opacity.reverse();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _opacity,
+    child: widget.child,
+    builder: (context, child) => _opacity.isDismissed
+        ? const SizedBox.shrink()
+        : Opacity(opacity: _opacity.value, child: child),
+  );
+  @override
+  void dispose() {
+    _pending?.cancel();
+    _opacity.dispose();
+    super.dispose();
   }
 }

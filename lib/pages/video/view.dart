@@ -269,12 +269,14 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     if (!mounted || !_isPageOwner || videoDetailController.isFileSource) {
       return false;
     }
-    final controller = plPlayerController;
+    // Once attached, the live page owns the manual, PiP and first-frame
+    // presentations. A temporary loss of dimensions must not hide a frame.
+    if (!videoDetailController.autoPlay || _pipReturnPosterVisible) {
+      return false;
+    }
     return !_allowPlayerMount ||
         !videoDetailController.videoState.value ||
-        controller?.videoController == null ||
-        !videoDetailController.isCurrentPlayerSource ||
-        (controller?.videoPlayerController?.state.width ?? 0) <= 0;
+        plPlayerController?.videoController == null;
   }
 
   Rect? _exitBounds() =>

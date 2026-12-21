@@ -1,3 +1,5 @@
+import 'package:PiliMax/plugin/pl_player/utils/vod_saving.dart';
+
 import 'dart:io' show Platform;
 
 import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
@@ -268,6 +270,29 @@ List<SettingsModel> get playSettings => [
       leading: Icon(Icons.motion_photos_pause_outlined),
       setKey: SettingBoxKey.continuePlayInBackground,
     ),
+  if (Platform.isAndroid) ...[
+    PopupModel(
+      title: '后台播放自动切换纯音频',
+      leading: const Icon(Icons.headphones_outlined),
+      value: () => Pref.backgroundAudioMode,
+      items: BackgroundAudioMode.values,
+      onSelected: (value, setState) => GStorage.setting
+          .put(SettingBoxKey.backgroundAudioMode, value.index)
+          .whenComplete(() {
+            setState();
+            if (value != BackgroundAudioMode.off &&
+                !Pref.continuePlayInBackground) {
+              SmartDialog.showToast('请同时开启后台播放');
+            }
+          }),
+    ),
+    const SwitchModel(
+      title: '分段省流',
+      subtitle: '下次打开点播视频或听音频时按需分段请求，弱网卡顿时可关闭',
+      leading: Icon(Icons.data_saver_on_outlined),
+      setKey: SettingBoxKey.enableHttpRange,
+    ),
+  ],
   const SwitchModel(
     title: '应用内画中画',
     subtitle: '支持在应用内以小窗形式播放视频',

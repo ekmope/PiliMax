@@ -2560,7 +2560,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   ),
                 ),
               );
-              return _StableVideoSurface(
+              final stable = _StableVideoSurface(
                 key: ValueKey(
                   ('stable-video-surface', currentVideoController),
                 ),
@@ -2574,6 +2574,20 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 hiddenColor: hiddenColor,
                 readyColor: widget.fill,
                 child: videoChild,
+              );
+              if (!Platform.isAndroid ||
+                  plPlayerController.isLive ||
+                  widget.isPipMode ||
+                  widget.isInAppPip) {
+                return stable;
+              }
+              final restoring = plPlayerController.restoringVideo.value;
+              return AnimatedOpacity(
+                opacity: restoring ? 0 : 1,
+                duration: restoring || MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 120),
+                child: stable,
               );
             },
           ),

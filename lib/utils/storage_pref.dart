@@ -1,3 +1,5 @@
+import 'package:PiliMax/plugin/pl_player/utils/vod_saving.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -93,6 +95,8 @@ abstract final class Pref {
         SettingBoxKey.cdnSpeedTest: () => cdnSpeedTest,
         SettingBoxKey.checkDynamic: () => checkDynamic,
         SettingBoxKey.continuePlayInBackground: () => continuePlayInBackground,
+        SettingBoxKey.enableHttpRange: () => enableHttpRange,
+        SettingBoxKey.backgroundAudioMode: () => backgroundAudioMode.index,
         SettingBoxKey.continuePlayingPart: () => continuePlayingPart,
         SettingBoxKey.darkVideoPage: () => darkVideoPage,
         SettingBoxKey.defaultShowComment: () => defaultShowComment,
@@ -1743,10 +1747,14 @@ abstract final class Pref {
   static bool get enableLongPressSpeedLock =>
       _setting.get(SettingBoxKey.enableLongPressSpeedLock, defaultValue: true);
 
-  static SpeedSwipe get speedLockSwipe =>
-      SpeedSwipe.read(_setting.get(SettingBoxKey.speedLockSwipe), SpeedSwipe.up);
-  static SpeedSwipe get speedUnlockSwipe =>
-      SpeedSwipe.read(_setting.get(SettingBoxKey.speedUnlockSwipe), SpeedSwipe.down);
+  static SpeedSwipe get speedLockSwipe => SpeedSwipe.read(
+    _setting.get(SettingBoxKey.speedLockSwipe),
+    SpeedSwipe.up,
+  );
+  static SpeedSwipe get speedUnlockSwipe => SpeedSwipe.read(
+    _setting.get(SettingBoxKey.speedUnlockSwipe),
+    SpeedSwipe.down,
+  );
 
   static double get playSpeedDefault =>
       _video.get(VideoBoxKey.playSpeedDefault, defaultValue: 1.0);
@@ -1781,6 +1789,13 @@ abstract final class Pref {
   static int get cacheVideoFit =>
       _video.get(VideoBoxKey.cacheVideoFit, defaultValue: 1);
 
+  static bool get enableHttpRange =>
+      Platform.isAndroid && _setting.get(SettingBoxKey.enableHttpRange) == true;
+  static BackgroundAudioMode get backgroundAudioMode => Platform.isAndroid
+      ? BackgroundAudioMode.parse(
+          _setting.get(SettingBoxKey.backgroundAudioMode),
+        )
+      : BackgroundAudioMode.off;
   static bool get continuePlayInBackground =>
       _setting.get(SettingBoxKey.continuePlayInBackground, defaultValue: false);
 

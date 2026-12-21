@@ -1,3 +1,6 @@
+import 'package:PiliMax/plugin/pl_player/utils/vod_saving.dart';
+import 'package:PiliMax/pilimax/services/crash/crash_breadcrumbs.dart';
+
 import 'dart:async'
     show Completer, StreamSubscription, TimeoutException, Timer, unawaited;
 import 'dart:convert' show ascii, utf8;
@@ -1065,7 +1068,112 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   // 添加一个私有构造函数
+  AppLifecycleListener? _audioLifecycle;
+  BackgroundAudio? _backgroundAudio;
+  int? _disabledGeneration;
+  final restoringVideo = false.obs;
+  Stopwatch? _restoreClock;
+
+  void _finishVideoRestore() {
+    if (!restoringVideo.value) return;
+    CrashBreadcrumbs.record(
+      'vod restore track ms=${_restoreClock?.elapsedMilliseconds}',
+    );
+    restoringVideo.value = false;
+    _restoreClock = null;
+  }
+
+  bool _changingTrack = false;
+  Timer? _verifyVideo;
+  void _syncBackgroundTrack() {
+    final player = _videoPlayerController;
+    final generation = activeSourceGeneration;
+    if (!Platform.isAndroid ||
+        player == null ||
+        generation == null ||
+        _changingTrack ||
+        isLive ||
+        isFileSource) {
+      return;
+    }
+    if (onlyPlayAudio.value) {
+      _finishVideoRestore();
+      _disabledGeneration = null;
+      return;
+    }
+    final disable =
+        _backgroundAudio?.active == true &&
+        continuePlayInBackground.value &&
+        !isPipMode &&
+        !_isInInAppPip &&
+        dataSource.audioSource?.isNotEmpty == true;
+    if (disable) {
+      if (_disabledGeneration == generation &&
+          (_verifyVideo?.isActive ?? false)) {
+        return;
+      }
+      if (player.state.track.video.id == 'no' || !player.state.playing) return;
+    } else if (_disabledGeneration != generation) {
+      return;
+    }
+    _changingTrack = true;
+    try {
+      player.setProperty('file-local-options/vid', disable ? 'no' : 'auto');
+      _disabledGeneration = disable ? generation : null;
+      if (!disable && !isPipMode && !_isInInAppPip) {
+        _restoreClock = Stopwatch()..start();
+        restoringVideo.value = true;
+      } else {
+        _finishVideoRestore();
+      }
+      CrashBreadcrumbs.record(
+        'vod temporary audio=$disable generation=$generation',
+      );
+      _verifyVideo?.cancel();
+      _verifyVideo = Timer(const Duration(milliseconds: 900), () {
+        _finishVideoRestore();
+        if (activeSourceGeneration != generation ||
+            !identical(player, _videoPlayerController) ||
+            onlyPlayAudio.value) {
+          return;
+        }
+        if ((player.state.track.video.id == 'no') != disable) {
+          CrashBreadcrumbs.record(
+            'vod track change unconfirmed generation=$generation',
+          );
+          if (!disable) {
+            unawaited(
+              player.setVideoTrack(VideoTrack.auto()).catchError((Object _) {
+                CrashBreadcrumbs.record('vod restore failed');
+              }),
+            );
+          }
+        }
+      });
+    } catch (_) {
+      CrashBreadcrumbs.record('vod track switch failed');
+    } finally {
+      _changingTrack = false;
+    }
+  }
+
   PlPlayerController._() {
+    if (Platform.isAndroid) {
+      final audio = _backgroundAudio = BackgroundAudio(_syncBackgroundTrack);
+      _audioLifecycle = AppLifecycleListener(
+        onPause: () {
+          if (continuePlayInBackground.value &&
+              !isPipMode &&
+              !_isInInAppPip &&
+              !isLive) {
+            audio.enter(Pref.backgroundAudioMode);
+          }
+        },
+        onShow: audio.leave,
+        onResume: audio.leave,
+        onDetach: audio.leave,
+      );
+    }
     _toolbarSettingsSubscription = GStorage.setting
         .watch()
         .where(
@@ -1103,6 +1211,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (call.method == 'onPipChanged') {
           final bool isInPip = call.arguments as bool;
           isNativePip.value = isInPip;
+          if (isInPip) {
+            _backgroundAudio?.leave();
+          }
           clearHoverPreview(restartControls: !isInPip);
           PipOverlayService.isNativePip = isInPip;
           LivePipOverlayService.isNativePip = isInPip;
@@ -1932,7 +2043,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       isLive: isLive,
       onlyPlayAudio: sourceOnlyPlayAudio,
     );
-    final openingErrors = PlPlayerOpeningErrorAccumulator();
+    var openingErrors = PlPlayerOpeningErrorAccumulator();
 
     void captureOpeningError(String event) {
       openingErrors.add(
@@ -1962,7 +2073,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ),
       open: (lease) async {
         assert(!isLive || seekTo == null);
-        await player.open(media, play: false);
+        await openVod(
+          player,
+          media,
+          ranged:
+              dataSource is! FileSource &&
+              supportsRange(
+                primarySource,
+                enabled: Pref.enableHttpRange,
+                live: isLive,
+              ),
+          current: () => lease.isCurrent(_videoPlayerController),
+          beforeRetry: () {
+            openingErrors = PlPlayerOpeningErrorAccumulator();
+          },
+        );
         if (lease.isCurrent(_videoPlayerController)) {
           applyVideoPictureParameters(player, sourceOnlyPlayAudio);
         }
@@ -2045,6 +2170,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void _handleSourceInvalidated() {
+    _finishVideoRestore();
+    _disabledGeneration = null;
+    _verifyVideo?.cancel();
     _pipTransitionTargetGeneration = null;
     _pipReadyCheckToken = null;
     _pipReadyRequest++;
@@ -2746,10 +2874,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       requireActive: true,
     );
     return [
+      if (Platform.isAndroid && !isLive)
+        stream.track.listen((track) {
+          if (isCurrent()) {
+            if (track.video.id != 'no') _finishVideoRestore();
+            _syncBackgroundTrack();
+          }
+        }),
+
       /// playing
       stream.playing.listen((bool playing) {
         if (!isCurrent()) return;
         if (playing) {
+          _syncBackgroundTrack();
           _maybeMarkPipTransitionReady(sourceLease);
         }
         WakelockPlus.toggle(enable: playing);
@@ -4109,6 +4246,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     _playerCount = 0;
+    _audioLifecycle?.dispose();
+    _disabledGeneration = null;
+    _backgroundAudio?.leave();
+    _verifyVideo?.cancel();
     unawaited(_toolbarSettingsSubscription?.cancel());
     _toolbarSettingsSubscription = null;
     _pipCaptureRequest++;
@@ -4209,6 +4350,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void setContinuePlayInBackground({VoidCallback? onEnable}) {
     final enable = !continuePlayInBackground.value;
     continuePlayInBackground.value = enable;
+    if (!enable) {
+      _backgroundAudio?.leave();
+    }
     if (!tempPlayerConf) {
       setting.put(SettingBoxKey.continuePlayInBackground, enable);
     }

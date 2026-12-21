@@ -1,3 +1,5 @@
+import 'package:PiliMax/plugin/pl_player/utils/vod_saving.dart';
+
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -328,6 +330,7 @@ class AudioController extends GetxController
         SmartDialog.showToast('跳转失败，请重试');
       }
     }
+
     _audioSeekSettleTimer = Timer(const Duration(seconds: 5), failPendingSeek);
     String? nativeError;
     final errorSubscription = currentPlayer.stream.error.listen((error) {
@@ -1032,9 +1035,11 @@ class AudioController extends GetxController
       // mpv cannot clear referer option
       headers: {'Referer': ?referer},
     );
-    await currentPlayer.open(
+    await openVod(
+      currentPlayer,
       Media(url, start: start, extras: audioFilterExtras(volume)),
-      play: false,
+      ranged: supportsRange(url, enabled: Pref.enableHttpRange),
+      current: isCurrent,
     );
     if (!isCurrent()) return;
     await setVolumeCapped(
@@ -1137,7 +1142,8 @@ class AudioController extends GetxController
         if (!completed) return;
         final total = _rawAudioDuration(player);
         if (_pendingAudioSeek case final target?
-            when total > Duration.zero && total - target > const Duration(seconds: 1)) {
+            when total > Duration.zero &&
+                total - target > const Duration(seconds: 1)) {
           return;
         }
         if (total > Duration.zero) _syncPositionToVideo(total);

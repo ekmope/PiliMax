@@ -558,7 +558,7 @@ abstract final class VideoTransitionRegistry {
     }
     return VideoReturnTarget(
       title: source.currentTitleSnapshot() ?? token.title,
-      info: isResponsiveReflow ? null : source.returnInfo?.call(),
+
       author: source.author?.call(),
       surface: source.resolvedSurfaceColor(),
       rect: rect,

@@ -1,3 +1,5 @@
+import 'package:PiliMax/pilimax/pages/video/video_detail_back_progress.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -2101,137 +2103,141 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   bottom: -2.2,
                   left: 0,
                   right: 0,
-                  child: Obx(
-                    () {
-                      // A collapsed video-detail header must not leave the
-                      // chapter/progress overlay painting over the page body.
-                      // Playback state alone is not a visibility signal: a
-                      // paused, still-visible player must keep its seekable
-                      // chapter bar.
-                      final detailHeaderCollapsed =
-                          !isFullScreen &&
-                          !widget.isPipMode &&
-                          !widget.isInAppPip &&
-                          (widget.videoDetailController?.scrollRatio.value ??
-                                  0.0) >=
-                              1.0;
-                      if (detailHeaderCollapsed) {
-                        return const SizedBox.shrink();
-                      }
-                      final showControls =
-                          plPlayerController.showControls.value;
-                      final bool offstage;
-                      switch (plPlayerController.progressType) {
-                        case .alwaysShow:
-                          offstage = showControls;
-                        case .alwaysHide:
-                          if (!plPlayerController.isSeeking.value) {
-                            return const SizedBox.shrink();
-                          }
-                          offstage = showControls;
-                        case .onlyShowFullScreen:
-                          offstage =
-                              showControls ||
-                              (!isFullScreen &&
-                                  !plPlayerController.isSeeking.value);
-                        case .onlyHideFullScreen:
-                          offstage =
-                              showControls ||
-                              (isFullScreen &&
-                                  !plPlayerController.isSeeking.value);
-                      }
-                      return Offstage(
-                        offstage: offstage,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          alignment: Alignment.bottomCenter,
-                          children: [
-                            Obx(
-                              () => ProgressBar(
-                                progress: plPlayerController.progress,
-                                buffered: plPlayerController.buffered.value,
-                                total: plPlayerController.duration.value,
-                                progressBarColor: primary,
-                                baseBarColor: const Color(0x33FFFFFF),
-                                bufferedBarColor: bufferedBarColor,
-                                thumbColor: primary,
-                                thumbGlowColor: thumbGlowColor,
-                                barHeight: 3.5,
-                                thumbRadius: 2.5,
+                  child: _ExitProgressFade(
+                    child: Obx(
+                      () {
+                        // A collapsed video-detail header must not leave the
+                        // chapter/progress overlay painting over the page body.
+                        // Playback state alone is not a visibility signal: a
+                        // paused, still-visible player must keep its seekable
+                        // chapter bar.
+                        final detailHeaderCollapsed =
+                            !isFullScreen &&
+                            !widget.isPipMode &&
+                            !widget.isInAppPip &&
+                            (widget.videoDetailController?.scrollRatio.value ??
+                                    0.0) >=
+                                1.0;
+                        if (detailHeaderCollapsed) {
+                          return const SizedBox.shrink();
+                        }
+                        final showControls =
+                            plPlayerController.showControls.value;
+                        final bool offstage;
+                        switch (plPlayerController.progressType) {
+                          case .alwaysShow:
+                            offstage = showControls;
+                          case .alwaysHide:
+                            if (!plPlayerController.isSeeking.value) {
+                              return const SizedBox.shrink();
+                            }
+                            offstage = showControls;
+                          case .onlyShowFullScreen:
+                            offstage =
+                                showControls ||
+                                (!isFullScreen &&
+                                    !plPlayerController.isSeeking.value);
+                          case .onlyHideFullScreen:
+                            offstage =
+                                showControls ||
+                                (isFullScreen &&
+                                    !plPlayerController.isSeeking.value);
+                        }
+                        return Offstage(
+                          offstage: offstage,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            alignment: Alignment.bottomCenter,
+                            children: [
+                              Obx(
+                                () => ProgressBar(
+                                  progress: plPlayerController.progress,
+                                  buffered: plPlayerController.buffered.value,
+                                  total: plPlayerController.duration.value,
+                                  progressBarColor: primary,
+                                  baseBarColor: const Color(0x33FFFFFF),
+                                  bufferedBarColor: bufferedBarColor,
+                                  thumbColor: primary,
+                                  thumbGlowColor: thumbGlowColor,
+                                  barHeight: 3.5,
+                                  thumbRadius: 2.5,
+                                ),
                               ),
-                            ),
-                            if (videoDetailController.showSkipMarkers)
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0.75,
-                                child: SegmentProgressBar(
-                                  segments: List<Segment>.of(
-                                    videoDetailController.segmentProgressList,
+                              if (videoDetailController.showSkipMarkers)
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 0.75,
+                                  child: SegmentProgressBar(
+                                    segments: List<Segment>.of(
+                                      videoDetailController.segmentProgressList,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            if (!widget.isPipMode &&
-                                plPlayerController.showViewPoints &&
-                                videoDetailController
-                                    .viewPointList
-                                    .isNotEmpty &&
-                                !videoDetailController.showVP.value)
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0.75,
-                                child: ViewPointDividerBar(
-                                  segments: videoDetailController.viewPointList,
-                                  progress:
-                                      plPlayerController.duration.value > 0
-                                      ? plPlayerController.position.value /
-                                            plPlayerController.duration.value
-                                      : 0.0,
+                              if (!widget.isPipMode &&
+                                  plPlayerController.showViewPoints &&
+                                  videoDetailController
+                                      .viewPointList
+                                      .isNotEmpty &&
+                                  !videoDetailController.showVP.value)
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 0.75,
+                                  child: ViewPointDividerBar(
+                                    segments:
+                                        videoDetailController.viewPointList,
+                                    progress:
+                                        plPlayerController.duration.value > 0
+                                        ? plPlayerController.position.value /
+                                              plPlayerController.duration.value
+                                        : 0.0,
+                                  ),
                                 ),
-                              ),
-                            if (!widget.isPipMode &&
-                                plPlayerController.showViewPoints &&
-                                videoDetailController
-                                    .viewPointList
-                                    .isNotEmpty &&
-                                videoDetailController.showVP.value)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 4.25),
-                                child: ViewPointSegmentProgressBar(
-                                  segments: videoDetailController.viewPointList,
-                                  onSeek: PlatformUtils.isMobile
-                                      ? (position) {
-                                          if (!plPlayerController
-                                              .controlsLock
-                                              .value) {
-                                            plPlayerController.seekTo(
-                                              position,
-                                              isSeek: false,
-                                            );
+                              if (!widget.isPipMode &&
+                                  plPlayerController.showViewPoints &&
+                                  videoDetailController
+                                      .viewPointList
+                                      .isNotEmpty &&
+                                  videoDetailController.showVP.value)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 4.25),
+                                  child: ViewPointSegmentProgressBar(
+                                    segments:
+                                        videoDetailController.viewPointList,
+                                    onSeek: PlatformUtils.isMobile
+                                        ? (position) {
+                                            if (!plPlayerController
+                                                .controlsLock
+                                                .value) {
+                                              plPlayerController.seekTo(
+                                                position,
+                                                isSeek: false,
+                                              );
+                                            }
                                           }
-                                        }
-                                      : null,
+                                        : null,
+                                  ),
                                 ),
-                              ),
 
-                            if (!widget.isPipMode &&
-                                plPlayerController.showDmChart &&
-                                videoDetailController.showDmTrendChart.value)
-                              if (videoDetailController
-                                      .dmTrend
-                                      .value
-                                      ?.dataOrNull
-                                  case final list?)
-                                buildDmChart(
-                                  primary,
-                                  list,
-                                  videoDetailController,
-                                ),
-                          ],
-                        ),
-                      );
-                    },
+                              if (!widget.isPipMode &&
+                                  plPlayerController.showDmChart &&
+                                  videoDetailController.showDmTrendChart.value)
+                                if (videoDetailController
+                                        .dmTrend
+                                        .value
+                                        ?.dataOrNull
+                                    case final list?)
+                                  buildDmChart(
+                                    primary,
+                                    list,
+                                    videoDetailController,
+                                  ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
 
@@ -3419,6 +3425,28 @@ class _SubtitleSelectPanel extends StatelessWidget {
             ),
           ),
         );
+      },
+    );
+  }
+}
+
+class _ExitProgressFade extends StatelessWidget {
+  const _ExitProgressFade({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final args = ModalRoute.settingsOf(context)?.arguments;
+    final progress = args is Map ? args[videoDetailBackProgressKey] : null;
+    if (progress is! VideoDetailBackProgress) return child;
+    return ListenableBuilder(
+      listenable: progress,
+      child: child,
+      builder: (context, child) {
+        final snapshot = progress.value;
+        final amount = snapshot.hasSourceTarget
+            ? ((snapshot.exitProgress - .35) / .3).clamp(0.0, 1.0)
+            : 0.0;
+        return Opacity(opacity: 1 - amount, child: child);
       },
     );
   }

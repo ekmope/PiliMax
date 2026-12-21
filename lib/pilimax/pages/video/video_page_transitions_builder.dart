@@ -1003,10 +1003,8 @@ class VideoPageExitTransition extends StatelessWidget {
     final media = (player.topLeft * scale + offset) & (player.size * scale);
     // Retire the surrounding page independently of the media transform.
     // In particular a wide list row can be shorter than the scaled player.
-    final vertical = target.layout == VideoTransitionSourceLayout.verticalCard;
-    final remaining = vertical
-        ? (1 - progress) * (1 - _infoProgress(target))
-        : 1 - Curves.easeOut.transform(_interval(progress, 0, 0.58));
+    final remaining =
+        1 - Curves.easeInOut.transform(_interval(progress, .16, .69));
     final clip = Rect.fromLTRB(
       media.left - player.left * scale * remaining,
       media.top - player.top * scale * remaining,
@@ -1039,38 +1037,10 @@ class VideoPageExitTransition extends StatelessWidget {
     );
   }
 
-  // At about 115% of the resting width, start exchanging the detail
-  // content for the source card. Use the fitted endpoint for tall videos.
-  double _infoProgress(VideoReturnTarget target) {
-    if (target.layout != VideoTransitionSourceLayout.verticalCard) {
-      return Curves.easeInOut.transform(_interval(progress, .28, .67));
-    }
-    final player = playerRect!;
-    final cover = target.mediaRect!;
-    final endWidth = math.min(
-      cover.width,
-      cover.height * player.width / player.height,
-    );
-    final travel = player.width - endWidth;
-    if (travel <= 0) {
-      return Curves.easeInOut.transform(_interval(progress, .82, .98));
-    }
-    final start = (1 - .15 * endWidth / travel).clamp(.55, .91).toDouble();
-    return Curves.easeInOut.transform(_interval(progress, start, 1));
-  }
-
   Widget _combinedPageLayer(_VideoExitGeometry geometry) {
-    final target = returnTarget;
     final media = geometry.media;
-    final cover = target?.mediaRect;
-    final title = target?.title;
     final clip = geometry.visibleClipRect;
-    final reveal = media != null && target != null
-        ? _infoProgress(target)
-        : 0.0;
-    final fade = target?.layout == VideoTransitionSourceLayout.verticalCard
-        ? reveal
-        : Curves.easeInOut.transform(_interval(progress, .15, .55));
+    final fade = Curves.easeInOut.transform(_interval(progress, .34, .66));
     // Only the remaining detail pixels below the live video lose alpha.
     // Keep the same widget ancestry during prediction and cancellation.
     final live = ClipRect(
@@ -1110,84 +1080,8 @@ class VideoPageExitTransition extends StatelessWidget {
           ),
         ),
     ];
-    if (target != null &&
-        media != null &&
-        cover != null &&
-        reveal > 0 &&
-        target.layout != VideoTransitionSourceLayout.embedded &&
-        (target.info != null || title != null)) {
-      final row = target.layout == VideoTransitionSourceLayout.horizontalRow;
-      final card = target.rect;
-      final width = row ? card.right - cover.right : card.width;
-      final height = row ? card.height : card.bottom - cover.bottom;
-      if (width > 0 && height > 0) {
-        // Keep source line breaks fixed. Animate paint and clip only.
-        final scale = row ? 1.0 : math.min(1.0, media.width / card.width);
-        final x = row ? media.right : media.center.dx - width * scale / 2;
-        final y = row ? media.center.dy - height / 2 : media.bottom;
-        final available = row ? math.max(0.0, card.right - x) : media.width;
-        final author = target.author;
-        final info =
-            target.info ??
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      title!.text,
-                      style: title.style,
-                      maxLines: title.maxLines ?? 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (author != null && author.isNotEmpty)
-                    Text(author, maxLines: 1, overflow: TextOverflow.ellipsis),
-                ],
-              ),
-            );
-        final panel = ColoredBox(
-          color: target.surface ?? Colors.transparent,
-          child: VideoReturnInfo(child: info),
-        );
-        final rounded = ClipRRect(
-          borderRadius: row
-              ? BorderRadius.only(
-                  topRight: target.borderRadius.topRight,
-                  bottomRight: target.borderRadius.bottomRight,
-                )
-              : BorderRadius.only(
-                  bottomLeft: target.borderRadius.bottomLeft,
-                  bottomRight: target.borderRadius.bottomRight,
-                ),
-          child: panel,
-        );
-        final fixed = OverflowBox(
-          alignment: Alignment.topLeft,
-          minWidth: width,
-          maxWidth: width,
-          minHeight: height,
-          maxHeight: height,
-          child: Transform.scale(
-            scale: scale,
-            alignment: Alignment.topLeft,
-            child: Opacity(opacity: reveal, child: rounded),
-          ),
-        );
-        layers.add(
-          Positioned(
-            left: x,
-            top: y,
-            width: math.min(available, width * scale),
-            height: height * scale,
-            child: IgnorePointer(
-              child: ExcludeSemantics(child: ClipRect(child: fixed)),
-            ),
-          ),
-        );
-      }
-    }
+    // The original metadata is revealed by the shrinking clip. Never paint
+    // a second copy in the moving coordinate system.
     return Opacity(
       opacity: geometry.bodyOpacity,
       child: Stack(fit: StackFit.expand, children: layers),

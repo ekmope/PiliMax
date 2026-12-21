@@ -96,7 +96,6 @@ abstract final class Pref {
         SettingBoxKey.checkDynamic: () => checkDynamic,
         SettingBoxKey.continuePlayInBackground: () => continuePlayInBackground,
         SettingBoxKey.enableHttpRange: () => enableHttpRange,
-        SettingBoxKey.backgroundAudioMode: () => backgroundAudioMode.index,
         SettingBoxKey.continuePlayingPart: () => continuePlayingPart,
         SettingBoxKey.darkVideoPage: () => darkVideoPage,
         SettingBoxKey.defaultShowComment: () => defaultShowComment,

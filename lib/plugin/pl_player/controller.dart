@@ -1,4 +1,5 @@
 import 'package:PiliMax/plugin/pl_player/utils/vod_saving.dart';
+import 'package:PiliMax/plugin/pl_player/utils/live_progress.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_breadcrumbs.dart';
 
 import 'dart:async'
@@ -2318,7 +2319,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     final monitorOnlyAudio = _liveMonitorOnlyAudio;
     if (monitorOnlyAudio == null || monitorOnlyAudio != onlyPlayAudio.value) {
-      _stopLiveStallMonitor();
+      // The room switches mode optimistically. Keep this lease alive until
+      // replacement invalidates it, so failed switches can resume monitoring.
+      _lastLiveActivityAt = DateTime.now();
+      _liveCacheUnderrunSince = null;
       return;
     }
 
@@ -2350,8 +2354,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         _liveAudioProbeUnavailableSince ??= now;
       }
     }
-    final progressed = monitorOnlyAudio ? audioProgressed : mediaProgressed;
-    if (progressed && !cacheStalled && player.state.playing) {
+    if (liveStreamAdvancing(
+      audioOnly: monitorOnlyAudio,
+      playing: player.state.playing,
+      cacheStalled: cacheStalled,
+      mediaAdvanced: mediaProgressed,
+      hasAudioClock: hasReliableAudioProbe,
+      audioAdvanced: audioProgressed,
+    )) {
       _lastLivePlaybackProbe = probe;
       _lastLiveAudioProbe = audioProbe;
       _lastLivePosition = position;
@@ -2400,6 +2410,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         (visible || continuePlayInBackground.value);
 
     _liveRecoveryInFlight = true;
+    CrashBreadcrumbs.record(
+      'live stall audioOnly=$monitorOnlyAudio audioClock=$hasReliableAudioProbe cacheStalled=$cacheStalled epoch=$epoch',
+    );
     _lastLiveActivityAt = now;
     isBuffering.value = true;
     _publishPlaybackState();
@@ -2415,6 +2428,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
     } finally {
       if (identical(_liveRecoveryAttempt, recoveryAttempt)) {
+        CrashBreadcrumbs.record(
+          'live recovery success=$recovered epoch=$epoch',
+        );
         _liveRecoveryAttempt = null;
         if (!recovered) videoPlayerServiceHandler?.endLiveRecovery();
       }

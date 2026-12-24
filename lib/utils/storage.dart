@@ -1,17 +1,18 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:PiliMax/models/model_owner.dart';
-import 'package:PiliMax/models/user/danmaku_rule_adapter.dart';
-import 'package:PiliMax/models/user/info.dart';
-import 'package:PiliMax/utils/accounts.dart';
-import 'package:PiliMax/utils/accounts/account_adapter.dart';
-import 'package:PiliMax/utils/accounts/account_type_adapter.dart';
-import 'package:PiliMax/utils/accounts/cookie_jar_adapter.dart';
-import 'package:PiliMax/utils/path_utils.dart';
-import 'package:PiliMax/utils/set_int_adapter.dart';
-import 'package:PiliMax/utils/storage_pref.dart';
-import 'package:PiliMax/utils/utils.dart';
+import 'package:PiliPlus/models/model_owner.dart';
+import 'package:PiliPlus/models/user/danmaku_rule_adapter.dart';
+import 'package:PiliPlus/models/user/info.dart';
+import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/accounts/account.dart';
+import 'package:PiliPlus/utils/accounts/account_adapter.dart';
+import 'package:PiliPlus/utils/accounts/account_type_adapter.dart';
+import 'package:PiliPlus/utils/accounts/cookie_jar_adapter.dart';
+import 'package:PiliPlus/utils/path_utils.dart';
+import 'package:PiliPlus/utils/set_int_adapter.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/utils.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:path/path.dart' as path;
 
@@ -64,6 +65,12 @@ abstract final class GStorage {
       ).then((res) => watchProgress = res),
     ]);
 
+    for (final account in Accounts.account.values) {
+      account
+        ..cookieJar.setBuvid3()
+        ..refreshTokenIfNeeded();
+    }
+
     if (Pref.saveReply) {
       reply = await Hive.openBox<Uint8List>(
         'reply',
@@ -90,9 +97,11 @@ abstract final class GStorage {
   static Future<List<void>> importAllJsonSettings(
     Map<String, dynamic> map,
   ) {
+    final settingJson = map[setting.name];
+    final videoJson = map[video.name];
     return Future.wait([
-      setting.clear().then((_) => setting.putAll(map[setting.name])),
-      video.clear().then((_) => video.putAll(map[video.name])),
+      setting.clear().whenComplete(() => setting.putAll(settingJson)),
+      video.clear().whenComplete(() => video.putAll(videoJson)),
     ]);
   }
 

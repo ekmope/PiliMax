@@ -1,3 +1,4 @@
+import 'package:PiliMax/pilimax/services/playback/player_diagnostics.dart';
 import 'package:PiliMax/plugin/pl_player/utils/vod_saving.dart';
 import 'package:PiliMax/plugin/pl_player/utils/live_progress.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_breadcrumbs.dart';
@@ -1068,6 +1069,25 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
+  String diagnosticSnapshot() {
+    final p = _videoPlayerController;
+    if (p == null) return 'No native player';
+    final s = p.state;
+    return 'generation=$activeSourceGeneration live=$isLive file=$isFileSource '
+        'onlyAudio=${onlyPlayAudio.value} range=${Pref.enableHttpRange} '
+        'backgroundMode=${Pref.backgroundAudioMode.name} '
+        'temporaryAudio=${_backgroundAudio?.active} restoring=${restoringVideo.value} '
+        'lifecycle=${WidgetsBinding.instance.lifecycleState} '
+        'playing=${s.playing} buffering=${s.buffering} '
+        'position=${s.position.inMilliseconds} duration=${s.duration.inMilliseconds} '
+        'buffer=${s.buffer.inMilliseconds} volume=${s.volume} '
+        'size=${s.width}x${s.height} '
+        'video=${s.track.video.id} audio=${s.track.audio.id} '
+        'videoTracks=${s.tracks.video.map((t) => t.id).take(12).join(",")} '
+        'audioTracks=${s.tracks.audio.map((t) => t.id).take(12).join(",")} '
+        'texture=${_videoController?.id.value} rect=${_videoController?.rect.value}';
+  }
+
   // 添加一个私有构造函数
   AppLifecycleListener? _audioLifecycle;
   BackgroundAudio? _backgroundAudio;
@@ -1159,6 +1179,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   PlPlayerController._() {
+    PlayerDiagnostics.snapshot = () =>
+        _instance?.diagnosticSnapshot() ?? 'No active player';
     if (Platform.isAndroid) {
       final audio = _backgroundAudio = BackgroundAudio(_syncBackgroundTrack);
       _audioLifecycle = AppLifecycleListener(
@@ -2074,6 +2096,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ),
       open: (lease) async {
         assert(!isLive || seekTo == null);
+        PlayerDiagnostics.beginSource();
+        PlayerDiagnostics.record('open start ${diagnosticSnapshot()}');
+        PlayerDiagnostics.record(
+          'source kind=${media.uri.startsWith("edl://") ? "edl" : "direct"} '
+          'host=${Uri.tryParse(primarySource)?.host} '
+          'separateAudio=${dataSource.audioSource?.isNotEmpty == true}',
+        );
+        Timer(const Duration(seconds: 10), () {
+          if (lease.isCurrent(_videoPlayerController)) {
+            PlayerDiagnostics.record('open +10s ${diagnosticSnapshot()}');
+          }
+        });
         await openVod(
           player,
           media,
@@ -2092,6 +2126,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (lease.isCurrent(_videoPlayerController)) {
           applyVideoPictureParameters(player, sourceOnlyPlayAudio);
         }
+        PlayerDiagnostics.record('open returned ${diagnosticSnapshot()}');
         // media-kit reports some native open failures only through its
         // asynchronous error stream instead of completing open with an
         // error. Give queued error delivery a turn before committing.
@@ -2560,7 +2595,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     final player = await Player.create(
       configuration: PlayerConfiguration(
-        logLevel: kDebugMode ? .warn : .error,
+        logLevel: .warn,
         options: opt,
       ),
     );
@@ -3026,22 +3061,24 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         isBuffering.value = buffering;
         _publishPlaybackState();
       }),
-      if (kDebugMode)
-        stream.log.listen(((PlayerLog log) {
-          if (!isCurrent()) return;
-          final safePrefix = PlPlayerSourceErrorPolicy.sanitize(log.prefix);
-          final safeText = PlPlayerSourceErrorPolicy.sanitize(log.text);
-          if (log.level == 'error' || log.level == 'fatal') {
-            Utils.reportError(
-              '${log.level}: $safePrefix: $safeText\n${player.state.playlist}',
-              null,
-            );
-          } else {
-            debugPrint('${log.level}: $safePrefix: $safeText');
-          }
-        })),
+      stream.log.listen((PlayerLog log) {
+        if (!sourceLease.isCurrent(_videoPlayerController)) return;
+        if (log.level == 'error' ||
+            log.level == 'fatal' ||
+            log.level == 'warn') {
+          PlayerDiagnostics.record(
+            'native ${log.level} '
+            '${PlPlayerSourceErrorPolicy.sanitize(log.prefix)} '
+            '${PlPlayerSourceErrorPolicy.sanitize(log.text)}',
+            native: true,
+          );
+        }
+      }),
       stream.error.listen((String event) {
         if (!sourceLease.isCurrent(_videoPlayerController)) return;
+        PlayerDiagnostics.record(
+          'error ${PlPlayerSourceErrorPolicy.sanitize(event)} ${diagnosticSnapshot()}',
+        );
         if (!isCurrent()) {
           onOpeningError?.call(event);
           return;

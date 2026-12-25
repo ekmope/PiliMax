@@ -1,4 +1,5 @@
 import 'package:PiliMax/pilimax/pages/video/video_detail_back_progress.dart';
+import 'package:PiliMax/pilimax/services/playback/player_diagnostics.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -3043,6 +3044,8 @@ class _StableVideoSurfaceState extends State<_StableVideoSurface> {
   bool _nativeFirstFrameReady = false;
   bool _sourcePlaybackReady = false;
   bool _firstFrameReady = false;
+  DateTime _diagnosticWaitStarted = DateTime.now();
+  bool _diagnosticWaitReported = false;
   // Once a real surface has been exposed, keep using it as the visual
   // fallback while playback is paused/rebuffering or the viewport relayouts.
   // The flag is cleared only when the controller/source identity changes.
@@ -3094,6 +3097,8 @@ class _StableVideoSurfaceState extends State<_StableVideoSurface> {
     _sourcePlaybackReady = !widget.requireFirstFrame;
     _firstFrameReady = _nativeFirstFrameReady && _sourcePlaybackReady;
     _hasShownSurface = false;
+    _diagnosticWaitStarted = DateTime.now();
+    _diagnosticWaitReported = false;
     _resetStability(notify: false);
 
     void onGeometryChanged() => _scheduleCheck();
@@ -3280,6 +3285,22 @@ class _StableVideoSurfaceState extends State<_StableVideoSurface> {
           (controller.player.state.playing &&
               !controller.player.state.buffering);
       if (!geometryReady || !playbackReady || !_firstFrameReady) {
+        final state = controller.player.state;
+        if (!state.playing || state.track.video.id == 'no') {
+          _diagnosticWaitStarted = DateTime.now();
+        } else if (!_hasShownSurface &&
+            !_diagnosticWaitReported &&
+            DateTime.now().difference(_diagnosticWaitStarted).inSeconds >= 10) {
+          _diagnosticWaitReported = true;
+          PlayerDiagnostics.record(
+            'surface wait >=10s geometry=$geometryReady playback=$playbackReady '
+            'firstFrame=$_firstFrameReady generation=${widget.sourceGeneration} '
+            'revision=${widget.sourceRevision} texture=$textureId rect=$rect '
+            'size=${width}x$height playing=${state.playing} '
+            'buffering=${state.buffering} video=${state.track.video.id} '
+            'audio=${state.track.audio.id} position=${state.position.inMilliseconds}',
+          );
+        }
         _resetStability(preserveSurface: _hasShownSurface);
         return;
       }
@@ -3305,6 +3326,10 @@ class _StableVideoSurfaceState extends State<_StableVideoSurface> {
       final requiredStableFrames = _hasShownSurface ? _stableFrameCount : 1;
       if (_stableFrames >= requiredStableFrames && !_surfaceReady) {
         _hasShownSurface = true;
+        PlayerDiagnostics.record(
+          'surface ready generation=${widget.sourceGeneration} '
+          'revision=${widget.sourceRevision} texture=$textureId size=${width}x$height',
+        );
         setState(() => _surfaceReady = true);
         _stopProbeTimer();
       }

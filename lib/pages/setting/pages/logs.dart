@@ -1,3 +1,4 @@
+import 'package:PiliMax/pilimax/services/playback/player_diagnostics.dart';
 import 'package:PiliMax/pilimax/pages/setting/pages/crash_report.dart';
 import 'package:PiliMax/pilimax/services/crash/native_crash_bridge.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_reporter.dart';
@@ -229,6 +230,7 @@ class _LogsPageState extends State<LogsPage>
           ? await RouteRestoreService.exportStartupDiagnostics()
           : '';
       final output = [
+        PlayerDiagnostics.exportText(),
         if (full) stats,
         if (extra.isNotEmpty) extra,
         for (final e in list)

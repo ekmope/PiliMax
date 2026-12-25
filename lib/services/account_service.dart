@@ -1,6 +1,6 @@
 import 'dart:async' show StreamSubscription;
 
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:get/get.dart';
 
 class AccountService extends GetxService {

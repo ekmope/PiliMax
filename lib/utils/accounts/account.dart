@@ -1,18 +1,18 @@
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:PiliPlus/common/constants.dart';
-import 'package:PiliPlus/http/init.dart';
-import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/http/refresh.dart';
-import 'package:PiliPlus/models/common/account_type.dart';
-import 'package:PiliPlus/services/logger.dart' show logger;
-import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/accounts/grpc_headers.dart';
-import 'package:PiliPlus/utils/id_utils.dart';
-import 'package:PiliPlus/utils/login_utils.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliMax/common/constants.dart';
+import 'package:PiliMax/http/init.dart';
+import 'package:PiliMax/http/loading_state.dart';
+import 'package:PiliMax/http/refresh.dart';
+import 'package:PiliMax/models/common/account_type.dart';
+import 'package:PiliMax/services/logger.dart' show logger;
+import 'package:PiliMax/utils/accounts.dart';
+import 'package:PiliMax/utils/accounts/grpc_headers.dart';
+import 'package:PiliMax/utils/id_utils.dart';
+import 'package:PiliMax/utils/login_utils.dart';
+import 'package:PiliMax/utils/storage.dart';
+import 'package:PiliMax/utils/storage_key.dart';
+import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart' show Options;
 import 'package:flutter/foundation.dart' show kDebugMode;

@@ -8,9 +8,12 @@ abstract final class PlayerDiagnostics {
   static String Function()? snapshot;
   static String? _lastEvent;
   static int _nativeEvents = 0;
+  static void Function(String)? persistFailure;
+  static bool _failurePersisted = false;
 
   static void beginSource() {
     _nativeEvents = 0;
+    _failurePersisted = false;
     _lastEvent = null;
   }
 
@@ -23,6 +26,16 @@ abstract final class PlayerDiagnostics {
     if (native) _nativeEvents++;
     if (_events.length >= 100) _events.removeFirst();
     _events.add('${DateTime.now().toIso8601String()} $bounded');
+    if (!_failurePersisted &&
+        (bounded.contains('No video or audio streams selected') ||
+            bounded.contains('surface wait >=10s'))) {
+      _failurePersisted = true;
+      try {
+        persistFailure?.call(exportText());
+      } catch (_) {
+        // Diagnostics must not interrupt playback.
+      }
+    }
   }
 
   static String exportText() {

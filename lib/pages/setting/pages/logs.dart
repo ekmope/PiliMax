@@ -467,6 +467,20 @@ class _LogsPageState extends State<LogsPage>
         top: false,
         child: Column(
           children: [
+            ExpansionTile(
+              title: const Text('本次播放器诊断（含无错误记录的状态）'),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: SizedBox(
+                    height: 180,
+                    child: SingleChildScrollView(
+                      child: SelectableText(PlayerDiagnostics.exportText()),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             if (kind.isNotEmpty)
               InputChip(label: Text(kind), onDeleted: () => action('filter')),
             if (stats.contains('失败') || stats.contains('归档损坏'))

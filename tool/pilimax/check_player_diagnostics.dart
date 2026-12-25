@@ -22,6 +22,15 @@ void main() {
   check(!output.contains('secret-marker'), 'URL secret leaked');
   check(output.contains('snapshot unavailable'), 'Snapshot failure escaped');
   check(output.split('\n').length <= 102, 'History limit exceeded');
+  var failures = 0;
+  PlayerDiagnostics.persistFailure = (_) => failures++;
+  PlayerDiagnostics.beginSource();
+  PlayerDiagnostics.record('native fatal No video or audio streams selected.');
+  PlayerDiagnostics.record('surface wait >=10s');
+  check(failures == 1, 'Failure persistence must be bounded per source');
+  PlayerDiagnostics.beginSource();
+  PlayerDiagnostics.record('surface wait >=10s');
+  check(failures == 2, 'New source failure was lost');
   // ignore: avoid_print
   print('Player diagnostics checks passed');
 }

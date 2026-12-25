@@ -1,4 +1,5 @@
 import 'package:PiliMax/pilimax/services/playback/player_diagnostics.dart';
+import 'package:PiliMax/pilimax/services/crash/crash_reporter.dart';
 import 'package:PiliMax/plugin/pl_player/utils/vod_saving.dart';
 import 'package:PiliMax/plugin/pl_player/utils/live_progress.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_breadcrumbs.dart';
@@ -1179,6 +1180,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   PlPlayerController._() {
+    PlayerDiagnostics.persistFailure = (text) {
+      CrashReporter.recordErrorSync(
+        StateError(text),
+        StackTrace.current,
+        module: 'player',
+        operation: 'open_or_surface',
+        reason: 'playback_unavailable',
+      );
+    };
     PlayerDiagnostics.snapshot = () =>
         _instance?.diagnosticSnapshot() ?? 'No active player';
     if (Platform.isAndroid) {
@@ -3079,6 +3089,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         PlayerDiagnostics.record(
           'error ${PlPlayerSourceErrorPolicy.sanitize(event)} ${diagnosticSnapshot()}',
         );
+        if (!isLive && event.contains('No video or audio streams selected')) {
+          unawaited(_failOpeningRetry(sourceLease));
+          return;
+        }
         if (!isCurrent()) {
           onOpeningError?.call(event);
           return;

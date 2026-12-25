@@ -1,3 +1,4 @@
+import 'package:PiliMax/pilimax/services/playback/cdn_endpoint.dart';
 import 'package:PiliMax/models/common/video/base_quality.dart';
 import 'package:PiliMax/models/common/video/cdn_type.dart';
 import 'package:PiliMax/models/common/video/video_decode_type.dart';
@@ -119,13 +120,13 @@ abstract final class VideoUtils {
           mcdnUpgcxcode = url;
         } else {
           if (customHost != null) {
-            return uri.replace(host: customHost).toString();
+            return replaceCdnEndpoint(uri, customHost);
           }
           if (defaultCDNService == CDNService.backupUrl ||
               (isAudio && disableAudioCDN)) {
             return url;
           }
-          return uri.replace(host: defaultCDNService.host).toString();
+          return replaceCdnEndpoint(uri, defaultCDNService.host);
         }
       }
 
@@ -160,11 +161,12 @@ abstract final class VideoUtils {
     if (mcdnUpgcxcode != null) {
       final uri = Uri.parse(mcdnUpgcxcode);
       if (customHost != null && _isReplaceableMediaHost(uri.host)) {
-        return uri.replace(host: customHost).toString();
+        return replaceCdnEndpoint(uri, customHost);
       }
-      return uri
-          .replace(host: defaultCDNService.host ?? CDNService.ali.host)
-          .toString();
+      return replaceCdnEndpoint(
+        uri,
+        defaultCDNService.host ?? CDNService.ali.host,
+      );
     }
     return mcdnTf == null
         ? last

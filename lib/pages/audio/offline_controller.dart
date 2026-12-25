@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart'
+import 'package:PiliMax/models_new/download/bili_download_entry_info.dart'
     show BiliDownloadEntryInfo;
-import 'package:PiliPlus/pages/audio/base_controller.dart';
-import 'package:PiliPlus/pages/download/download/controller.dart';
-import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
-import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
-import 'package:PiliPlus/services/service_locator.dart';
+import 'package:PiliMax/pages/audio/base_controller.dart';
+import 'package:PiliMax/pages/download/download/controller.dart';
+import 'package:PiliMax/pages/sponsor_block/block_mixin.dart';
+import 'package:PiliMax/plugin/pl_player/models/data_source.dart';
+import 'package:PiliMax/services/service_locator.dart';
 import 'package:get/get.dart';
 
 class OfflineAudioController extends GetxController

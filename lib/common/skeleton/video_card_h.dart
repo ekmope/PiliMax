@@ -33,34 +33,19 @@ class VideoCardHSkeleton extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        color: color,
-                        width: 200,
-                        height: 11,
-                        margin: const EdgeInsets.only(bottom: 5),
+                      Flexible(
+                        child: Container(
+                          color: color,
+                          width: 40,
+                          height: 13,
+                        ),
                       ),
-                      Container(
-                        color: color,
-                        width: 150,
-                        height: 13,
-                      ),
-                      const Spacer(),
-                      Container(
-                        color: color,
-                        width: 100,
-                        height: 13,
-                        margin: const EdgeInsets.only(bottom: 5),
-                      ),
-                      Row(
-                        children: [
-                          Container(
-                            color: color,
-                            width: 40,
-                            height: 13,
-                            margin: const EdgeInsets.only(right: 8),
-                          ),
-                          Container(color: color, width: 40, height: 13),
-                        ],
+                      Flexible(
+                        child: Container(
+                          color: color,
+                          width: 40,
+                          height: 13,
+                        ),
                       ),
                     ],
                   ),

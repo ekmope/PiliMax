@@ -29,6 +29,8 @@ import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 List<SettingsModel> get playSettings => [
+ SwitchModel(title: '双指双击开关弹幕', subtitle: '双指连续轻点两次切换弹幕显示，重启播放器生效',
+ setKey: SettingBoxKey.enableTwoFingerDoubleTapDm),
   NormalModel(
     title: '播放器顶部工具栏项目',
     subtitle: '分别设置视频、直播在全屏与非全屏时显示的操作按钮',

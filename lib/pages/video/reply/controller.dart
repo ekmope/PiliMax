@@ -102,6 +102,8 @@ class VideoReplyController extends ReplyController<MainListReply>
     offset: nextOffset,
   );
 
+  bool _resourcesDisposed = false;
+
   @override
   void onClose() {
     if (kDebugMode) {
@@ -112,6 +114,8 @@ class VideoReplyController extends ReplyController<MainListReply>
     if (isEnteringPip) {
       return;
     }
+    if (_resourcesDisposed) return;
+    _resourcesDisposed = true;
     super.onClose();
   }
 }

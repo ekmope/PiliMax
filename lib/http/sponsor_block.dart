@@ -261,7 +261,7 @@ abstract final class SponsorBlock {
                   segment is! List ||
                   segment.length < 2 ||
                   segment.any((value) => value is! num) ||
-                  !SegmentType.values.any((type) => type.name == category)) {
+                  SegmentType.resolveCategory(category) == null) {
                 continue;
               }
               parsed.add(SegmentItemModel.fromJson(data));

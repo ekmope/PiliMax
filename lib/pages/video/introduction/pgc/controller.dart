@@ -74,12 +74,16 @@ class PgcIntroController extends CommonIntroController {
   // Whether the current video page is entering the in-app PiP overlay.
   bool isEnteringPip = false;
 
+  bool _resourcesDisposed = false;
+
   @override
   void onClose() {
     if (isEnteringPip) {
       cancelTimer();
       return;
     }
+    if (_resourcesDisposed) return;
+    _resourcesDisposed = true;
     _seasonController?.dispose();
     _seasonController = null;
     super.onClose();

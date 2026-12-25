@@ -3378,8 +3378,10 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       hasIntro: !videoDetailController.isFileSource,
       readRatio: () => Pref.videoPaneRatio,
       saveRatio: Pref.saveVideoPaneRatio,
+      readShowDragHandle: () => Pref.videoPaneShowDragHandle,
+      saveShowDragHandle: Pref.saveVideoPaneShowDragHandle,
       onSaveError: () => SmartDialog.showToast('页面比例保存失败，请重试'),
-      builder: (width, size) => _buildLandscapePanes(
+      builder: (width, size, highlightRightPane) => _buildLandscapePanes(
         isFullScreen: isFullScreen,
         width: width,
         size: size,
@@ -5116,7 +5118,9 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     if (Platform.isAndroid && !videoDetailController.setSystemBrightness) {
       ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
     }
-    PlPlayerController.setPlayCallBack(null);
+    if (videoDetailController.isCurrentPlayerSource) {
+      PlPlayerController.setPlayCallBack(null);
+    }
     videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
     plPlayerController ??= videoDetailController.plPlayerController;
     if (plPlayerController != null) {
@@ -5127,8 +5131,10 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
               plPlayerController!.videoPlayerController?.state.duration,
         );
       if (mounted) {
-        plPlayerController!.pause();
-        videoDetailController.playerStatus = PlayerStatus.paused;
+        if (videoDetailController.isCurrentPlayerSource) {
+          plPlayerController!.pause();
+          videoDetailController.playerStatus = PlayerStatus.paused;
+        }
       } else {
         plPlayerController!.dispose();
       }

@@ -5,6 +5,7 @@ import 'package:PiliMax/common/widgets/button/icon_button.dart';
 import 'package:PiliMax/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliMax/pilimax/utils/app_font.dart';
 import 'package:PiliMax/pilimax/utils/custom_font_manager.dart';
+import 'package:PiliMax/pages/setting/widgets/searchable_picker.dart';
 import 'package:PiliMax/utils/extension/box_ext.dart';
 import 'package:PiliMax/utils/extension/get_ext.dart';
 import 'package:PiliMax/utils/extension/num_ext.dart';
@@ -284,6 +285,24 @@ final class _FontSettingPageState extends State<FontSettingPage> {
     }
   }
 
+  Future<void> _showFontPicker() async {
+    final result = await showSearchablePicker<String>(
+      context: context, title: '选择字体',
+      selectedValue: _selectedFont ?? '',
+      items: [
+        const SearchablePickerItem(value: '', label: '系统默认'),
+        for (final font in AppFont.fonts)
+          SearchablePickerItem(value: font.fontFamily, label: font.displayName),
+        for (final font in _fonts) SearchablePickerItem(value: font, label: font),
+      ],
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _selectedFont = result.isEmpty ? null : result;
+      _selectedCustom = AppFont.isCustomFont(_selectedFont);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final importedFonts = AppFont.fonts;
@@ -365,7 +384,7 @@ final class _FontSettingPageState extends State<FontSettingPage> {
                     ),
                     child: GestureDetector(
                       behavior: HitTestBehavior.translucent,
-                      onTap: _scrollController.jumpToTop,
+                      onTap: _saving ? null : _showFontPicker,
                       child: Row(
                         children: [
                           const Text(

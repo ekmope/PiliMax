@@ -196,11 +196,12 @@ class PipOverlayService {
       ..cancelBlockListener();
 
     if (player != null) {
+      final ownsSource = controller.isCurrentPlayerSource;
       controller.makeHeartBeat();
       if (disposePlayer) {
         videoPlayerServiceHandler?.onVideoDetailDispose(controller.heroTag);
         player.dispose();
-      } else {
+      } else if (ownsSource) {
         player.pause();
       }
     }
@@ -305,15 +306,17 @@ class PipOverlayService {
       ),
     );
 
+    final pendingEntry = _overlayEntry;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!isInPipMode || !identical(_overlayEntry, pendingEntry)) return;
       try {
         final overlayContext = Get.overlayContext ?? context;
-        Overlay.of(overlayContext).insert(_overlayEntry!);
+        Overlay.of(overlayContext).insert(pendingEntry!);
         onOverlayInserted?.call();
 
         // 允许应用内小窗继续使用 Auto-PiP 手势
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!isInPipMode) return;
+          if (!isInPipMode || !identical(_overlayEntry, pendingEntry)) return;
           _setSystemAutoPipEnabled(plPlayerController, true);
         });
       } catch (e) {
@@ -368,9 +371,13 @@ class PipOverlayService {
     // 否则会触发 Obx rebuild 导致 "setState during build" 错误。
     // 延迟到当前帧结束后再更新。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      isNativePip = false;
+      if (!isInPipMode) isNativePip = false;
     });
 
+    final retiredOwner = _savedController;
+    final retiredAdditional = Map<String, dynamic>.from(_savedControllers);
+    final ownsSource = retiredOwner is VideoDetailController &&
+        retiredOwner.isCurrentPlayerSource;
     final closeCallback = callOnClose ? _onCloseCallback : null;
     final playerController = _savedPlayerController;
     // 静态引用即将被清空，释放 owner 所需的引用必须在此捕获
@@ -390,10 +397,10 @@ class PipOverlayService {
     // TabController/ScrollController 仍会被旧页面再次使用。
     // 若 controller 已由 GetX 关闭，页面已离栈，此时再执行完整清理。
     if (shouldResetState && _savedController is VideoDetailController) {
-      final ctrl = (_savedController as VideoDetailController)
+      (_savedController as VideoDetailController)
         ..isEnteringPip = false
         ..cancelBlockListener();
-      if (ctrl.isClosed) {}
+      // Closed GetX owners are finalized after the overlay is detached.
       for (final controller in _savedControllers.values) {
         _setEnteringPipFlag(controller, false);
       }
@@ -413,7 +420,7 @@ class PipOverlayService {
     _setSystemAutoPipEnabled(playerController, keepAutoPip);
 
     // 如果需要清理，先停止播放器
-    if (callOnClose && playerController != null) {
+    if (callOnClose && ownsSource && playerController != null) {
       try {
         // 停止播放但不 dispose，因为其他地方可能还在使用
         playerController.pause();
@@ -444,6 +451,16 @@ class PipOverlayService {
         );
       }
       closeCallback?.call();
+      if (shouldResetState) {
+        if (retiredOwner is VideoDetailController && retiredOwner.isClosed) {
+          retiredOwner.onClose();
+        }
+        for (final dynamic controller in retiredAdditional.values) {
+          if (controller is GetxController && controller.isClosed) {
+            controller.onClose();
+          }
+        }
+      }
     }
 
     if (immediate) {
@@ -839,10 +856,10 @@ class _PipWidgetState extends State<PipWidget>
 
       // 系统 PiP 的 MediaQuery 尺寸属于系统小窗，不能用于更新应用内小窗
       // 的缩放和位置记忆；只有离开系统 PiP 后才执行这些计算。
-      final viewportScale = _clampScale(_scale, screenSize);
+      final viewportScale = _clampScale(PipWindowMemory.scale, screenSize);
       if (viewportScale != _scale) {
         _scale = viewportScale;
-        PipWindowMemory.scale = _scale;
+
       }
 
       _left ??= (PipWindowMemory.position?.dx ?? screenSize.width - _width - 16)

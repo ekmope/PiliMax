@@ -65,7 +65,7 @@ class _PlDanmakuState extends State<PlDanmaku> {
       if (widget.isFileSource) {
         _plDanmakuController.initFileDmIfNeeded();
       } else {
-        _plDanmakuController.queryDanmaku(
+        _plDanmakuController.scheduleInitialSegment(
           DmUtils.calcSegment(playerController.positionInMilliseconds),
         );
       }

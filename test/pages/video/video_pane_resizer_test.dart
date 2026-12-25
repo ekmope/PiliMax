@@ -128,7 +128,7 @@ void main() {
           body: StatefulBuilder(
             builder: (context, setState) {
               updateHost = setState;
-              return VideoPaneResizer(
+              return VideoPaneResizer(readShowDragHandle: () => false, saveShowDragHandle: (_) async {},
                 key: paneKey,
                 enabled: enabled,
                 automaticWidth: 975,
@@ -137,7 +137,7 @@ void main() {
                 readRatio: () => stored,
                 saveRatio: (ratio) => save(ratio),
                 onSaveError: () => errors++,
-                builder: (width, size) {
+                builder: (width, size, highlightRightPane) {
                   leftWidth = width;
                   return Row(
                     children: [

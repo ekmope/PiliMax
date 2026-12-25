@@ -74,6 +74,9 @@ mixin BlockConfigMixin {
 mixin BlockMixin on GetxController {
   int? _lastBlockPos;
   int? _startAnchorMs;
+  int? _pendingServerSkipTargetMs;
+  int? _pendingServerSkipStartMs;
+  final Set<SegmentModel> _handledInside = Set<SegmentModel>.identity();
   BlockConfigMixin get blockConfig;
   StreamSubscription<Duration>? _blockListener;
   StreamSubscription<Duration>? get blockListener => _blockListener;
@@ -234,7 +237,7 @@ mixin BlockMixin on GetxController {
       final skipWhenSeekIntoSegment = blockConfig.blockSkipWhenSeekIntoSegment;
       _blockListener = player?.stream.position.listen((position) {
         if (!isBlockSourceCurrent || !canAutoSkip) return;
-        int currentPos = position.inSeconds;
+        final currentPos = position.inMilliseconds;
         // 播放器产生真实非零位置时，说明续播 seek 已落地，锚点不再需要。
         if (currentPos > 0) {
           _startAnchorMs = null;
@@ -244,16 +247,28 @@ mixin BlockMixin on GetxController {
         if (currentPos == 0 && (_startAnchorMs ?? 0) > 0) return;
         if (currentPos != _lastBlockPos) {
           _lastBlockPos = currentPos;
-          final msPos = currentPos * 1000;
+          final msPos = currentPos;
+          if (_pendingServerSkipTargetMs case final target?) {
+            if (msPos >= target || msPos < (_pendingServerSkipStartMs ?? 0)) {
+              _pendingServerSkipTargetMs = null;
+              _pendingServerSkipStartMs = null;
+            } else {
+              return;
+            }
+          }
+          _handledInside.removeWhere((item) => !item.segment.contains(msPos));
           for (SegmentModel item in _segmentList) {
             // if (kDebugMode) {
             //   debugPrint(
             //       '${position.inSeconds},,${item.segment.first},,${item.segment.second},,${item.skipType.name},,${item.hasSkipped}');
             // }
-            if ((msPos <= item.segment.$1 && item.segment.$1 <= msPos + 1000) ||
-                (skipWhenSeekIntoSegment && item.segment.contains(msPos))) {
+            if (item.segment.isEq || _handledInside.contains(item)) continue;
+            if (item.segment.contains(msPos) &&
+                (skipWhenSeekIntoSegment ||
+                 msPos - item.segment.$1 <= (1000 * (player?.state.rate ?? 1)).round())) {
               switch (item.skipType) {
                 case SkipType.alwaysSkip:
+                  _handledInside.add(item);
                   onSkip(
                     item,
                     isSeek: false,
@@ -296,9 +311,13 @@ mixin BlockMixin on GetxController {
         _segmentList.addAll(
           list
               .where(
-                (item) =>
-                    blockConfig.enableList.contains(item.category) &&
-                    item.segment[1] >= item.segment[0],
+                (item) {
+                  final resolved = SegmentType.resolveCategory(item.category);
+                  return resolved != null &&
+                      blockConfig.enableList.contains(resolved.type.name) &&
+                      item.segment.length == 2 &&
+                      item.segment[1] >= item.segment[0];
+                },
               )
               .map((item) {
                 final segmentModel = SegmentModel.fromItemModel(
@@ -307,7 +326,7 @@ mixin BlockMixin on GetxController {
                 );
                 if (segmentModel.segment == const (0, 0)) {
                   videoLabel?.value +=
-                      '${videoLabel!.value.isNotEmpty ? '/' : ''}${segmentModel.segmentType.title}';
+                      '${videoLabel!.value.isNotEmpty ? '/' : ''}${segmentModel.displayTitle}';
                 }
 
                 if (_blockListener == null &&
@@ -598,7 +617,7 @@ mixin BlockMixin on GetxController {
       _showBlockToast(
         item is LocalAdSegment
             ? '已跳过疑似广告'
-            : '已跳过${item.segmentType.shortTitle}片段',
+            : '已跳过${item.shortTitle}片段',
       );
     }
     if (item is! LocalAdSegment && isBlock && Pref.blockTrack) {
@@ -627,8 +646,34 @@ mixin BlockMixin on GetxController {
         }
         localAd.hasSkipped = true;
       }
+      var targetMs = item.segment.$2;
+      if (localAd == null && skipSource == BlockSkipSource.automatic) {
+        final handled = <SegmentModel>[item];
+        var extended = true;
+        while (extended) {
+          extended = false;
+          for (final next in _segmentList) {
+            if (handled.contains(next) || next.segment.isEq ||
+                next.segment.$1 > targetMs || next.segment.$2 <= item.segment.$1) continue;
+            if (next.skipType == SkipType.alwaysSkip ||
+                (next.skipType == SkipType.skipOnce && !next.hasSkipped)) {
+              handled.add(next);
+              next.hasSkipped = true;
+              _handledInside.add(next);
+              if (next.segment.$2 > targetMs) { targetMs = next.segment.$2; extended = true; }
+            }
+          }
+        }
+        _pendingServerSkipStartMs = item.segment.$1;
+
+      }
+      final durationMs = player?.state.duration.inMilliseconds ?? 0;
+      if (durationMs > 0) targetMs = targetMs.clamp(0, math.max(0, durationMs - 1));
+      if (localAd == null && skipSource == BlockSkipSource.automatic) {
+        _pendingServerSkipTargetMs = targetMs;
+      }
       await seekTo(
-        Duration(milliseconds: item.segment.$2),
+        Duration(milliseconds: targetMs),
         isSeek: isSeek,
         skipSource: skipSource,
       );
@@ -636,12 +681,15 @@ mixin BlockMixin on GetxController {
       if (isSkip) {
         _skipToast(item);
       } else {
-        _showBlockToast('已跳至${item.segmentType.shortTitle}');
+        _showBlockToast('已跳至${item.shortTitle}');
       }
     } catch (e) {
       if (kDebugMode) debugPrint('failed to skip: $e');
       if (isSkip) {
-        _showBlockToast('${item.segmentType.shortTitle}片段跳过失败');
+        _pendingServerSkipTargetMs = null;
+        _pendingServerSkipStartMs = null;
+        _handledInside.remove(item);
+        _showBlockToast('${item.shortTitle}片段跳过失败');
       } else {
         _showBlockToast('跳转失败');
       }
@@ -848,6 +896,9 @@ mixin BlockMixin on GetxController {
   void resetBlock({bool keepLocalAds = false}) {
     _cancelServerBlockListener();
     _lastBlockPos = null;
+    _pendingServerSkipTargetMs = null;
+    _pendingServerSkipStartMs = null;
+    _handledInside.clear();
     videoLabel?.value = '';
     _segmentList.clear();
     _serverSegmentDurationMs = null;

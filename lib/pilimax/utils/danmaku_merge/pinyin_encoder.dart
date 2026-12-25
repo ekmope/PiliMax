@@ -4,80 +4,193 @@
 
 import 'dart:collection';
 import 'dart:io' show File;
+import 'dart:typed_data';
 
 class DanmakuPinyinEncoder {
-  DanmakuPinyinEncoder._(this._loader);
+  // The dictionary is parsed eagerly into a flat BMP CJK lookup table
+  // (0x4E00..0x9FFF) without RegExp so both startup and hot-loop encoding stay
+  // fast and allocation-free.
+  DanmakuPinyinEncoder.withDictionaryContent(String content) {
+    _load(content);
+  }
+
+  DanmakuPinyinEncoder.empty();
+
+  factory DanmakuPinyinEncoder.fromFileSystem() {
+    return DanmakuPinyinEncoder.withDictionaryContent(
+      File(_assetPath).readAsStringSync(),
+    );
+  }
 
   static const String _assetPath = 'assets/danmaku_merge/pinyin_dict.txt';
   static const int _tokenBase = 0xE000;
+  static const int _cjkStart = 0x4E00;
+  static const int _cjkEnd = 0x9FFF;
+  static const int _cjkSpan = _cjkEnd - _cjkStart + 1;
 
   static String get assetPath => _assetPath;
 
-  factory DanmakuPinyinEncoder.withLoader(
-    Future<String> Function(String path) loader,
-  ) {
-    return DanmakuPinyinEncoder._(loader);
+  // Packed entry per CJK code point: (secondary << 8) | primary. 0 means unmapped.
+  final Uint16List _cjkTable = Uint16List(_cjkSpan);
+  // Fallback for any code point outside [_cjkStart, _cjkEnd].
+  HashMap<int, int>? _extraDict;
+
+  int lookupPacked(int rune) {
+    final offset = rune - _cjkStart;
+    if (offset >= 0 && offset < _cjkSpan) {
+      return _cjkTable[offset];
+    }
+    return _extraDict?[rune] ?? 0;
   }
 
-  factory DanmakuPinyinEncoder.fromFileSystem() {
-    return DanmakuPinyinEncoder._((path) => File(path).readAsString());
+  /// Appends pinyin tokens for [rune] into [out] starting at [writeIndex],
+  /// returning the new write index.
+  int writeRuneTokens(int rune, List<int> out, int writeIndex) {
+    final packed = lookupPacked(rune);
+    if (packed != 0) {
+      out[writeIndex++] = _tokenBase + (packed & 0xFF);
+      final secondary = packed >> 8;
+      if (secondary != 0) {
+        out[writeIndex++] = _tokenBase + secondary;
+      }
+      return writeIndex;
+    }
+    if (rune >= 0x41 && rune <= 0x5A) {
+      out[writeIndex++] = rune + 32;
+    } else {
+      out[writeIndex++] = rune;
+    }
+    return writeIndex;
   }
 
-  factory DanmakuPinyinEncoder.withDictionaryContent(String content) {
-    return DanmakuPinyinEncoder._((_) async => content);
+  List<int> encode(String text) {
+    if (text.isEmpty) {
+      return const <int>[];
+    }
+    final tokens = <int>[];
+    for (final rune in text.runes) {
+      final packed = lookupPacked(rune);
+      if (packed != 0) {
+        tokens.add(_tokenBase + (packed & 0xFF));
+        final secondary = packed >> 8;
+        if (secondary != 0) {
+          tokens.add(_tokenBase + secondary);
+        }
+      } else if (rune >= 0x41 && rune <= 0x5A) {
+        tokens.add(rune + 32);
+      } else {
+        tokens.add(rune);
+      }
+    }
+    return tokens;
   }
 
-  final Map<String, List<int>> _cache = <String, List<int>>{};
-  final Map<int, List<int>> _dict = HashMap<int, List<int>>();
-  final Future<String> Function(String path) _loader;
-  Future<void>? _loading;
+  void _load(String content) {
+    // Hand-rolled scanner for `{0xXXXX, {P, S}},` lines — avoids 6,763 RegExp
+    // matches, substring allocations, and per-entry List allocations.
+    final len = content.length;
+    var i = 0;
+    while (i < len) {
+      // Find opening '{' of line entry.
+      while (i < len && content.codeUnitAt(i) != 0x7B) {
+        i++;
+      }
+      if (i + 3 >= len) {
+        break;
+      }
+      // Expect "0x" or "0X".
+      if (content.codeUnitAt(i + 1) != 0x30 ||
+          (content.codeUnitAt(i + 2) != 0x78 &&
+              content.codeUnitAt(i + 2) != 0x58)) {
+        // Advance to next line.
+        while (i < len && content.codeUnitAt(i) != 0x0A) {
+          i++;
+        }
+        continue;
+      }
+      i += 3;
 
-  Future<void> ensureLoaded() {
-    return _loading ??= _load();
-  }
+      var codePoint = 0;
+      var hexDigits = 0;
+      while (i < len) {
+        final d = _hexValue(content.codeUnitAt(i));
+        if (d < 0) {
+          break;
+        }
+        codePoint = (codePoint << 4) | d;
+        hexDigits++;
+        i++;
+      }
+      if (hexDigits == 0) {
+        while (i < len && content.codeUnitAt(i) != 0x0A) {
+          i++;
+        }
+        continue;
+      }
 
-  Future<List<int>> encode(String text) async {
-    await ensureLoaded();
-    return _cache.putIfAbsent(text, () {
-      // Adapted from pakku's pinyin token strategy: map Hanzi to lightweight
-      // private-use tokens and lowercase ASCII for mixed-language matching.
-      final tokens = <int>[];
-      for (final rune in text.runes) {
-        final mapped = _dict[rune];
-        if (mapped != null) {
-          tokens.addAll(mapped);
+      // Advance to inner '{' before primary.
+      while (i < len && content.codeUnitAt(i) != 0x7B && content.codeUnitAt(i) != 0x0A) {
+        i++;
+      }
+      if (i >= len || content.codeUnitAt(i) != 0x7B) {
+        continue;
+      }
+      i++; // skip '{'
+
+      // Parse primary decimal.
+      while (i < len && content.codeUnitAt(i) == 0x20) {
+        i++;
+      }
+      var primary = 0;
+      var pDigits = 0;
+      while (i < len) {
+        final c = content.codeUnitAt(i) - 0x30;
+        if (c < 0 || c > 9) {
+          break;
+        }
+        primary = primary * 10 + c;
+        pDigits++;
+        i++;
+      }
+
+      // Skip ',' and spaces before secondary.
+      while (i < len &&
+          (content.codeUnitAt(i) == 0x2C || content.codeUnitAt(i) == 0x20)) {
+        i++;
+      }
+      var secondary = 0;
+      var sDigits = 0;
+      while (i < len) {
+        final c = content.codeUnitAt(i) - 0x30;
+        if (c < 0 || c > 9) {
+          break;
+        }
+        secondary = secondary * 10 + c;
+        sDigits++;
+        i++;
+      }
+
+      if (pDigits > 0 && sDigits > 0 && primary > 0) {
+        final packed = (secondary << 8) | primary;
+        final offset = codePoint - _cjkStart;
+        if (offset >= 0 && offset < _cjkSpan) {
+          _cjkTable[offset] = packed;
         } else {
-          if (rune >= 0x41 && rune <= 0x5A) {
-            tokens.add(rune + 32);
-          } else {
-            tokens.add(rune);
-          }
+          (_extraDict ??= HashMap<int, int>())[codePoint] = packed;
         }
       }
-      return List<int>.unmodifiable(tokens);
-    });
+
+      // Advance to end of line.
+      while (i < len && content.codeUnitAt(i) != 0x0A) {
+        i++;
+      }
+    }
   }
 
-  Future<void> _load() async {
-    final content = await _loader(_assetPath);
-    final lineRe = RegExp(r'^\{0x([0-9a-fA-F]+), \{(\d+), (\d+)\}\},?$');
-    for (final rawLine in content.split('\n')) {
-      final line = rawLine.trim();
-      if (line.isEmpty) {
-        continue;
-      }
-      final match = lineRe.firstMatch(line);
-      if (match == null) {
-        continue;
-      }
-      final codePoint = int.parse(match.group(1)!, radix: 16);
-      final primary = int.parse(match.group(2)!);
-      final secondary = int.parse(match.group(3)!);
-      final tokens = <int>[_tokenBase + primary];
-      if (secondary != 0) {
-        tokens.add(_tokenBase + secondary);
-      }
-      _dict[codePoint] = List<int>.unmodifiable(tokens);
-    }
+  static int _hexValue(int c) {
+    if (c >= 0x30 && c <= 0x39) return c - 0x30;
+    if (c >= 0x61 && c <= 0x66) return c - 0x61 + 10;
+    if (c >= 0x41 && c <= 0x46) return c - 0x41 + 10;
+    return -1;
   }
 }

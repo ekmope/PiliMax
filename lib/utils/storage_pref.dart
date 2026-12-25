@@ -50,6 +50,7 @@ import 'package:PiliMax/utils/global_data.dart';
 import 'package:PiliMax/utils/login_utils.dart';
 import 'package:PiliMax/pilimax/common/widgets/glass_style.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
+import 'package:PiliMax/utils/sponsor_block_server_store.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/pilimax/utils/cache_policy.dart';
 import 'package:PiliMax/utils/storage_key.dart';
@@ -151,6 +152,7 @@ abstract final class Pref {
         SettingBoxKey.enableSponsorBlock: () => enableSponsorBlock,
         SettingBoxKey.enableSystemProxy: () => enableSystemProxy,
         SettingBoxKey.enableTapDm: () => enableTapDm,
+        SettingBoxKey.enableTwoFingerDoubleTapDm: () => enableTwoFingerDoubleTapDm,
         SettingBoxKey.enableVerticalExpand: () => enableVerticalExpand,
         SettingBoxKey.enableVolumeBoost: () => enableVolumeBoost,
         SettingBoxKey.enableWordRe: () => enableWordRe,
@@ -269,6 +271,16 @@ abstract final class Pref {
     }
     return _setting.put(SettingBoxKey.videoPaneRatio, ratio);
   }
+
+  static bool get videoPaneShowDragHandle =>
+      _setting.get(
+        SettingBoxKey.videoPaneShowDragHandle,
+        defaultValue: false,
+      ) ==
+      true;
+
+  static Future<void> saveVideoPaneShowDragHandle(bool value) =>
+      _setting.put(SettingBoxKey.videoPaneShowDragHandle, value);
 
   static Set<int> get blackMids {
     final data = _localCache.get(
@@ -530,7 +542,7 @@ abstract final class Pref {
     final list = _setting.get(SettingBoxKey.blockSettings) as List?;
     if (list == null || list.length != SegmentType.values.length) {
       return SegmentType.values
-          .map((i) => Pair(first: i, second: SkipType.skipOnce))
+          .map((i) => Pair(first: i, second: i.defaultSkipType))
           .toList();
     }
     return SegmentType.values
@@ -543,7 +555,7 @@ abstract final class Pref {
 
   static List<Color> get blockColor {
     final list = _setting.get(SettingBoxKey.blockColor) as List?;
-    if (list == null || list.length != SegmentType.values.length) {
+    if (list == null || list.length > SegmentType.values.length) {
       return SegmentType.values.map((i) => i.color).toList();
     }
     return SegmentType.values.map((item) {
@@ -810,15 +822,23 @@ abstract final class Pref {
     defaultValue: false,
   );
 
-  static String get blockServer => switch (_setting.get(
-    SettingBoxKey.blockServer,
-  )) {
-    // Older versions saved the retired default as an override when resetting.
-    'https://www.bsbsb.top' ||
-    'https://www.bsbsb.top/' => HttpString.sponsorBlockBaseUrl,
-    final String address => address,
-    _ => HttpString.sponsorBlockBaseUrl,
-  };
+  static String get blockServer {
+    final raw = _setting.get(SettingBoxKey.blockServer);
+    if (raw is! String || raw.trim().isEmpty) {
+      return HttpString.sponsorBlockBaseUrl;
+    }
+    final normalized = SponsorBlockServerStore.normalizeUrl(raw);
+    if (normalized == null ||
+        SponsorBlockServerStore.isLegacyDefaultServer(normalized)) {
+      // 原 bsbsb.top 已停服，清理旧默认值使其跟随当前默认主站
+      _setting.delete(SettingBoxKey.blockServer);
+      return HttpString.sponsorBlockBaseUrl;
+    }
+    if (normalized != raw) {
+      _setting.put(SettingBoxKey.blockServer, normalized);
+    }
+    return normalized;
+  }
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);
@@ -1921,6 +1941,11 @@ abstract final class Pref {
 
   static bool get enableTapDm =>
       _setting.get(SettingBoxKey.enableTapDm, defaultValue: true);
+
+  static bool get enableTwoFingerDoubleTapDm => _setting.get(
+    SettingBoxKey.enableTwoFingerDoubleTapDm,
+    defaultValue: true,
+  );
 
   static bool get showTrayIcon =>
       _setting.get(SettingBoxKey.showTrayIcon, defaultValue: true);

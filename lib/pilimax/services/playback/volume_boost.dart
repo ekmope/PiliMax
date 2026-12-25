@@ -44,7 +44,14 @@ class VolumeBoost {
       try {
         await setNativeVolume(100);
         if (hasFilter()) {
-          await command(['af-command', label, 'level_in', gain]);
+          try {
+            await command(['af-command', label, 'level_in', gain, 'alimiter']);
+          } catch (_) {
+            if (isDisposed()) return;
+            await command(['af', 'add',
+              '@$label:lavfi=[alimiter=level_in=$gain:limit=1:level=0]']);
+            if (!hasFilter()) throw StateError('Limiter was not attached');
+          }
         } else {
           await command([
             'af',

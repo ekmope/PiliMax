@@ -48,6 +48,13 @@ import 'package:flutter/foundation.dart' show compute;
 import 'package:protobuf/protobuf.dart';
 
 /// view灞傛牴鎹?status 鍒ゆ柇娓叉煋閫昏緫
+class HotVideoListData {
+ const HotVideoListData({required this.list, required this.noMore, required this.rawCount});
+ final List<HotVideoItemModel> list;
+ final bool noMore;
+ final int rawCount;
+}
+
 abstract final class VideoHttp {
   static final _initialZoneFilter = FilterPatternCompiler.compileStoredSafely(
     Pref.banWordForZone,
@@ -217,7 +224,7 @@ abstract final class VideoHttp {
   }
 
   // 鏈€鐑棰?
-  static Future<LoadingState<List<HotVideoItemModel>>> hotVideoList({
+  static Future<LoadingState<HotVideoListData>> hotVideoList({
     required int pn,
     required int ps,
   }) async {
@@ -226,9 +233,15 @@ abstract final class VideoHttp {
       queryParameters: {'pn': pn, 'ps': ps},
     );
     if (res.data['code'] == 0) {
+      final data = res.data['data'];
+      final rawList = data is Map ? data['list'] as List? : null;
+      final noMore =
+          (data is Map && data['no_more'] == true) ||
+          rawList == null ||
+          rawList.isEmpty;
       List<HotVideoItemModel> list = <HotVideoItemModel>[];
       final applyFullFilter = RecommendFilter.applyFilterToHotVideos;
-      for (final i in res.data['data']['list']) {
+      for (final i in rawList ?? const []) {
         final mid = safeToInt(i['owner']?['mid']);
         final isWhitelisted = RecommendFilter.isWhitelisted(mid);
         // 鍒嗗尯鍏抽敭璇嶈繃婊わ紙濮嬬粓鐢熸晥锛屼笂娓稿師濮嬭涓猴級
@@ -244,13 +257,26 @@ abstract final class VideoHttp {
               GlobalData().blackMids.contains(i['owner']['mid'])) {
             continue;
           }
-          final item = HotVideoItemModel.fromJson(i);
-          if (!RecommendFilter.filterAll(item)) list.add(item);
-        } else {
-          list.add(HotVideoItemModel.fromJson(i));
+          if (applyFullFilter) {
+            // 开关开启：全局黑名单 + 完整过滤（时长、播放量、点赞率、标题关键词、推荐屏蔽用户）
+            if (!isWhitelisted &&
+                GlobalData().blackMids.contains(i['owner']['mid'])) {
+              continue;
+            }
+            final item = HotVideoItemModel.fromJson(i);
+            if (!RecommendFilter.filterAll(item)) list.add(item);
+          } else {
+            list.add(HotVideoItemModel.fromJson(i));
+          }
         }
       }
-      return Success(list);
+      return Success(
+        HotVideoListData(
+          list: list,
+          noMore: noMore,
+          rawCount: rawList?.length ?? 0,
+        ),
+      );
     } else {
       return Error(res.data['message']);
     }
@@ -969,6 +995,7 @@ abstract final class VideoHttp {
     dynamic seasonId,
     dynamic epId,
     Account? account,
+    CancelToken? cancelToken,
   }) async {
     final requestAccount = account ?? Accounts.heartbeat;
     assert(aid != null || bvid != null);
@@ -982,6 +1009,7 @@ abstract final class VideoHttp {
         'ep_id': ?epId,
       }),
       options: Options(extra: {'account': requestAccount}),
+      cancelToken: cancelToken,
     );
     if (res.data['code'] == 0) {
       return Success(PlayInfoData.fromJson(res.data['data']));

@@ -1196,35 +1196,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
             final liveUrl =
                 'https://live.bilibili.com/${_liveRoomController.roomId}';
             return <PopupMenuEntry>[
-              if (_liveRoomController.canManageFansMedal &&
-                  _liveRoomController.medalTargetId != null)
-                PopupMenuItem(
-                  onTap: () => Get.toNamed(
-                    '/webview',
-                    parameters: {
-                      'url': Uri.https(
-                        'live.bilibili.com',
-                        '/p/html/live-app-fanspanel/index.html',
-                        {
-                          'roomId': _liveRoomController.roomId.toString(),
-                          'room_id': _liveRoomController.roomId.toString(),
-                          'anchorId': _liveRoomController.medalTargetId
-                              .toString(),
-                          'anchor_id': _liveRoomController.medalTargetId
-                              .toString(),
-                        },
-                      ).toString(),
-                    },
-                  ),
-                  child: const Row(
-                    spacing: 10,
-                    mainAxisSize: .min,
-                    children: [
-                      Icon(Icons.favorite_border, size: 19),
-                      Text('粉丝团'),
-                    ],
-                  ),
-                ),
               PopupMenuItem(
                 onTap: () => Utils.copyText(liveUrl),
                 child: const Row(

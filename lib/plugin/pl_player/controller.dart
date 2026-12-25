@@ -452,6 +452,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _bvid == bvid &&
       this.cid == cid;
 
+  /// 是否仍指向指定视频源（不要求 DataStatus.loaded，用于停播/抢占守卫，
+  /// 避免加载或缓冲切换期间漏暂停旧视频）。
+  bool matchesVideoSource({
+    required String bvid,
+    required int cid,
+  }) => !isLive && _bvid == bvid && this.cid == cid;
+
   /// 视频播放速度
   double get playbackSpeed => _playbackSpeed.value;
 
@@ -715,6 +722,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // 弹幕相关配置
   late final enableTapDm = PlatformUtils.isMobile && Pref.enableTapDm;
+  late final enableTwoFingerDoubleTapDm =
+      PlatformUtils.isMobile && Pref.enableTwoFingerDoubleTapDm;
   late RuleFilter filters = Pref.danmakuFilterRule;
   // 关联弹幕控制器
   DanmakuController<DanmakuExtra>? danmakuController;
@@ -3648,11 +3657,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // 音量增强二次确认：是否已解锁突破 100%（松手后重置）
   bool volumeBoostUnlocked = false;
+  bool get isVolumeBoostUnlocked => volumeBoostUnlocked || volume.value > 1;
 
   // 手势滑动时的音量上限：未解锁时最大 1.0，解锁后最大 2.0
   double get gestureVolumeMax {
     if (Pref.enableAppVolume && Pref.enableVolumeBoost) {
-      return volumeBoostUnlocked ? 2.0 : 1.0;
+      return isVolumeBoostUnlocked ? 2.0 : 1.0;
     }
     return maxVolume;
   }
@@ -3970,6 +3980,22 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get isCompleted =>
       videoPlayerController!.state.completed ||
       durationInMilliseconds - positionInMilliseconds <= 50;
+
+  void toggleDanmaku({bool showToast = false}) {
+    final newVal = !enableShowDanmakuAdaptive.value;
+    enableShowDanmakuAdaptive.value = newVal;
+    if (!tempPlayerConf) {
+      setting.put(
+        isLive
+            ? SettingBoxKey.enableShowLiveDanmaku
+            : SettingBoxKey.enableShowDanmaku,
+        newVal,
+      );
+    }
+    if (showToast) {
+      SmartDialog.showToast(newVal ? '已开启弹幕' : '已关闭弹幕');
+    }
+  }
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
@@ -4407,10 +4433,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   static void updatePlayCount() {
-    if (_instance?._playerCount == 1) {
-      _instance?.dispose();
+    if (_instance == null) return;
+    if (_instance!._playerCount <= 1) {
+      _instance!.dispose();
     } else {
-      _instance?._playerCount -= 1;
+      _instance!._playerCount -= 1;
     }
   }
 

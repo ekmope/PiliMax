@@ -7,8 +7,11 @@ import 'package:PiliMax/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliMax/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliMax/models_new/sponsor_block/user_info.dart';
 import 'package:PiliMax/pages/setting/slide_color_picker.dart';
+import 'package:PiliMax/pages/sponsor_block/widgets/server_select_dialog.dart';
+import 'package:PiliMax/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliMax/utils/filtering_text.dart';
 import 'package:PiliMax/utils/page_utils.dart';
+import 'package:PiliMax/utils/sponsor_block_server_store.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
@@ -29,7 +32,7 @@ class SponsorBlockPage extends StatefulWidget {
 }
 
 class _SponsorBlockPageState extends State<SponsorBlockPage> {
-  final _url = 'https://github.com/BilibiliSponsorBlock/plugin';
+  final _url = 'https://github.com/BilibiliSponsorBlock';
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
@@ -49,6 +52,11 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
     super.initState();
     _checkServerStatus();
     _getUserInfo();
+    SponsorBlockServerStore.load().then((_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
   }
 
   @override
@@ -361,70 +369,44 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
     TextStyle subTitleStyle,
   ) => Builder(
     builder: (context) {
+      final serverInfo = SponsorBlockServerStore.findByUrl(_blockServer);
+      final subtitleText = serverInfo == null
+          ? _blockServer
+          : '${serverInfo.title}（${serverInfo.metaSummary}）\n$_blockServer';
       return ListTile(
         dense: true,
-        onTap: () {
-          _textController.text = _blockServer;
-          showDialog(
+        onTap: () async {
+          final result = await showDialog<SponsorBlockServerResult>(
             context: context,
-            builder: (_) => AlertDialog(
-              title: Text('服务器地址', style: titleStyle),
-              content: TextFormField(
-                keyboardType: TextInputType.url,
-                controller: _textController,
-                autofocus: true,
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Get.back();
-                    _blockServer = HttpString.sponsorBlockBaseUrl;
-                    setting.delete(SettingBoxKey.blockServer);
-                    SponsorBlock.invalidateSegments();
-                    _checkServerStatus();
-                    _getUserInfo();
-                    (context as Element).markNeedsBuild();
-                  },
-                  child: const Text('重置'),
-                ),
-                TextButton(
-                  onPressed: Get.back,
-                  child: Text(
-                    '取消',
-                    style: TextStyle(
-                      color: theme.colorScheme.outline,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    final normalized = SponsorBlock.normalizeBlockServer(
-                      _textController.text,
-                    );
-                    if (normalized == null) {
-                      SmartDialog.showToast('服务器地址无效');
-                      return;
-                    }
-                    Get.back();
-                    _blockServer = normalized;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    SponsorBlock.invalidateSegments();
-                    _checkServerStatus();
-                    _getUserInfo();
-                    (context as Element).markNeedsBuild();
-                  },
-                  child: const Text('确定'),
-                ),
-              ],
-            ),
+            builder: (_) =>
+                SponsorBlockServerDialog(currentServer: _blockServer),
           );
+          if (result == null || !context.mounted) {
+            return;
+          }
+          switch (result) {
+            case SponsorBlockServerReset():
+              _blockServer = HttpString.sponsorBlockBaseUrl;
+              await setting.delete(SettingBoxKey.blockServer);
+            case SponsorBlockServerSelected(:final url):
+              _blockServer = url;
+              await setting.put(SettingBoxKey.blockServer, _blockServer);
+          }
+          SponsorBlock.invalidateSegments();
+          _serverStatus.value = null;
+          _userInfo.value = LoadingState.loading();
+          _checkServerStatus();
+          _getUserInfo();
+          if (context.mounted) {
+            (context as Element).markNeedsBuild();
+          }
         },
         title: Text(
           '服务器地址',
           style: titleStyle,
         ),
         subtitle: Text(
-          _blockServer,
+          subtitleText,
           style: subTitleStyle,
         ),
       );
@@ -649,14 +631,17 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                         (btnContext as Element).markNeedsBuild();
                       }
                     },
-                    itemBuilder: (context) => SkipType.values
-                        .map(
-                          (item) => PopupMenuItem<SkipType>(
-                            value: item,
-                            child: Text(item.label),
-                          ),
-                        )
-                        .toList(),
+                    itemBuilder: (context) =>
+                        (item.first.isFullVideoOnly
+                                ? const [SkipType.showOnly, SkipType.disable]
+                                : SkipType.values)
+                            .map(
+                              (item) => PopupMenuItem<SkipType>(
+                                value: item,
+                                child: Text(item.label),
+                              ),
+                            )
+                            .toList(),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text.rich(

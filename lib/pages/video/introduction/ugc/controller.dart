@@ -24,6 +24,7 @@ import 'package:PiliMax/models_new/video/video_detail/section.dart';
 import 'package:PiliMax/models_new/video/video_detail/staff.dart';
 import 'package:PiliMax/models_new/video/video_detail/stat_detail.dart';
 import 'package:PiliMax/models_new/video/video_detail/ugc_season.dart';
+import 'package:PiliMax/pilimax/pages/ai_chat/controller.dart';
 import 'package:PiliMax/pages/common/common_intro_controller.dart';
 import 'package:PiliMax/pages/dynamics_repost/view.dart';
 import 'package:PiliMax/pilimax/forks/pages/video/related/controller.dart';
@@ -70,7 +71,6 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   late final Rx<RelationData> followStatus = Rx(RelationData());
   late final RxMap staffRelations = {}.obs;
 
-  // 是否正在进入应用内小窗
   bool isEnteringPip = false;
 
   // 是否点踩
@@ -673,6 +673,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     Duration? audioPosition,
     bool manual = false,
     bool preferHistoryPart = true,
+    Duration? seekTo,
   }) async {
     // Allocate the token before any await (including cid resolution). Otherwise
     // an older tap whose lookup finishes later can become the newest request.
@@ -751,6 +752,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
           ..playedTime = audioPosition
           ..defaultST = audioPosition;
       }
+      if (seekTo != null) videoDetailCtr.defaultST = seekTo;
       final queryVideoUrl = videoDetailCtr.queryVideoUrl(
         fromSwitch: true,
         isCurrentSwitch: () => isCurrentIntroRequest(currentIntroGeneration),
@@ -821,6 +823,8 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     }
   }
 
+  bool _resourcesDisposed = false;
+
   @override
   void onClose() {
     if (kDebugMode) {
@@ -832,6 +836,8 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
       cancelTimer();
       return;
     }
+    if (_resourcesDisposed) return;
+    _resourcesDisposed = true;
     _pendingRelatedContinuation = null;
     _pendingRelatedBvid = null;
     indexNotifier.dispose();

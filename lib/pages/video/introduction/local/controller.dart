@@ -53,9 +53,12 @@ class LocalIntroController extends CommonIntroController {
   // 是否正在进入应用内小窗
   bool isEnteringPip = false;
 
+  bool _resourcesDisposed = false;
+
   @override
   void onClose() {
-    if (isEnteringPip) return;
+    if (isEnteringPip || _resourcesDisposed) return;
+    _resourcesDisposed = true;
     aidSet.clear();
     super.onClose();
   }

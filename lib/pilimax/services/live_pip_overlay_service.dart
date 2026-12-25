@@ -641,10 +641,10 @@ class _LivePipWidgetState extends State<LivePipWidget>
 
       // 系统 PiP 的 MediaQuery 尺寸属于系统小窗，不能用于更新应用内小窗
       // 的缩放和位置记忆；只有离开系统 PiP 后才执行这些计算。
-      final viewportScale = _clampScale(_scale, screenSize);
+      final viewportScale = _clampScale(PipWindowMemory.scale, screenSize);
       if (viewportScale != _scale) {
         _scale = viewportScale;
-        PipWindowMemory.scale = _scale;
+
       }
 
       _left ??= (PipWindowMemory.position?.dx ?? screenSize.width - _width - 16)

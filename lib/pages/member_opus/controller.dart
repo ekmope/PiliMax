@@ -78,7 +78,7 @@ class MemberOpusController
   void onCollapseCollection() {
     if (!Get.isRegistered<MemberController>(tag: heroTag)) return;
     final outerController = Get.find<MemberController>(tag: heroTag)
-        .scrollKey
+        .nestedKey
         .currentState
         ?.outerController;
     if (outerController == null || !outerController.hasClients) return;

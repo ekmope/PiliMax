@@ -288,7 +288,7 @@ class _CreateFavPageState extends State<CreateFavPage> {
                 child: TextField(
                   autofocus: true,
                   controller: _titleController,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 14,
                   ),
                   inputFormatters: [

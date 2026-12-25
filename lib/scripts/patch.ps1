@@ -699,7 +699,7 @@ $patches = @($ModalBarrierPatch, $TextSelectionPatch, $MouseCursorPatch,
             $ScrollablePatch,
             $DraggableScrollableSheetPatch,
             $RefreshIndicatorPatch,
-            $MediaQueryPatch)
+            $MediaQueryPatch, "lib/scripts/sliver_list.patch")
 
 switch ($platform.ToLower()) {
     "android" {

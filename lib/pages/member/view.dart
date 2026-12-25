@@ -94,7 +94,8 @@ class _MemberPageState extends State<MemberPage> {
         () => switch (_userController.loadingState.value) {
           Loading() => m3eLoading,
           Success(:final response) => ExtendedNestedScrollView(
-            key: _userController.scrollKey,
+            key: _userController.nestedKey,
+            controller: _userController.scrollController,
             onlyOneScrollInBody: true,
             scrollBehavior: const NoOverscrollIndicator(),
             pinnedHeaderSliverHeightBuilder: (_) =>

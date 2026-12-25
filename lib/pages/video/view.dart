@@ -801,10 +801,35 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     _beginFullScreenExitSettle(awaitStateChange: true);
   }
 
+  double? _beforeFullScreenOffset;
+
+  void _restoreHeaderOffset() {
+    final offset = _beforeFullScreenOffset;
+    _beforeFullScreenOffset = null;
+    if (offset == null || !_isPageOwner || isFullScreen || !isPortrait) return;
+    final positions = videoDetailController.scrollCtr.positions;
+    if (positions.length != 1) return;
+    final position = positions.single;
+    if (!position.hasContentDimensions || position.isScrollingNotifier.value)
+      return;
+    final target = offset
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    if ((position.pixels - target).abs() > 0.5) position.jumpTo(target);
+  }
+
   void _handleFullScreenChanged(bool isFullScreen) {
     final wasFullScreen = _lastObservedFullScreen;
     _lastObservedFullScreen = isFullScreen;
     if (isFullScreen) {
+      final positions = videoDetailController.scrollCtr.positions;
+      _beforeFullScreenOffset =
+          _isPageOwner &&
+              isPortrait &&
+              positions.length == 1 &&
+              positions.single.hasPixels
+          ? positions.single.pixels
+          : null;
       _paneResizerKey.currentState?.cancelEditing();
       _cancelFullScreenExitSettle(clearPendingPop: true);
     } else if (wasFullScreen == true &&
@@ -911,7 +936,10 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
         ModalRoute.of(context)?.isCurrent == true;
     _pendingPopAfterFullScreenExit = false;
     if (shouldPop) {
+      _beforeFullScreenOffset = null;
       _popVideoRoute();
+    } else {
+      _restoreHeaderOffset();
     }
   }
 

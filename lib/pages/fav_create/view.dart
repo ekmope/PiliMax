@@ -34,7 +34,6 @@ class _CreateFavPageState extends State<CreateFavPage> {
   bool _isPublic = true;
   late final _imagePicker = ImagePicker();
   String? _errMsg;
-  int? _attr;
   late ThemeData theme;
 
   @override
@@ -62,7 +61,6 @@ class _CreateFavPageState extends State<CreateFavPage> {
         _introController.text = response.intro ?? '';
         _isPublic = BiliUtils.isPublicFav(response.attr);
         _cover = response.cover;
-        _attr = response.attr;
       } else {
         _errMsg = res.toString();
       }
@@ -223,46 +221,45 @@ class _CreateFavPageState extends State<CreateFavPage> {
     child: Column(
       spacing: 12,
       children: [
-        if (_attr == null || !BiliUtils.isDefaultFav(_attr!))
-          Builder(
-            builder: (context) {
-              return ListTile(
-                visualDensity: .standard,
-                tileColor: theme.colorScheme.onInverseSurface,
-                onTap: () => EasyThrottle.throttle(
-                  'imagePicker',
-                  const Duration(milliseconds: 500),
-                  () => _onEditCover(context),
-                ),
-                leading: Text(
-                  '封面',
-                  style: leadingStyle,
-                ),
-                trailing: Row(
-                  spacing: 10,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_cover?.isNotEmpty == true)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: NetworkImgLayer(
-                          src: _cover,
-                          height: 55,
-                          width: 88,
-                          borderRadius: const BorderRadius.all(
-                            Radius.circular(6),
-                          ),
+        Builder(
+          builder: (context) {
+            return ListTile(
+              visualDensity: .standard,
+              tileColor: theme.colorScheme.onInverseSurface,
+              onTap: () => EasyThrottle.throttle(
+                'imagePicker',
+                const Duration(milliseconds: 500),
+                () => _onEditCover(context),
+              ),
+              leading: Text(
+                '封面',
+                style: leadingStyle,
+              ),
+              trailing: Row(
+                spacing: 10,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_cover?.isNotEmpty == true)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: NetworkImgLayer(
+                        src: _cover,
+                        height: 55,
+                        width: 88,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(6),
                         ),
                       ),
-                    Icon(
-                      Icons.keyboard_arrow_right,
-                      color: theme.colorScheme.outline,
                     ),
-                  ],
-                ),
-              );
-            },
-          ),
+                  Icon(
+                    Icons.keyboard_arrow_right,
+                    color: theme.colorScheme.outline,
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
         ListTile(
           tileColor: theme.colorScheme.onInverseSurface,
           title: Row(
@@ -290,13 +287,9 @@ class _CreateFavPageState extends State<CreateFavPage> {
               Expanded(
                 child: TextField(
                   autofocus: true,
-                  readOnly: _attr != null && BiliUtils.isDefaultFav(_attr!),
                   controller: _titleController,
                   style: TextStyle(
                     fontSize: 14,
-                    color: _attr != null && BiliUtils.isDefaultFav(_attr!)
-                        ? theme.colorScheme.outline
-                        : null,
                   ),
                   inputFormatters: [
                     LengthLimitingTextInputFormatter(20),
@@ -319,49 +312,48 @@ class _CreateFavPageState extends State<CreateFavPage> {
             ],
           ),
         ),
-        if (_attr == null || !BiliUtils.isDefaultFav(_attr!))
-          ListTile(
-            tileColor: theme.colorScheme.onInverseSurface,
-            title: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 55,
-                  child: Text(
-                    '简介',
-                    style: TextStyle(
+        ListTile(
+          tileColor: theme.colorScheme.onInverseSurface,
+          title: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 55,
+                child: Text(
+                  '简介',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: TextField(
+                  minLines: 6,
+                  maxLines: 6,
+                  controller: _introController,
+                  style: const TextStyle(fontSize: 14),
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(200),
+                  ],
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: '可填写简介',
+                    hintStyle: TextStyle(
                       fontSize: 14,
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: theme.colorScheme.outline,
                     ),
+                    border: const OutlineInputBorder(
+                      borderSide: BorderSide.none,
+                      gapPadding: 0,
+                    ),
+                    contentPadding: EdgeInsets.zero,
                   ),
                 ),
-                Expanded(
-                  child: TextField(
-                    minLines: 6,
-                    maxLines: 6,
-                    controller: _introController,
-                    style: const TextStyle(fontSize: 14),
-                    inputFormatters: [
-                      LengthLimitingTextInputFormatter(200),
-                    ],
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: '可填写简介',
-                      hintStyle: TextStyle(
-                        fontSize: 14,
-                        color: theme.colorScheme.outline,
-                      ),
-                      border: const OutlineInputBorder(
-                        borderSide: BorderSide.none,
-                        gapPadding: 0,
-                      ),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
+        ),
         Builder(
           builder: (context) {
             void onTap() {

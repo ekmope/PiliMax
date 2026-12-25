@@ -1,5 +1,6 @@
-import 'dart:async' show StreamSubscription;
+import 'dart:async';
 
+import 'package:PiliMax/models/user/info.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:get/get.dart';
 
@@ -10,7 +11,7 @@ class AccountService extends GetxService {
   @override
   void onInit() {
     super.onInit();
-    final userInfo = Pref.userInfoCache;
+    UserInfoData? userInfo = Pref.userInfoCache;
     if (userInfo != null) {
       face.value = userInfo.face ?? '';
       isLogin.value = true;

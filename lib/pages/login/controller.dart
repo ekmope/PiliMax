@@ -4,26 +4,32 @@ import 'dart:io';
 import 'package:PiliMax/common/dial_prefix.dart';
 import 'package:PiliMax/common/widgets/button/icon_button.dart';
 import 'package:PiliMax/common/widgets/radio_widget.dart';
-import 'package:PiliMax/http/init.dart';
+import 'package:PiliMax/http/api.dart';
+import 'package:PiliMax/pilimax/forks/http/init.dart';
 import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/http/login.dart';
+import 'package:PiliMax/main.dart' show webViewEnvironment;
 import 'package:PiliMax/models/common/account_type.dart';
-import 'package:PiliMax/models/login/captcha_config.dart';
 import 'package:PiliMax/models/login/model.dart';
 import 'package:PiliMax/pages/login/geetest/geetest_webview_dialog.dart';
-import 'package:PiliMax/utils/accounts.dart';
-import 'package:PiliMax/utils/accounts/account.dart';
+import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
+import 'package:PiliMax/pilimax/forks/utils/accounts/account.dart';
+import 'package:PiliMax/pilimax/utils/loading_action_mixin.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
 import 'package:PiliMax/utils/theme_utils.dart';
+import 'package:PiliMax/utils/utils.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart' as web;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+
+enum LoginAction { cookie, password, sms }
 
 class LoginPageController extends GetxController
-    with GetSingleTickerProviderStateMixin {
+    with GetSingleTickerProviderStateMixin, LoadingActionMixin<LoginAction> {
   final TextEditingController telTextController = TextEditingController();
   final TextEditingController usernameTextController = TextEditingController();
   final TextEditingController passwordTextController = TextEditingController();
@@ -49,7 +55,7 @@ class LoginPageController extends GetxController
   Timer? smsSendCooldownTimer;
 
   bool _isReq = false;
-  bool _isVerifyingCaptcha = false;
+  bool _isImportingWebLogin = false;
 
   @override
   void onInit() {
@@ -95,11 +101,10 @@ class LoginPageController extends GetxController
           if (value['status']) {
             t.cancel();
             statusQRCode.value = '扫码成功';
-            await setAccount(
-              value['data'],
-              value['data']['cookie_info']['cookies'],
-            );
-            Get.back();
+            final saved = await setAccount(value['data']);
+            if (saved) {
+              Get.back();
+            }
           } else if (value['code'] == 86038) {
             t.cancel();
             qrCodeLeftTime.value = 0;
@@ -120,78 +125,24 @@ class LoginPageController extends GetxController
   }
 
   // 申请极验验证码
-  Future<void> getCaptcha(
+  void getCaptcha(
     String geeGt,
     String geeChallenge,
-    VoidCallback onSuccess, {
-    bool canRefreshRegistration = false,
-  }) async {
-    if (_isVerifyingCaptcha || isClosed) return;
-    _isVerifyingCaptcha = true;
-    var succeeded = false;
-    try {
-      captchaData
-        ..validate = null
-        ..seccode = null
-        ..geetest = null;
-      LoginCaptcha session = (
-        gt: geeGt,
-        challenge: geeChallenge,
-        token: captchaData.token,
-      );
-      if (Platform.isIOS && canRefreshRegistration) {
-        // Only SMS verification supports a new registration from preCapture.
-        final resolved = await resolveLoginCaptcha(
-          session,
-          isUnavailable: LoginHttp.isGeetestConfigUnavailable,
-          refresh: () async {
-            if (isClosed) return null;
-            final res = await LoginHttp.preCapture();
-            return res['status'] == true
-                ? parseLoginCaptcha(res['data'])
-                : null;
-          },
-        );
-        if (isClosed) return;
-        if (resolved == null) {
-          SmartDialog.showToast('验证码服务暂时不可用，请稍后重试或使用扫码登录');
-          return;
-        }
-        session = resolved;
+    VoidCallback onSuccess,
+  ) {
+    GeetestWebviewDialog.geetest(geeGt, geeChallenge).then((res) {
+      if (res != null && !isClosed) {
+        captchaData
+          ..validate = res['geetest_validate']
+          ..seccode = res['geetest_seccode']
+          ..geetest = GeetestData(
+            challenge: res['geetest_challenge'],
+            gt: geeGt,
+          );
+        SmartDialog.showToast('验证成功');
+        onSuccess();
       }
-
-      final res = await GeetestWebviewDialog.geetest(
-        session.gt,
-        session.challenge,
-      );
-      if (res == null || isClosed) return;
-      final validate = res['geetest_validate'];
-      final seccode = res['geetest_seccode'];
-      final challenge = res['geetest_challenge'];
-      if (validate is! String ||
-          validate.isEmpty ||
-          seccode is! String ||
-          seccode.isEmpty ||
-          challenge is! String ||
-          challenge.isEmpty) {
-        SmartDialog.showToast('验证结果不完整，请重试');
-        return;
-      }
-      captchaData
-        ..token = session.token
-        ..validate = validate
-        ..seccode = seccode
-        ..geetest = GeetestData(challenge: challenge, gt: session.gt);
-      succeeded = true;
-      SmartDialog.showToast('验证成功');
-    } catch (_) {
-      if (!isClosed) {
-        SmartDialog.showToast('加载验证码失败，请稍后重试或使用扫码登录');
-      }
-    } finally {
-      _isVerifyingCaptcha = false;
-    }
-    if (succeeded && !isClosed) onSuccess();
+    });
   }
 
   static String validateCookie(String cookie) {
@@ -210,48 +161,167 @@ class LoginPageController extends GetxController
 
   // cookie登录
   Future<void> loginByCookie() async {
+    await runWithActionLoading(LoginAction.cookie, _loginByCookie);
+  }
+
+  Future<void> _loginByCookie() async {
     if (cookieTextController.text.isEmpty) {
       SmartDialog.showToast('cookie不能为空');
       return;
     }
+    final cookieMap = _cookieMapFromText(cookieTextController.text);
+    final verified = await _verifyCookieAccount(
+      cookieMap,
+      invalidToast: '哔哩哔哩登录已失效，请重新登录',
+      requestErrorToast: '获取哔哩哔哩用户信息失败，可前往账号管理重试',
+    );
+    if (!verified) {
+      return;
+    }
+    final saved = await _persistCookieAccount(cookieMap);
+    if (saved) {
+      await _completeLogin();
+      Get.back();
+    }
+  }
+
+  static Map<String, String> _cookieMapFromText(String cookieText) {
+    final map = <String, String>{};
+    for (final item in validateCookie(cookieText).split(';')) {
+      final trimmed = item.trim();
+      if (trimmed.isEmpty) {
+        continue;
+      }
+      final cookie = Cookie.fromSetCookieValue(trimmed);
+      if (cookie.value.isNotEmpty) {
+        map[cookie.name] = cookie.value;
+      }
+    }
+    return map;
+  }
+
+  static String _cookieHeader(Map<String, String> cookieMap) {
+    return cookieMap.entries
+        .map((entry) => '${entry.key}=${entry.value}')
+        .join('; ');
+  }
+
+  Future<bool> _verifyCookieAccount(
+    Map<String, String> cookieMap, {
+    required String invalidToast,
+    required String requestErrorToast,
+    bool showLocalValidationError = true,
+  }) async {
+    try {
+      LoginAccount.fromCookieMap(cookieMap);
+    } catch (_) {
+      if (showLocalValidationError) {
+        SmartDialog.showToast(invalidToast);
+      }
+      return false;
+    }
     try {
       final result = await Request().get(
-        "/x/member/web/account",
+        Api.memberWebAccount,
         options: Options(
-          headers: {
-            "cookie": validateCookie(cookieTextController.text),
-          },
+          headers: {"cookie": _cookieHeader(cookieMap)},
           extra: {'account': AnonymousAccount()},
         ),
       );
       if (result.data['code'] == 0) {
-        try {
-          await LoginAccount(
-            cookieJar: BiliCookieJar.fromJson(
-              Map.fromEntries(
-                cookieTextController.text.split(';').map((item) {
-                  final list = item.split('=');
-                  return MapEntry(list.first, list.skip(1).join());
-                }),
-              ),
-            ),
-          ).onChange();
-          if (!Accounts.main.isLogin) await switchAccountDialog(Get.context!);
-          SmartDialog.showToast('登录成功');
-          Get.back();
-        } catch (e) {
-          SmartDialog.showToast("登录失败: $e");
-        }
-      } else {
-        SmartDialog.showToast("哔哩哔哩登录已失效，请重新登录");
+        return true;
       }
-    } catch (e) {
-      SmartDialog.showToast("获取哔哩哔哩用户信息失败，可前往账号管理重试");
+      SmartDialog.showToast(invalidToast);
+    } catch (_) {
+      SmartDialog.showToast(requestErrorToast);
+    }
+    return false;
+  }
+
+  Future<bool> _persistCookieAccount(
+    Map<String, String> cookieMap, {
+    String saveErrorToast = '登录失败',
+  }) async {
+    try {
+      await _saveAccount(LoginAccount.fromCookieMap(cookieMap));
+      return true;
+    } catch (_) {
+      SmartDialog.showToast(saveErrorToast);
+      return false;
     }
   }
 
+  Future<bool> importWebLoginAccount({bool showResultToast = false}) async {
+    if (!Platform.isAndroid || _isImportingWebLogin) {
+      return false;
+    }
+    _isImportingWebLogin = true;
+    try {
+      final cookieManager = web.CookieManager.instance(
+        webViewEnvironment: webViewEnvironment,
+      );
+      final cookiesByName = <String, web.Cookie>{};
+      for (final url in const [
+        'https://www.bilibili.com',
+        'https://passport.bilibili.com',
+        'https://api.bilibili.com',
+      ]) {
+        final cookies = await cookieManager.getCookies(url: web.WebUri(url));
+        for (final cookie in cookies) {
+          if (_webCookieValue(cookie).isNotEmpty) {
+            cookiesByName[cookie.name] = cookie;
+          }
+        }
+      }
+      return await _importWebLoginAccountFromCookies(
+        cookiesByName.values.toList(),
+        showResultToast: showResultToast,
+      );
+    } catch (_) {
+      if (showResultToast) {
+        SmartDialog.showToast('检测网页登录状态失败，请稍后重试');
+      }
+      return false;
+    } finally {
+      _isImportingWebLogin = false;
+    }
+  }
+
+  Future<bool> _importWebLoginAccountFromCookies(
+    List<web.Cookie> cookies, {
+    required bool showResultToast,
+  }) async {
+    final cookieMap = {
+      for (final cookie in cookies)
+        if (_webCookieValue(cookie).isNotEmpty)
+          cookie.name: _webCookieValue(cookie),
+    };
+    final verified = await _verifyCookieAccount(
+      cookieMap,
+      invalidToast: '网页登录态未生效，请完成扫码授权后重试',
+      requestErrorToast: '登录失败',
+      showLocalValidationError: showResultToast,
+    );
+    if (!verified) {
+      return false;
+    }
+    final saved = await _persistCookieAccount(cookieMap);
+    if (saved) {
+      await _completeLogin();
+      return true;
+    }
+    return false;
+  }
+
+  static String _webCookieValue(web.Cookie cookie) =>
+      cookie.value?.toString() ?? '';
+
   // app端密码登录
   Future<void> loginByPassword() async {
+    await runWithActionLoading(LoginAction.password, _loginByPassword);
+  }
+
+  Future<void> _loginByPassword() async {
     String username = usernameTextController.text;
     String password = passwordTextController.text;
     if (username.isEmpty || password.isEmpty) {
@@ -354,7 +424,7 @@ class LoginPageController extends GetxController
                       preCaptureRes['data'] == null) {
                     SmartDialog.showToast(
                       "获取验证码失败，请尝试其它登录方式\n"
-                      "(${preCaptureRes['code']}) ${preCaptureRes['msg']} ${preCaptureRes['data']}",
+                      "(${preCaptureRes['code']}) ${preCaptureRes['msg']}",
                     );
                     return;
                   }
@@ -364,7 +434,7 @@ class LoginPageController extends GetxController
                   if (!isGeeArgumentValid(geeGt, geeChallenge)) {
                     SmartDialog.showToast(
                       "获取极验参数为空，请尝试其它登录方式\n"
-                      "(${preCaptureRes['code']}) ${preCaptureRes['msg']} ${preCaptureRes['data']}",
+                      "(${preCaptureRes['code']}) ${preCaptureRes['msg']}",
                     );
                     return;
                   }
@@ -376,7 +446,7 @@ class LoginPageController extends GetxController
                       final safeCenterSendSmsCodeRes =
                           await LoginHttp.safeCenterSmsCode(
                             tmpCode: currentUri.queryParameters['tmp_token']!,
-                            geeChallenge: captchaData.geetest?.challenge,
+                            geeChallenge: geeChallenge,
                             geeSeccode: captchaData.seccode,
                             geeValidate: captchaData.validate,
                             recaptchaToken: captchaData.token,
@@ -393,7 +463,6 @@ class LoginPageController extends GetxController
                       captchaKey =
                           safeCenterSendSmsCodeRes['data']['captcha_key'];
                     },
-                    canRefreshRegistration: true,
                   );
                 },
               ),
@@ -440,21 +509,23 @@ class LoginPageController extends GetxController
                     return;
                   }
                   final data = oauth2AccessTokenRes['data'];
-                  if (data['token_info'] == null ||
+                  if (data is! Map ||
+                      data['token_info'] == null ||
                       data['cookie_info'] == null) {
                     SmartDialog.showToast(
-                      '登录异常，接口未返回身份信息，可能是因为账号风控，请尝试其它登录方式。\n${oauth2AccessTokenRes["msg"]}，\n $data',
+                      '登录异常，接口未返回完整身份信息，请尝试其它登录方式',
                     );
                     return;
                   }
                   Get.back();
                   SmartDialog.showToast('正在保存身份信息');
                   TextInput.finishAutofillContext();
-                  await setAccount(
-                    data['token_info'],
-                    data['cookie_info']['cookies'],
-                  );
-                  Get.back();
+                  final saved = await setAccount(data);
+                  if (saved) {
+                    Get
+                      ..back()
+                      ..back();
+                  }
                 },
                 child: const Text("确认"),
               ),
@@ -464,16 +535,20 @@ class LoginPageController extends GetxController
 
         return;
       }
-      if (data['token_info'] == null || data['cookie_info'] == null) {
+      if (data is! Map ||
+          data['token_info'] == null ||
+          data['cookie_info'] == null) {
         SmartDialog.showToast(
-          '登录异常，接口未返回身份信息，可能是因为账号风控，请尝试其它登录方式。\n${res["msg"]}，\n $data',
+          '登录异常，接口未返回完整身份信息，请尝试其它登录方式',
         );
         return;
       }
       SmartDialog.showToast('正在保存身份信息');
       TextInput.finishAutofillContext();
-      await setAccount(data['token_info'], data['cookie_info']['cookies']);
-      Get.back();
+      final saved = await setAccount(data);
+      if (saved) {
+        Get.back();
+      }
     } else {
       // handle login result
       switch (res['code']) {
@@ -500,6 +575,10 @@ class LoginPageController extends GetxController
 
   // 短信验证码登录
   Future<void> loginBySmsCode() async {
+    await runWithActionLoading(LoginAction.sms, _loginBySmsCode);
+  }
+
+  Future<void> _loginBySmsCode() async {
     if (telTextController.text.isEmpty) {
       SmartDialog.showToast('手机号不能为空');
       return;
@@ -531,10 +610,12 @@ class LoginPageController extends GetxController
       key: key,
     );
     if (res['status']) {
-      SmartDialog.showToast('登录成功');
+      SmartDialog.showToast('正在保存身份信息');
       final data = res['data'];
-      await setAccount(data['token_info'], data['cookie_info']['cookies']);
-      Get.back();
+      final saved = await setAccount(data);
+      if (saved) {
+        Get.back();
+      }
     } else {
       SmartDialog.showToast(res['msg']);
     }
@@ -629,14 +710,14 @@ class LoginPageController extends GetxController
           if (!isGeeArgumentValid(geeGt, geeChallenge)) {
             if (kDebugMode) {
               debugPrint(
-                '验证信息错误：${res["msg"]}\n返回内容：${res["data"]}，尝试另一个验证码接口',
+                '验证信息错误：${res["msg"]}，尝试另一个验证码接口',
               );
             }
             final preCaptureRes = await LoginHttp.preCapture();
             if (!preCaptureRes['status'] || preCaptureRes['data'] == null) {
               SmartDialog.showToast(
                 "获取验证码失败，请尝试其它登录方式\n"
-                "(${preCaptureRes['code']}) ${preCaptureRes['msg']} ${preCaptureRes['data']}",
+                "(${preCaptureRes['code']}) ${preCaptureRes['msg']}",
               );
               return;
             }
@@ -650,12 +731,7 @@ class LoginPageController extends GetxController
             return;
           }
 
-          getCaptcha(
-            geeGt!,
-            geeChallenge!,
-            sendSmsCode,
-            canRefreshRegistration: true,
-          );
+          getCaptcha(geeGt!, geeChallenge!, sendSmsCode);
           break;
         default:
           SmartDialog.showToast(res['msg']);
@@ -670,18 +746,38 @@ class LoginPageController extends GetxController
         captchaData.token?.isNotEmpty == true;
   }
 
-  Future<void> setAccount(Map tokenInfo, List cookieInfo) async {
-    final account = LoginAccount(
-      cookieJar: BiliCookieJar.fromList(cookieInfo),
-      accessKey: tokenInfo['access_token'],
-      refresh: tokenInfo['refresh_token'],
-    );
-    await Future.wait([?account.onChange(), AnonymousAccount().delete()]);
-    for (int i = 0; i < AccountType.values.length; i++) {
-      if (Accounts.accountMode[i].mid == account.mid) {
-        Accounts.accountMode[i] = account;
+  Future<bool> setAccount(Object? data) async {
+    final LoginAccount account;
+    try {
+      if (data is! Map ||
+          data['token_info'] is! Map ||
+          data['cookie_info'] is! Map) {
+        throw const FormatException('账号身份信息无效');
       }
+      final tokenInfo = data['token_info'] as Map;
+      final cookieInfo = data['cookie_info'] as Map;
+      account = LoginAccount.fromCookieList(
+        cookieInfo['cookies'],
+        accessKey: tokenInfo['access_token'],
+        refresh: tokenInfo['refresh_token'],
+      );
+    } catch (_) {
+      SmartDialog.showToast('身份信息无效，请重新登录');
+      return false;
     }
+
+    try {
+      await _saveAccount(account);
+      await _completeLogin();
+      return true;
+    } catch (error, stackTrace) {
+      Utils.reportError(error, stackTrace, 'LoginPageController.setAccount');
+      SmartDialog.showToast('账号保存失败，请重试');
+      return false;
+    }
+  }
+
+  Future<void> _completeLogin() async {
     if (Accounts.main.isLogin) {
       SmartDialog.showToast('登录成功');
     } else {
@@ -690,11 +786,20 @@ class LoginPageController extends GetxController
     }
   }
 
+  Future<void> _saveAccount(LoginAccount account) async {
+    await Future.wait([account.onChange(), AnonymousAccount().delete()]);
+    for (int i = 0; i < AccountType.values.length; i++) {
+      if (Accounts.accountMode[i].mid == account.mid) {
+        Accounts.accountMode[i] = account;
+      }
+    }
+  }
+
   static Future<void>? switchAccountDialog(BuildContext parentContext) {
-    // if (Accounts.account.isEmpty) {
-    //   SmartDialog.showToast('请先登录');
-    //   return Get.toNamed('/loginPage');
-    // }
+    if (Accounts.account.isEmpty) {
+      SmartDialog.showToast('请先登录');
+      return Get.toNamed('/loginPage');
+    }
     final selectAccount = List.of(Accounts.accountMode);
     final options = {
       AnonymousAccount(): '0',
@@ -772,7 +877,20 @@ class LoginPageController extends GetxController
                         child: Column(
                           crossAxisAlignment: .start,
                           children: options.entries
-                              .map((entry) => _buildAccount(entry, colorScheme))
+                              .map(
+                                (entry) => RadioWidget<Account>(
+                                  value: entry.key,
+                                  title: entry.value,
+                                  mainAxisSize: .max,
+                                  padding: PlatformUtils.isDesktop
+                                      ? const .only(left: 12)
+                                      : const .only(
+                                          left: 12,
+                                          top: 2,
+                                          bottom: 2,
+                                        ),
+                                ),
+                              )
                               .toList(),
                         ),
                       ),
@@ -822,38 +940,6 @@ class LoginPageController extends GetxController
           ],
         );
       },
-    );
-  }
-
-  static Widget _buildAccount(
-    MapEntry<Account, String> entry,
-    ColorScheme colorScheme,
-  ) {
-    List<InlineSpan>? spans;
-    final expiresIn = entry.key.expiresIn;
-    if (expiresIn != null) {
-      final remainInDays =
-          (expiresIn - (DateTime.now().millisecondsSinceEpoch ~/ 1000)) ~/
-          Duration.secondsPerDay;
-      spans = [
-        TextSpan(
-          text:
-              '\n${remainInDays < 0 ? '${remainInDays.abs()} 天前' : '$remainInDays 天后'}到期',
-          style: TextStyle(
-            height: 1.2,
-            fontSize: 12,
-            color: colorScheme.outline,
-          ),
-        ),
-      ];
-    }
-    return RadioWidget<Account>(
-      value: entry.key,
-      title: Text.rich(TextSpan(text: entry.value, children: spans)),
-      mainAxisSize: .max,
-      padding: PlatformUtils.isDesktop
-          ? const .only(left: 12)
-          : const .only(left: 12, top: 2, bottom: 2),
     );
   }
 }

@@ -61,13 +61,16 @@ class VideoCardHMemberVideo extends StatelessWidget {
                   if (videoItem.bvid == null || videoItem.cid == null) {
                     return;
                   }
-                  final dimension = videoItem.uri?.dimension;
+                  bool isVertical = false;
+                  if (videoItem.uri case final uri?) {
+                    isVertical = uri.isVerticalFromUri;
+                  }
                   PageUtils.toVideoPage(
                     bvid: videoItem.bvid,
                     cid: videoItem.cid!,
                     cover: videoItem.cover,
                     title: videoItem.title,
-                    dimension: dimension,
+                    isVertical: isVertical,
                   );
                 },
             child: Padding(

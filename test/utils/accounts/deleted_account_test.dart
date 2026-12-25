@@ -8,12 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 
 LoginAccount _account() => LoginAccount(
-  cookieJar: BiliCookieJar.fromJson({
+  BiliCookieJar.fromJson({
     'DedeUserID': '123',
     'bili_jct': 'csrf',
   }),
-  accessKey: 'access-key',
-  refresh: 'refresh-token',
+  'access-key',
+  'refresh-token',
 );
 
 void main() {

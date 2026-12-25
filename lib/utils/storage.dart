@@ -5,7 +5,6 @@ import 'package:PiliMax/models/model_owner.dart';
 import 'package:PiliMax/models/user/danmaku_rule_adapter.dart';
 import 'package:PiliMax/models/user/info.dart';
 import 'package:PiliMax/utils/accounts.dart';
-import 'package:PiliMax/utils/accounts/account.dart';
 import 'package:PiliMax/utils/accounts/account_adapter.dart';
 import 'package:PiliMax/utils/accounts/account_type_adapter.dart';
 import 'package:PiliMax/utils/accounts/cookie_jar_adapter.dart';
@@ -65,12 +64,6 @@ abstract final class GStorage {
       ).then((res) => watchProgress = res),
     ]);
 
-    for (final account in Accounts.account.values) {
-      account
-        ..cookieJar.setBuvid3()
-        ..refreshTokenIfNeeded();
-    }
-
     if (Pref.saveReply) {
       reply = await Hive.openBox<Uint8List>(
         'reply',
@@ -97,11 +90,9 @@ abstract final class GStorage {
   static Future<List<void>> importAllJsonSettings(
     Map<String, dynamic> map,
   ) {
-    final settingJson = map[setting.name];
-    final videoJson = map[video.name];
     return Future.wait([
-      setting.clear().whenComplete(() => setting.putAll(settingJson)),
-      video.clear().whenComplete(() => video.putAll(videoJson)),
+      setting.clear().then((_) => setting.putAll(map[setting.name])),
+      video.clear().then((_) => video.putAll(map[video.name])),
     ]);
   }
 

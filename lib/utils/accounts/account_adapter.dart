@@ -1,6 +1,4 @@
-import 'package:PiliMax/models/common/account_type.dart';
-import 'package:PiliMax/utils/accounts/account.dart';
-import 'package:cookie_jar/cookie_jar.dart';
+import 'package:PiliMax/pilimax/forks/utils/accounts/account.dart';
 import 'package:hive_ce/hive.dart';
 
 class LoginAccountAdapter extends TypeAdapter<LoginAccount> {
@@ -13,20 +11,19 @@ class LoginAccountAdapter extends TypeAdapter<LoginAccount> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
-    return LoginAccount(
-      cookieJar: fields[0] as DefaultCookieJar,
-      accessKey: fields[1] as String?,
-      refresh: fields[2] as String?,
-      type: (fields[3] as List?)?.cast<AccountType>().toSet(),
-      buvid: fields[4] as String?,
-      expiresIn: fields[5] as int?,
+    return LoginAccount.fromStorage(
+      cookieJar: fields[0],
+      accessKey: fields[1],
+      refresh: fields[2],
+      type: fields[3],
+      buvid: fields[4],
     );
   }
 
   @override
   void write(BinaryWriter writer, LoginAccount obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(5)
       ..writeByte(0)
       ..write(obj.cookieJar)
       ..writeByte(1)
@@ -36,9 +33,7 @@ class LoginAccountAdapter extends TypeAdapter<LoginAccount> {
       ..writeByte(3)
       ..write(obj.type.toList())
       ..writeByte(4)
-      ..write(obj.buvid)
-      ..writeByte(5)
-      ..write(obj.expiresIn);
+      ..write(obj.buvid);
   }
 
   @override

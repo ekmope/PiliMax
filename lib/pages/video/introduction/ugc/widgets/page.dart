@@ -1,320 +1,305 @@
-import 'dart:async';
-import 'dart:math';
-
 import 'package:PiliMax/common/assets.dart';
+import 'package:PiliMax/models_new/video/video_detail/episode.dart';
 import 'package:PiliMax/models_new/video/video_detail/page.dart';
-import 'package:PiliMax/models/common/episode_panel_type.dart';
-import 'package:PiliMax/models_new/video/video_detail/episode.dart'
-    show ShowEpisodes;
-import 'package:PiliMax/pages/video/controller.dart';
 import 'package:PiliMax/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/scroll_offset_helper.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
-// TODO refa
-class PagesPanel extends StatefulWidget {
-  const PagesPanel({
+class PagePanel extends StatefulWidget {
+  const PagePanel({
     super.key,
-    this.list,
+    this.parts,
+    this.bvid,
     this.cover,
-    required this.bvid,
-    required this.heroTag,
-    this.showEpisodes,
-    this.onBack,
-    required this.ugcIntroController,
-    this.onDownload,
+
+    this.isCurr,
     this.cidSet,
+    this.onDownload,
+
+    this.onBack,
+    this.showList = true,
+
+    this.showEpisodes,
+    required this.ugcIntroController,
   });
 
-  final List<Part>? list;
+  final String? bvid;
   final String? cover;
+  final List<Part>? parts;
 
-  final String bvid;
-  final String heroTag;
-  final ShowEpisodes? showEpisodes;
-  final VoidCallback? onBack;
-  final UgcIntroController ugcIntroController;
-
+  final bool? isCurr;
   final Set<int>? cidSet;
   final bool Function(Part part)? onDownload;
 
+  final bool showList; // ugc side panel
+  final VoidCallback? onBack; // episode panel
+
+  final ShowEpisodes? showEpisodes;
+  final UgcIntroController ugcIntroController;
+
   @override
-  State<PagesPanel> createState() => _PagesPanelState();
+  State<PagePanel> createState() => _PagePanelState();
 }
 
-class _PagesPanelState extends State<PagesPanel> {
-  late int cid;
-  int pageIndex = -1;
-  late final VideoDetailController _videoDetailController;
+class _PagePanelState extends State<PagePanel> {
+  String? _bvid;
+  late List<Part> _parts;
+  late bool _isCurr;
+  int get _index => _ugcController.partIndex;
+
+  late ColorScheme colorScheme;
   late final ScrollController _scrollController;
-  StreamSubscription? _listener;
+  late final _ugcController = widget.ugcIntroController;
+  late final _videoDetailCtr = _ugcController.videoDetailCtr;
 
-  List<Part> get pages =>
-      widget.list ??
-      widget.ugcIntroController.videoDetail.value.pages ??
-      const [];
-
-  void _updatePageIndex() {
-    pageIndex = max(0, pages.indexWhere((e) => e.cid == cid));
-  }
-
-  void _syncSource() {
-    _listener?.cancel();
-    _listener = null;
-    if (widget.list != null) {
-      pageIndex = -1;
-      return;
-    }
-    cid = widget.ugcIntroController.cid.value;
-    _updatePageIndex();
-    _listener = _videoDetailController.cid.listen((cid) {
-      this.cid = cid;
-      _updatePageIndex();
-      if (!mounted) return;
-      setState(() {});
-      jumpToCurr();
-    });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    colorScheme = .of(context);
   }
 
   @override
-  void initState() {
-    super.initState();
-    _videoDetailController = Get.find<VideoDetailController>(
-      tag: widget.heroTag,
-    );
-    _syncSource();
-    _scrollController = ScrollController(keepScrollOffset: false);
-    if (widget.list == null && pageIndex > 0) jumpToCurr(animate: false);
-  }
-
-  @override
-  void didUpdateWidget(PagesPanel oldWidget) {
+  void didUpdateWidget(PagePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.list != oldWidget.list || widget.bvid != oldWidget.bvid) {
-      _syncSource();
-      if (widget.list == null) {
-        jumpToCurr(animate: false);
-      }
+    if (widget.parts != oldWidget.parts) {
+      _reset();
     }
-  }
-
-  void jumpToCurr({bool animate = true}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          !_scrollController.hasClients ||
-          pages.isEmpty ||
-          pageIndex < 0 ||
-          pageIndex >= pages.length) {
-        return;
-      }
-      final position = _scrollController.position;
-      final offset = calcPageItemOffset(
-        index: pageIndex,
-        itemCount: pages.length,
-        viewportDimension: position.viewportDimension,
-      ).clamp(position.minScrollExtent, position.maxScrollExtent);
-      if (animate) {
-        position.animateTo(
-          offset,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-        );
-      } else {
-        position.jumpTo(offset);
-      }
-    });
   }
 
   @override
   void dispose() {
-    _listener?.cancel();
+    _ugcController.indexNotifier.removeListener(_listener);
     _scrollController.dispose();
     super.dispose();
   }
 
   @override
+  void initState() {
+    super.initState();
+    _reset();
+    _scrollController = ScrollController(keepScrollOffset: false);
+  }
+
+  void _jumpToCurrent([_, bool anim = false]) {
+    if (!widget.showList) return;
+    final position = _scrollController.position;
+    final scrollOffset = calcPageItemOffset(
+      index: _index,
+      itemCount: _parts.length,
+      viewportDimension: position.viewportDimension,
+    );
+    if (anim) {
+      position.animateTo(
+        scrollOffset,
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
+      );
+    } else {
+      position.jumpTo(scrollOffset);
+    }
+  }
+
+  void _reset() {
+    if (_isCurr = widget.parts == null) {
+      _initIfNeeded();
+      _ugcController.indexNotifier.addListener(_listener);
+    } else {
+      _ugcController.indexNotifier.removeListener(_listener);
+      _parts = widget.parts!;
+    }
+    if ((_isCurr || widget.isCurr == true) && _index > 0) {
+      WidgetsBinding.instance.addPostFrameCallback(_jumpToCurrent);
+    }
+  }
+
+  (bool bvidChanged, bool dispose) _initIfNeeded() {
+    assert(_isCurr);
+    final videoDetail = _ugcController.videoDetail.rawValue;
+    if (!videoDetail.hasParts) return const (true, true);
+    final bvidChanged = _bvid != _videoDetailCtr.bvid;
+    _bvid = _videoDetailCtr.bvid;
+    _parts = videoDetail.pages!;
+    return (bvidChanged, false);
+  }
+
+  void _listener() {
+    final (bool bvidChanged, bool dispose) = _initIfNeeded();
+    if (dispose) return;
+    if (!mounted) return;
+    setState(() {});
+    if (bvidChanged) {
+      _jumpToCurrent();
+    } else {
+      _jumpToCurrent(null, true);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (pages.isEmpty) return const SizedBox.shrink();
-    final colorScheme = ColorScheme.of(context);
-    return Column(
-      children: [
-        if (widget.showEpisodes != null &&
-            pageIndex >= 0 &&
-            pageIndex < pages.length)
-          Padding(
-            padding: const .only(top: 8, bottom: 2),
-            child: Row(
-              mainAxisAlignment: .spaceBetween,
-              children: [
-                const Text('视频选集 '),
-                Expanded(
-                  child: Text(
-                    ' 正在播放：${pages[pageIndex].part}',
-                    overflow: .ellipsis,
-                    style: TextStyle(fontSize: 12, color: colorScheme.outline),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  height: 34,
-                  child: TextButton(
-                    style: const ButtonStyle(
-                      padding: WidgetStatePropertyAll(.zero),
-                    ),
-                    onPressed: () =>
-                        widget.showEpisodes!(type: EpisodeType.part),
-                    child: Text(
-                      '共${pages.length}集',
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ),
-                ),
-              ],
+    final child = widget.showList
+        ? SizedBox(
+            height: 45,
+            child: ListView.builder(
+              padding: .zero,
+              itemExtent: kPageItemExtent,
+              itemCount: _parts.length,
+              scrollDirection: .horizontal,
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemBuilder: (context, index) => _buildItem(index),
             ),
-          ),
-        SizedBox(
-          height: 45,
-          child: ListView.builder(
-            key: PageStorageKey(widget.bvid),
-            controller: _scrollController,
-            scrollDirection: .horizontal,
-            itemCount: pages.length,
-            itemExtent: 150,
-            padding: .zero,
-            itemBuilder: (context, index) {
-              bool isCurrentIndex = pageIndex == index;
-              final item = pages[index];
-              return Container(
-                width: 150,
-                margin: index != pages.length - 1
-                    ? const .only(right: 10)
-                    : null,
-                child: Material(
-                  color: colorScheme.onInverseSurface,
-                  borderRadius: const .all(.circular(6)),
-                  child: InkWell(
-                    borderRadius: const .all(.circular(6)),
-                    onTap: () {
-                      if (widget.onDownload case final onDownload?) {
-                        if (onDownload(item) && mounted) {
-                          setState(() {});
-                        }
-                        return;
-                      }
-                      if (widget.showEpisodes == null) {
-                        widget.onBack?.call();
-                      }
-                      if (isCurrentIndex) return;
-                      widget.ugcIntroController.onChangeEpisode(
-                        item
-                          ..bvid ??= widget.bvid
-                          ..cover ??= widget.cover,
-                        manual: true,
-                      );
-                      if (widget.list != null &&
-                          widget
-                                  .ugcIntroController
-                                  .videoDetail
-                                  .value
-                                  .ugcSeason !=
-                              null) {
-                        _videoDetailController.seasonCid = pages.first.cid;
-                      }
-                    },
-                    child: Stack(
-                      clipBehavior: .none,
+          )
+        : null;
+
+    if (widget.showEpisodes != null) {
+      final header = Padding(
+        padding: const .only(top: 8, bottom: 2),
+        child: Row(
+          mainAxisAlignment: .spaceBetween,
+          children: [
+            const Text('视频选集 '),
+            Expanded(
+              child: Text(
+                ' 正在播放：${_parts[_index].part}',
+                overflow: .ellipsis,
+                style: TextStyle(fontSize: 12, color: colorScheme.outline),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              height: 34,
+              child: TextButton(
+                style: const ButtonStyle(
+                  padding: WidgetStatePropertyAll(.zero),
+                ),
+                onPressed: () => widget.showEpisodes!(type: .part),
+                child: Text(
+                  '共${_parts.length}集',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (widget.showList) {
+        return Column(children: [header, child!]);
+      }
+      return header;
+    }
+
+    return child!;
+  }
+
+  Widget _buildItem(int index) {
+    final isCurr = (_isCurr || widget.isCurr == true) && _index == index;
+    final item = _parts[index];
+    return Container(
+      width: kPageItemExtent,
+      margin: index != _parts.length - 1 ? const .only(right: 10) : null,
+      child: Material(
+        color: colorScheme.onInverseSurface,
+        borderRadius: const .all(.circular(6)),
+        child: InkWell(
+          borderRadius: const .all(.circular(6)),
+          onTap: () {
+            if (widget.onDownload case final onDownload?) {
+              if (onDownload(item) && mounted) {
+                setState(() {});
+              }
+              return;
+            }
+            widget.onBack?.call();
+            if (isCurr) return;
+            _ugcController.onChangeEpisode(
+              item
+                ..bvid ??= widget.bvid
+                ..cover ??= widget.cover,
+            );
+          },
+          child: Stack(
+            clipBehavior: .none,
+            children: [
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const .symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer.withValues(
+                      alpha: .7,
+                    ),
+                    borderRadius: const .only(
+                      topLeft: .circular(2),
+                      bottomRight: .circular(6),
+                    ),
+                  ),
+                  child: Text(
+                    (index + 1).toString(),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: colorScheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const .symmetric(horizontal: 8),
+                child: Align(
+                  alignment: .centerLeft,
+                  child: Text.rich(
+                    maxLines: 2,
+                    overflow: .ellipsis,
+                    style: TextStyle(
+                      height: 1.1,
+                      fontSize: 13,
+                      color: isCurr
+                          ? colorScheme.primary
+                          : colorScheme.onSurface,
+                    ),
+                    strutStyle: const .new(height: 1.1, fontSize: 13),
+                    TextSpan(
                       children: [
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            padding: const .symmetric(horizontal: 4),
-                            decoration: BoxDecoration(
-                              color: colorScheme.secondaryContainer.withValues(
-                                alpha: .7,
-                              ),
-                              borderRadius: const .only(
-                                topLeft: .circular(2),
-                                bottomRight: .circular(6),
-                              ),
-                            ),
-                            child: Text(
-                              (index + 1).toString(),
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                color: colorScheme.onSecondaryContainer,
+                        if (isCurr && _isCurr)
+                          WidgetSpan(
+                            alignment: .middle,
+                            child: Padding(
+                              padding: const .only(right: 6),
+                              child: Image.asset(
+                                Assets.livingStatic,
+                                color: colorScheme.primary,
+                                height: 12,
+                                cacheHeight: 12.cacheSize(context),
+                                semanticLabel: "正在播放：",
                               ),
                             ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const .fromLTRB(8, 0, 28, 0),
-                          child: Align(
-                            alignment: .centerLeft,
-                            child: Text.rich(
-                              maxLines: 2,
-                              overflow: .ellipsis,
-                              style: TextStyle(
-                                height: 1.1,
-                                fontSize: 13,
-                                color: isCurrentIndex
-                                    ? colorScheme.primary
-                                    : colorScheme.onSurface,
-                              ),
-                              strutStyle: const .new(
-                                height: 1.1,
-                                fontSize: 13,
-                              ),
-                              TextSpan(
-                                children: [
-                                  if (isCurrentIndex)
-                                    WidgetSpan(
-                                      alignment: .middle,
-                                      child: Padding(
-                                        padding: const .only(right: 6),
-                                        child: Image.asset(
-                                          Assets.livingStatic,
-                                          color: colorScheme.primary,
-                                          height: 12,
-                                          cacheHeight: 12.cacheSize(
-                                            context,
-                                          ),
-                                          semanticLabel: "正在播放：",
-                                        ),
-                                      ),
-                                    )
-                                  else if (widget.cidSet?.contains(
-                                        item.cid,
-                                      ) ??
-                                      false)
-                                    WidgetSpan(
-                                      alignment: .middle,
-                                      child: Icon(
-                                        size: 13,
-                                        color: colorScheme.secondary.withValues(
-                                          alpha: .8,
-                                        ),
-                                        FontAwesomeIcons.circleDown,
-                                      ),
-                                    ),
-                                  TextSpan(text: item.part),
-                                ],
+                          )
+                        else if (widget.cidSet?.contains(item.cid) ?? false)
+                          WidgetSpan(
+                            alignment: .middle,
+                            child: Padding(
+                              padding: const .only(right: 6),
+                              child: Icon(
+                                size: 13,
+                                color: colorScheme.secondary.withValues(
+                                  alpha: .8,
+                                ),
+                                FontAwesomeIcons.circleDown,
                               ),
                             ),
                           ),
-                        ),
+                        TextSpan(text: item.part),
                       ],
                     ),
                   ),
                 ),
-              );
-            },
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

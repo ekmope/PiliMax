@@ -73,6 +73,7 @@ import 'package:PiliMax/pilimax/services/live_pip_overlay_service.dart';
 import 'package:PiliMax/services/logger.dart';
 import 'package:PiliMax/pilimax/services/playback/completed_gate.dart';
 import 'package:PiliMax/pilimax/services/pip_overlay_service.dart';
+import 'package:PiliMax/pilimax/services/playback/player_diagnostics.dart';
 import 'package:PiliMax/pilimax/services/pip_transition_coordinator.dart';
 import 'package:PiliMax/services/service_locator.dart';
 import 'package:PiliMax/services/shutdown_timer_service.dart'
@@ -226,6 +227,9 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
   bool _initialHeroTransitionCompleted = false;
   bool _initialVideoSourceReady = false;
   bool _initialPlayerStarted = false;
+  Future<int?>? _initialPlayerPrewarm;
+  _InitialVideoSourceBaseline? _prewarmBaseline;
+  bool Function()? _prewarmCurrent;
   bool _allowPlayerMount = false;
   bool _initialLayoutReadyScheduled = false;
   bool _initialLayoutReadyReported = false;
@@ -1451,6 +1455,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
               .whenComplete(() {
                 if (!mounted) return;
                 _initialVideoSourceReady = true;
+                _prewarmInitialPlayerDuringHero();
                 _startInitialPlayerWhenReady();
               }),
         );
@@ -1521,6 +1526,59 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     _startInitialPlayerWhenReady();
   }
 
+  void _prewarmInitialPlayerDuringHero() {
+    final detail = videoDetailController;
+    final player = detail.plPlayerController;
+    final route = ModalRoute.of(context);
+    if (_initialHeroTransitionCompleted ||
+        _initialPlayerStarted ||
+        _initialPlayerPrewarm != null ||
+        !detail.autoPlay ||
+        detail.isFileSource ||
+        player.isPipMode ||
+        player.activeSourceGeneration != null ||
+        route == null ||
+        !route.isCurrent ||
+        route.animation?.status != AnimationStatus.forward ||
+        detail.videoUrl == null ||
+        detail.audioUrl == null) {
+      return;
+    }
+    final video = detail.videoUrl;
+    final audio = detail.audioUrl;
+    final cid = detail.cid.value;
+    bool current() =>
+        mounted &&
+        !detail.isClosed &&
+        route.isCurrent &&
+        identical(detail, videoDetailController) &&
+        detail.autoPlay &&
+        !detail.plPlayerController.isPipMode &&
+        detail.cid.value == cid &&
+        detail.videoUrl == video &&
+        detail.audioUrl == audio;
+    _prewarmBaseline = _captureInitialVideoSourceBaseline();
+    _prewarmCurrent = current;
+    _initialPlayerPrewarm = _openPaused(detail, current);
+  }
+
+  Future<int?> _openPaused(
+    VideoDetailController detail,
+    bool Function() current,
+  ) async {
+    int? opened;
+    try {
+      await detail.playerInit(
+        autoplay: false,
+        isCurrentQuery: current,
+        onSourceReady: (generation) => opened = generation,
+      );
+    } catch (error) {
+      PlayerDiagnostics.record('paused open failed: ${error.runtimeType}');
+    }
+    return opened;
+  }
+
   void _startInitialPlayerWhenReady() {
     if (!_initialHeroTransitionCompleted) {
       return;
@@ -1542,7 +1600,10 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     plPlayerController = videoDetailController.plPlayerController;
     _bindPlayerListeners();
     unawaited(
-      _startInitialPlayerAndReportVisual(++_initialVisualReadyGeneration),
+      _startInitialPlayerAndReportVisual(
+        ++_initialVisualReadyGeneration,
+        sourceBaseline: _prewarmBaseline,
+      ),
     );
   }
 
@@ -1580,6 +1641,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     bool initializePlayer = true,
     _InitialVideoSourceBaseline? sourceBaseline,
   }) async {
+    final visualStopwatch = Stopwatch()..start();
     final callback = widget.onInitialVisualReady;
     final session = widget.session;
     final baseline = sourceBaseline ?? _captureInitialVideoSourceBaseline();
@@ -1590,7 +1652,30 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     }
 
     if (initializePlayer) {
-      if (videoDetailController.isFileSource) {
+      final prewarm = _initialPlayerPrewarm;
+      if (prewarm != null) {
+        final current = _prewarmCurrent!;
+        _initialPlayerPrewarm = null;
+        _prewarmBaseline = null;
+        _prewarmCurrent = null;
+        final opened = await prewarm;
+        if (!_isInitialPlayerStartCurrent(generation) || !current()) return;
+        final controller = videoDetailController.plPlayerController;
+        if (opened != null) {
+          if (controller.activeSourceGeneration != opened ||
+              !controller.isSourceOwnerActive(videoDetailController)) {
+            return;
+          }
+          await controller.play();
+        } else if (controller.activeSourceGeneration == null) {
+          await videoDetailController.playerInit(
+            autoplay: true,
+            isCurrentQuery: current,
+          );
+        } else {
+          return;
+        }
+      } else if (videoDetailController.isFileSource) {
         await videoDetailController.queryVideoUrl(autoFullScreenFlag: false);
       } else {
         if (videoDetailController.videoUrl == null ||
@@ -1654,9 +1739,15 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       // Do not infer a rendered frame from metadata/geometry for a fresh
       // surface. The route-level hard timeout remains the final fallback.
       if (!firstFrameSignalReady) {
+        PlayerDiagnostics.record(
+          'initial decoded frame not ready after ${visualStopwatch.elapsedMilliseconds}ms',
+        );
         return;
       }
     }
+    PlayerDiagnostics.record(
+      'initial decoded frame ready after ${visualStopwatch.elapsedMilliseconds}ms',
+    );
     if (!_isInitialVisualSourceCurrent(
       generation,
       session,
@@ -1677,8 +1768,14 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       videoController: currentVideoController,
       sourceGeneration: sourceGeneration,
     )) {
+      PlayerDiagnostics.record(
+        'initial surface not ready after ${visualStopwatch.elapsedMilliseconds}ms',
+      );
       return;
     }
+    PlayerDiagnostics.record(
+      'initial video surface ready after ${visualStopwatch.elapsedMilliseconds}ms',
+    );
     if (currentController.autoEnterFullScreen &&
         !currentController.isFullScreen.value) {
       // Re-check immediately before the platform side effect. The surface

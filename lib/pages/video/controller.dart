@@ -75,6 +75,7 @@ import 'package:PiliMax/services/download/download_service.dart';
 import 'package:PiliMax/pilimax/services/local_ad_detector.dart';
 import 'package:PiliMax/pilimax/services/local_diagnostics.dart';
 import 'package:PiliMax/pilimax/services/pip_overlay_service.dart';
+import 'package:PiliMax/pilimax/services/playback/player_diagnostics.dart';
 import 'package:PiliMax/pilimax/services/playback/trial_play_view_merger.dart';
 import 'package:PiliMax/pilimax/services/playback/trial_play_view_request_plan.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
@@ -1336,6 +1337,7 @@ class VideoDetailController extends GetxController
 
   Future<void> playerInit({
     bool? autoplay,
+    void Function(int?)? onSourceReady,
     bool autoFullScreenFlag = false,
     bool Function()? isCurrentQuery,
   }) async {
@@ -1400,6 +1402,7 @@ class VideoDetailController extends GetxController
         videoType: videoType,
         onInit: () {
           if (!isCurrentInit()) return;
+          onSourceReady?.call(plPlayerController.activeSourceGeneration);
           videoState.value = true;
           setSubtitle(vttSubtitlesIndex.value);
           if (isFileSource) {
@@ -1720,6 +1723,7 @@ class VideoDetailController extends GetxController
     required bool Function()? isCurrentSwitch,
   }) async {
     final queryGeneration = ++_videoUrlQueryGeneration;
+    final queryStopwatch = Stopwatch()..start();
     final requestAid = aid;
     final requestBvid = bvid;
     final requestCid = cid.value;
@@ -1748,6 +1752,9 @@ class VideoDetailController extends GetxController
 
     final isInitialPageLoadQuery =
         isInitialPageLoad && !fromReset && !fromSwitch;
+    if (isInitialPageLoadQuery) {
+      PlayerDiagnostics.record('initial video-url query started');
+    }
     if (!isInitialPageLoadQuery &&
         _initialAutoPlayWifiCheck != null &&
         !_initialAutoPlayWifiDecisionMade) {
@@ -1783,8 +1790,45 @@ class VideoDetailController extends GetxController
           ),
         );
       }
-      if (plPlayerController.cacheVideoQa == null) {
-        final isWiFi = await ConnectivityUtils.isWiFi;
+      final actualVideoType = _actualVideoType ?? videoType;
+      // The selected quality is applied locally after the play-url response.
+      // Start both independent operations together so a slow connectivity
+      // lookup cannot hold the play-url request behind it.
+      final networkTypeFuture = plPlayerController.cacheVideoQa == null
+          ? ConnectivityUtils.isWiFi
+                .timeout(
+                  const Duration(milliseconds: 800),
+                  onTimeout: () => false,
+                )
+                .then((wifi) {
+                  if (isInitialPageLoadQuery) {
+                    PlayerDiagnostics.record(
+                      'network quality ready after ${queryStopwatch.elapsedMilliseconds}ms',
+                    );
+                  }
+                  return wifi;
+                })
+          : null;
+      final playUrlFuture = VideoHttp.videoUrl(
+        bvid: requestBvid,
+        cid: requestCid,
+        epid: requestEpId,
+        seasonId: requestSeasonId,
+        tryLook: plPlayerController.tryLook,
+        videoType: actualVideoType,
+        language: currLang.value,
+        voiceBalance: plPlayerController.enableAudioNormalization,
+      );
+      final result = await playUrlFuture;
+      if (isInitialPageLoadQuery) {
+        PlayerDiagnostics.record(
+          'video-url response after ${queryStopwatch.elapsedMilliseconds}ms',
+        );
+      }
+      if (!isCurrentQuery()) return;
+
+      if (networkTypeFuture != null) {
+        final isWiFi = await networkTypeFuture;
         if (!isCurrentQuery()) return;
         preferCodecs = isWiFi ? Pref.preferCodecs : Pref.preferCodecsCellular;
         final fsQa = isWiFi ? Pref.defaultVideoQa : Pref.defaultVideoQaCellular;
@@ -1799,22 +1843,10 @@ class VideoDetailController extends GetxController
               : Pref.defaultAudioQaCellular;
       }
 
-      final actualVideoType = _actualVideoType ?? videoType;
       final trialRequestSpec = TrialPlayViewRequestPlan.automatic(
         isUgc: actualVideoType == VideoType.ugc,
         unlimitedTrialEnabled: Pref.unlimitedQnTrial,
       ).firstOrNull;
-      final result = await VideoHttp.videoUrl(
-        bvid: requestBvid,
-        cid: requestCid,
-        epid: requestEpId,
-        seasonId: requestSeasonId,
-        tryLook: plPlayerController.tryLook,
-        videoType: actualVideoType,
-        language: currLang.value,
-        voiceBalance: plPlayerController.enableAudioNormalization,
-      );
-      if (!isCurrentQuery()) return;
 
       if (result case Success(:final response)) {
         if (initialAutoPlayWifiCheck != null) {

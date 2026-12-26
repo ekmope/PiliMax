@@ -2001,6 +2001,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool isCurrent() => attempt.isCurrent && shouldAutoplay?.call() != false;
     attempt.registerAbort(_abortUncommittedSourcePlayer);
     if (!isCurrent()) return null;
+    PlayerDiagnostics.beginSource();
+    final prepareStopwatch = Stopwatch()..start();
     final nextVideoContextKey = _buildSourceContextKey(
       isLive: isLive,
       videoType: videoType,
@@ -2073,6 +2075,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       attempt: attempt,
     );
     if (preparedMedia == null) return null;
+    PlayerDiagnostics.record(
+      'source media prepared after ${prepareStopwatch.elapsedMilliseconds}ms live=$isLive',
+    );
     final (:player, :media, :primarySource) = preparedMedia;
 
     if (_playerCount == 0 || !isCurrent()) {
@@ -2124,7 +2129,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       ),
       open: (lease) async {
         assert(!isLive || seekTo == null);
-        PlayerDiagnostics.beginSource();
+        final openStopwatch = Stopwatch()..start();
         PlayerDiagnostics.record('open start ${diagnosticSnapshot()}');
         PlayerDiagnostics.record(
           'source kind=${media.uri.startsWith("edl://") ? "edl" : "direct"} '
@@ -2175,7 +2180,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (lease.isCurrent(_videoPlayerController)) {
           applyVideoPictureParameters(player, sourceOnlyPlayAudio);
         }
-        PlayerDiagnostics.record('open returned ${diagnosticSnapshot()}');
+        PlayerDiagnostics.record(
+          'open returned after ${openStopwatch.elapsedMilliseconds}ms ${diagnosticSnapshot()}',
+        );
         // media-kit reports some native open failures only through its
         // asynchronous error stream instead of completing open with an
         // error. Give queued error delivery a turn before committing.
@@ -2231,10 +2238,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         }
       },
       initialize: (lease) async {
+        final initializeStopwatch = Stopwatch()..start();
         await _initializePlayer(
           lease,
           onlyPlayAudioForSource: sourceOnlyPlayAudio,
           shouldAutoplay: shouldAutoplay,
+        );
+        PlayerDiagnostics.record(
+          'source initialized after ${initializeStopwatch.elapsedMilliseconds}ms playing=${lease.player.state.playing}',
         );
         if (lease.isCurrent(_videoPlayerController, requireActive: true) &&
             isSourceOwnerActive(sourceOwner)) {

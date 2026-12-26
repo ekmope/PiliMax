@@ -2797,7 +2797,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           'referer': HttpString.baseUrl,
         };
         final audio = preparedAudio;
-        final prepared = await Future.wait([
+        final prepared = await Future.wait<String?>([
           if (!onlyPlayAudio.value || audio == null || audio.isEmpty)
             proxy.register(video, headers: headers)
           else
@@ -2807,7 +2807,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           else
             Future.value(audio),
         ]).timeout(const Duration(seconds: 6));
-        video = prepared[0];
+        // Keep the original URL if a mixed Future.wait inference produces a
+        // nullable video result. The video branch always supplies a URL.
+        video = prepared[0] ?? video;
         preparedAudio = prepared[1];
         if (!isCurrent()) {
           await proxy.close();

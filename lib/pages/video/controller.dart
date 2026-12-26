@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert' show jsonDecode, utf8;
 import 'dart:io';
 import 'dart:math' show min;
-import 'dart:ui';
 
 import 'package:PiliMax/build_config.dart';
 import 'package:PiliMax/common/style.dart';
@@ -83,7 +82,6 @@ import 'package:PiliMax/utils/connectivity_utils.dart';
 import 'package:PiliMax/pilimax/utils/danmaku_density_trend.dart';
 import 'package:PiliMax/utils/extension/iterable_ext.dart';
 import 'package:PiliMax/utils/extension/nested_scroll_ext.dart';
-import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/page_utils.dart';
 import 'package:PiliMax/utils/path_utils.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
@@ -348,62 +346,19 @@ class VideoDetailController extends GetxController
   ScrollController? _scrollCtr;
   ScrollController get scrollCtr => _scrollCtr ??= ScrollController();
 
-  late bool isExpanding = false;
-  late bool isCollapsing = false;
+  double ratio = 16 / 9;
+  double minVideoHeight = kToolbarHeight;
+  double maxVideoHeight = kToolbarHeight;
+  double videoHeight = kToolbarHeight;
 
-  late double minVideoHeight;
-  late double maxVideoHeight;
-  late double videoHeight;
-  late double animHeight;
-
-  AnimationController? animController;
-  AnimationController get animationController =>
-      animController ??= (AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 200),
-      )..addListener(_animListener));
-
-  void refreshPage() {
-    scrollKey.currentState?.refresh();
+  void onSetVideoConstraints(double minimum, double maximum) {
+    minVideoHeight = minimum;
+    maxVideoHeight = maximum;
+    videoHeight = isVertical.value ? maximum : minimum;
   }
 
-  void _animListener() {
-    if (animationController.isForwardOrCompleted) {
-      _calcAnimHeight();
-      refreshPage();
-    }
-  }
-
-  void _calcAnimHeight() {
-    if (isExpanding) {
-      animHeight = clampDouble(
-        videoHeight * animationController.value,
-        kToolbarHeight,
-        videoHeight,
-      );
-    } else if (isCollapsing) {
-      animHeight = clampDouble(
-        maxVideoHeight -
-            (maxVideoHeight - minVideoHeight) * animationController.value,
-        minVideoHeight,
-        maxVideoHeight,
-      );
-    }
-  }
-
-  void animToTop() {
-    scrollKey.currentState?.animToTop();
-  }
-
-  bool _needAnimOnDimensionChanged(bool isVertical) {
-    if (isFullScreen) {
-      if (PlatformUtils.isMobile) {
-        plPlayerController.changeOrientation(isVertical: isVertical);
-      }
-      return false;
-    }
-    return true;
-  }
+  void refreshPage() => scrollKey.currentState?.refresh();
+  void animToTop() => scrollKey.currentState?.animToTop();
 
   @pragma('vm:notify-debugger-on-exception')
   void _setVideoHeight() {
@@ -428,66 +383,17 @@ class VideoDetailController extends GetxController
           return;
         }
       }
+      if (width <= 0 || height <= 0) return;
+      final nextRatio = width / height;
+      final ratioChanged = ratio != nextRatio;
+      ratio = nextRatio;
       final isVertical = height > width;
-      if (_scrollCtr?.hasClients != true) {
-        videoHeight = isVertical ? maxVideoHeight : minVideoHeight;
-        if (this.isVertical.value != isVertical) {
-          this.isVertical.value = isVertical;
-          _needAnimOnDimensionChanged(isVertical);
-        }
-        return;
+      final changed = this.isVertical.value != isVertical;
+      this.isVertical.value = isVertical;
+      if (changed && isFullScreen && PlatformUtils.isMobile) {
+        plPlayerController.changeOrientation(isVertical: isVertical);
       }
-      if (this.isVertical.value != isVertical) {
-        this.isVertical.value = isVertical;
-        double videoHeight = isVertical ? maxVideoHeight : minVideoHeight;
-        if (this.videoHeight != videoHeight) {
-          if (videoHeight > this.videoHeight) {
-            // current minVideoHeight
-            if (_needAnimOnDimensionChanged(isVertical)) {
-              isExpanding = true;
-              animationController.forward(
-                from: (minVideoHeight - scrollCtr.offset) / maxVideoHeight,
-              );
-            }
-            this.videoHeight = maxVideoHeight;
-          } else {
-            // current maxVideoHeight
-            final currentHeight = (maxVideoHeight - scrollCtr.offset)
-                .toPrecision(2);
-            double minVideoHeightPrecise = minVideoHeight.toPrecision(2);
-            if (currentHeight == minVideoHeightPrecise) {
-              this.videoHeight = minVideoHeight;
-              if (_needAnimOnDimensionChanged(isVertical)) {
-                isExpanding = true;
-                animationController.forward(from: 1);
-              }
-            } else if (currentHeight < minVideoHeightPrecise) {
-              // expand
-              if (_needAnimOnDimensionChanged(isVertical)) {
-                isExpanding = true;
-                animationController.forward(
-                  from: currentHeight / minVideoHeight,
-                );
-              }
-              this.videoHeight = minVideoHeight;
-            } else {
-              // collapse
-              if (_needAnimOnDimensionChanged(isVertical)) {
-                isCollapsing = true;
-                animationController.forward(
-                  from: scrollCtr.offset / (maxVideoHeight - minVideoHeight),
-                );
-              }
-              this.videoHeight = minVideoHeight;
-            }
-          }
-        }
-      } else {
-        if (scrollCtr.offset != 0) {
-          isExpanding = true;
-          animationController.forward(from: 1 - scrollCtr.offset / videoHeight);
-        }
-      }
+      if (changed || ratioChanged) refreshPage();
     } catch (_) {}
   }
 
@@ -503,12 +409,17 @@ class VideoDetailController extends GetxController
         return;
       }
       final actualIsVertical = actualWidth < actualHeight;
-      if (actualIsVertical == isVertical.value) {
+      final actualRatio = actualWidth / actualHeight;
+      if (actualIsVertical == isVertical.value && ratio == actualRatio) {
         return;
       }
       isVertical.value = actualIsVertical;
+      ratio = actualRatio;
       plPlayerController.updateVerticalState(actualIsVertical);
-      _setVideoHeight();
+      if (isFullScreen && PlatformUtils.isMobile) {
+        plPlayerController.changeOrientation(isVertical: actualIsVertical);
+      }
+      refreshPage();
     } catch (e) {
       if (kDebugMode) {
         debugPrint('_updateVerticalStateFromPlayer error: $e');
@@ -536,6 +447,7 @@ class VideoDetailController extends GetxController
   void initFileSource(BiliDownloadEntryInfo entry, {bool isInit = true}) {
     this.entry = entry;
     volume = entry.volume;
+    plPlayerController.onlyPlayAudio.value = entry.audioOnly;
     firstVideo = VideoItem(
       quality: VideoQuality.fromCode(entry.preferedVideoQuality),
       width: entry.ep?.width ?? entry.pageData?.width ?? 1,
@@ -646,6 +558,7 @@ class VideoDetailController extends GetxController
     heroTag = args['heroTag'];
     cover = RxString(args['cover'] ?? '');
     isVertical = RxBool(args['isVertical'] ?? false);
+    ratio = isVertical.value ? 9 / 16 : 16 / 9;
 
     sourceType = args['sourceType'] ?? SourceType.normal;
     isFileSource = sourceType == SourceType.file;
@@ -1460,6 +1373,7 @@ class VideoDetailController extends GetxController
                 typeTag: entry.typeTag!,
                 isMp4: entry.mediaType == 1,
                 hasDashAudio: entry.hasDashAudio,
+                audioOnly: entry.audioOnly,
               )
             : NetworkSource(
                 videoSource: videoUrl!,
@@ -2770,9 +2684,6 @@ class VideoDetailController extends GetxController
     introScrollCtr?.dispose();
     introScrollCtr = null;
     _scrollCtr?.dispose();
-    animController
-      ?..removeListener(_animListener)
-      ..dispose();
     _playInfoQueryGeneration++;
     _invalidateSubtitleSelections();
     vttSecondarySubtitlesIndex.value = 0;

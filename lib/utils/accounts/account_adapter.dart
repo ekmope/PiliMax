@@ -17,13 +17,14 @@ class LoginAccountAdapter extends TypeAdapter<LoginAccount> {
       refresh: fields[2],
       type: fields[3],
       buvid: fields[4],
+      expiresAt: fields[5],
     );
   }
 
   @override
   void write(BinaryWriter writer, LoginAccount obj) {
     writer
-      ..writeByte(5)
+      ..writeByte(6)
       ..writeByte(0)
       ..write(obj.cookieJar)
       ..writeByte(1)
@@ -33,7 +34,9 @@ class LoginAccountAdapter extends TypeAdapter<LoginAccount> {
       ..writeByte(3)
       ..write(obj.type.toList())
       ..writeByte(4)
-      ..write(obj.buvid);
+      ..write(obj.buvid)
+      ..writeByte(5)
+      ..write(obj.expiresAt);
   }
 
   @override

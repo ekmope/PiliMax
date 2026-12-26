@@ -53,6 +53,50 @@ abstract final class DownloadHttp {
     if (res case Success(:final response)) {
       final dash = response.dash;
       if (dash != null) {
+        if (entry.audioOnly) {
+          final audio = DownloadSourceSelector.selectDashAudio(
+            audios: dash.audio,
+            preferredQuality: entry.preferedAudioQuality ?? Pref.defaultAudioQa,
+          );
+          if (audio == null) throw DownloadStatus.noAudioFile;
+          entry
+            ..mediaType = 2
+            ..typeTag = 'audio_${audio.id}'
+            ..hasDashAudio = false
+            ..audioQuality = audio.id
+            ..preferedAudioQuality = audio.id
+            ..audioQualityPithyDescription = audio.quality;
+          return DownloadVideoUrlResult(
+            mediaFileInfo: Type2(
+              duration: DownloadSourceSelector.requirePositiveDuration(
+                dash.duration,
+              ),
+              video: [
+                Type2File(
+                  id: audio.id!,
+                  baseUrl: VideoUtils.getCdnUrl(
+                    DownloadSourceSelector.playableUrls(audio.playUrls),
+                    isAudio: true,
+                  ),
+                  bandwidth: audio.bandWidth ?? 0,
+                  codecid: audio.codecid ?? 0,
+                  size: 0,
+                  md5: '',
+                  noRexcode: false,
+                  frameRate: '',
+                  width: 0,
+                  height: 0,
+                  dashDrmType: 0,
+                ),
+              ],
+              audio: null,
+              referer: referer,
+              userAgent: userAgent,
+            ),
+            clipInfoList: response.clipInfoList,
+            volume: response.volume,
+          );
+        }
         final selection = DownloadSourceSelector.selectDashVideo(
           videos: dash.video,
           supportFormats: response.supportFormats,
@@ -131,6 +175,7 @@ abstract final class DownloadHttp {
           volume: response.volume,
         );
       } else {
+        if (entry.audioOnly) throw DownloadStatus.noAudioFile;
         final first = DownloadSourceSelector.selectDurl(response.durl);
         final List<Type1Segment> segmentList = [
           Type1Segment(

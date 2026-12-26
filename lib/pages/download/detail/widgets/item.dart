@@ -210,7 +210,7 @@ class DetailItem extends StatelessWidget {
                     ),
                   ),
                   flightOverlays: <VideoDetailHeroFlightOverlay>[
-                    if (entry.videoQuality != null)
+                    if (entry.audioOnly || entry.videoQuality != null)
                       VideoDetailHeroFlightOverlay(
                         right: 6.0,
                         top: 6.0,
@@ -292,7 +292,7 @@ class DetailItem extends StatelessWidget {
                           },
                         ),
                       ),
-                      if (entry.videoQuality != null)
+                      if (entry.audioOnly || entry.videoQuality != null)
                         PBadge(
                           text: entry.qaBadgeText,
                           right: 6.0,

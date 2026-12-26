@@ -114,7 +114,7 @@ class _LocalIntroPanelState extends State<LocalIntroPanel>
                         bottom: 6.0,
                         type: PBadgeType.gray,
                       ),
-                      if (entry.videoQuality != null)
+                      if (entry.audioOnly || entry.videoQuality != null)
                         PBadge(
                           text: entry.qaBadgeText,
                           right: 6.0,

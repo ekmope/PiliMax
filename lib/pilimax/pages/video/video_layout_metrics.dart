@@ -7,6 +7,7 @@ import 'package:PiliMax/models_new/video/video_detail/episode.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show kToolbarHeight;
 
 enum VideoDetailSkeletonVariant { ugc, pgc, pugv, local }
 
@@ -470,9 +471,19 @@ abstract final class VideoDetailLayoutMetrics {
   ).bottom;
 }
 
-double videoDetailPlayerHeight(Size viewport, {required bool isVertical}) {
+double videoDetailPlayerHeight(
+  Size viewport, {
+  required bool isVertical,
+  double ratio = 9 / 16,
+}) {
   if (isVertical) {
-    return math.max(viewport.longestSide * 0.65, viewport.shortestSide);
+    return math.max(
+      kToolbarHeight,
+      math.min(
+        viewport.longestSide * 0.65,
+        viewport.shortestSide / (ratio.isFinite && ratio > 0 ? ratio : 9 / 16),
+      ),
+    );
   }
   return viewport.shortestSide / Style.aspectRatio16x9;
 }

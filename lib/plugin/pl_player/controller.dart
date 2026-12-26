@@ -2030,6 +2030,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (roomId == null && this.roomId != null) {
       onlyPlayAudio.value = false;
     }
+    if (dataSource is FileSource && dataSource.audioOnly) {
+      onlyPlayAudio.value = true;
+    }
     this.isLive = isLive;
     _videoType = videoType ?? VideoType.ugc;
     this.width = width;

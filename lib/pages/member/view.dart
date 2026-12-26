@@ -60,6 +60,14 @@ class _MemberPageState extends State<MemberPage> {
   late final int _mid;
   late final String _heroTag;
   late final MemberController _userController;
+  double _appBarHeight = double.infinity;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _appBarHeight = double.infinity;
+  }
+
   PageController? _headerController;
   PageController getHeaderController() =>
       _headerController ??= PageController();
@@ -104,6 +112,8 @@ class _MemberPageState extends State<MemberPage> {
               if (response != null) {
                 return [
                   DynamicSliverAppBar.medium(
+                    maxExtent: _appBarHeight,
+                    layoutCallback: (height, _) => _appBarHeight = height,
                     actions: _actions(theme),
                     title: Text(_userController.username ?? ''),
                     flexibleSpace: Obx(

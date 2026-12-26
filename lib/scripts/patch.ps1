@@ -13,7 +13,9 @@ $MaterialPatches = @(
     "lib/scripts/material/navigation_drawer.patch",
     "lib/scripts/material/popup_menu.patch",
     "lib/scripts/material/refresh_indicator.patch",
-    "lib/scripts/material/text_field.patch"
+    "lib/scripts/material/text_field.patch",
+    "lib/scripts/material/app_bar.patch",
+    "lib/scripts/material/flexible_space_bar.patch"
 )
 
 $BottomSheetAndroidPatch = "lib/scripts/bottom_sheet_android.patch"
@@ -571,6 +573,10 @@ try {
     $MaterialPackage = $PackageConfig.packages |
         Where-Object { $_.name -eq "material_ui" } |
         Select-Object -First 1
+    $CupertinoPackage = $PackageConfig.packages | Where-Object { $_.name -eq "cupertino_ui" } | Select-Object -First 1
+    if ($null -eq $CupertinoPackage) { throw "cupertino_ui is missing from package_config.json" }
+    $CupertinoRoot = ([System.Uri]$CupertinoPackage.rootUri).LocalPath
+    if (-not (Test-Path $CupertinoRoot)) { throw "cupertino_ui directory is missing" }
     $GetPackage = $PackageConfig.packages |
         Where-Object { $_.name -eq "get" } |
         Select-Object -First 1
@@ -699,7 +705,8 @@ $patches = @($ModalBarrierPatch, $TextSelectionPatch, $MouseCursorPatch,
             $ScrollablePatch,
             $DraggableScrollableSheetPatch,
             $RefreshIndicatorPatch,
-            $MediaQueryPatch, "lib/scripts/sliver_list.patch")
+            $MediaQueryPatch, "lib/scripts/sliver_list.patch",
+            "lib/scripts/sliver_persistent_header.patch")
 
 switch ($platform.ToLower()) {
     "android" {
@@ -802,6 +809,9 @@ foreach ($patch in $MaterialPatches) {
         exit 1
     }
 }
+
+Set-Location $CupertinoRoot
+if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace "lib/scripts/cupertino/nav_bar.patch") -Description "Cupertino dynamic header compatibility")) { exit 1 }
 
 Set-Location $GetRoot
 if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $GetxLifecyclePatch) -Description "$GetxLifecyclePatch to get")) {

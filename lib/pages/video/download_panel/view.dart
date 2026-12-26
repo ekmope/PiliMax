@@ -18,7 +18,6 @@ import 'package:PiliMax/pages/video/controller.dart';
 import 'package:PiliMax/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliMax/pages/video/introduction/ugc/widgets/page.dart';
 import 'package:PiliMax/services/download/download_service.dart';
-import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:PiliMax/utils/date_utils.dart';
 import 'package:PiliMax/utils/duration_utils.dart';
 import 'package:PiliMax/utils/extension/num_ext.dart';
@@ -27,7 +26,7 @@ import 'package:PiliMax/utils/platform_utils.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/utils/utils.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
@@ -68,6 +67,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
 
   late final cidSet = widget.cidSet;
   VideoQuality _quality = VideoQuality.fromCode(Pref.defaultVideoQa);
+  bool _audioOnly = false;
   AudioQuality _audioQuality = AudioQuality.fromCode(Pref.defaultAudioQa);
 
   ({String title, String sourceKey})? get _autoFolderInfo {
@@ -136,8 +136,9 @@ class _DownloadPanelState extends State<DownloadPanel> {
       child: Row(
         children: [
           Expanded(
-            child: Row(
+            child: Wrap(
               spacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text('目标画质', style: textStyle),
                 Builder(
@@ -180,8 +181,14 @@ class _DownloadPanelState extends State<DownloadPanel> {
               ],
             ),
           ),
+          IconButton(
+            tooltip: '只缓存音频',
+            isSelected: _audioOnly,
+            icon: const Icon(Icons.music_note_outlined),
+            selectedIcon: const Icon(Icons.music_note),
+            onPressed: () => setState(() => _audioOnly = !_audioOnly),
+          ),
           if (kDebugMode || PlatformUtils.isMobile) ...[
-            const Spacer(),
             StreamBuilder(
               stream: Connectivity().onConnectivityChanged,
               builder: (context, snapshot) {
@@ -400,6 +407,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
             videoArc: parent,
             videoQuality: _quality,
             audioQuality: _audioQuality,
+            audioOnly: _audioOnly,
             autoFolderTitle: autoFolderInfo?.title,
             autoFolderSourceKey: autoFolderInfo?.sourceKey,
             autoFolderIndex: autoFolderIndex,
@@ -413,6 +421,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
             videoArc: episode,
             videoQuality: _quality,
             audioQuality: _audioQuality,
+            audioOnly: _audioOnly,
             autoFolderTitle: autoFolderInfo?.title,
             autoFolderSourceKey: autoFolderInfo?.sourceKey,
             autoFolderIndex: autoFolderIndex,
@@ -426,6 +435,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
             episode: episode,
             quality: _quality,
             audioQuality: _audioQuality,
+            audioOnly: _audioOnly,
           );
           break;
       }

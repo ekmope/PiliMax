@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:PiliMax/common/constants.dart';
+import 'package:PiliMax/pilimax/http/token_refresh.dart';
+import 'package:PiliMax/utils/login_utils.dart';
 import 'package:PiliMax/models/common/account_type.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:PiliMax/pilimax/utils/accounts/anonymous_buvid_coordinator.dart';
@@ -81,10 +85,15 @@ class LoginAccount extends Account {
   final DefaultCookieJar cookieJar;
   @override
   @HiveField(1)
-  final String? accessKey;
+  String? accessKey;
   @override
   @HiveField(2)
-  final String? refresh;
+  String? refresh;
+
+  @HiveField(5)
+  int? expiresAt;
+  Future<void>? _refreshPending;
+  DateTime? _lastRefreshCheck;
   @override
   @HiveField(3)
   final Set<AccountType> type;
@@ -133,7 +142,12 @@ class LoginAccount extends Account {
   );
 
   @override
-  late final String csrf = _validIdentity.csrf;
+  String get csrf =>
+      cookieJar
+          .domainCookies['bilibili.com']?['/']?['bili_jct']
+          ?.cookie
+          .value ??
+      _validIdentity.csrf;
 
   bool _hasDeleted = false;
   Future<void>? _deleteFuture;
@@ -184,6 +198,7 @@ class LoginAccount extends Account {
     'cookies': cookieJar.toJson(),
     'accessKey': accessKey,
     'refresh': refresh,
+    'expires_at': ?expiresAt,
     'buvid': buvid,
     'type': type.map((i) => i.index).toList(),
   };
@@ -294,7 +309,7 @@ class LoginAccount extends Account {
       refresh: json['refresh'],
       type: _accountTypesFromJson(json['type']),
       buvid: json['buvid'],
-    );
+    )..expiresAt = json['expires_at'] is int ? json['expires_at'] as int : null;
   }
 
   factory LoginAccount.fromStorage({
@@ -303,6 +318,7 @@ class LoginAccount extends Account {
     Object? refresh,
     Object? type,
     Object? buvid,
+    Object? expiresAt,
   }) {
     LoginAccountValidationIssue? issue;
     final DefaultCookieJar safeCookieJar;
@@ -371,7 +387,133 @@ class LoginAccount extends Account {
     if (account.isValid) {
       safeCookieJar.setBuvid3();
     }
+    account.expiresAt = expiresAt is int ? expiresAt : null;
     return account;
+  }
+
+  Future<void> refreshTokenIfNeeded({
+    Future<Map?> Function(
+      LoginAccount account,
+      String endpoint, {
+      String? session,
+    })?
+    request,
+  }) {
+    final pending = _refreshPending;
+    if (pending != null) return pending;
+    if (!isValid ||
+        _hasDeleted ||
+        _deleteFuture != null ||
+        accessKey?.isNotEmpty != true ||
+        refresh?.isNotEmpty != true) {
+      return Future.value();
+    }
+    final now = DateTime.now();
+    if (_lastRefreshCheck != null &&
+        now.difference(_lastRefreshCheck!) < const Duration(minutes: 15)) {
+      return Future.value();
+    }
+    _lastRefreshCheck = now;
+    return _refreshPending = _refreshToken(request ?? TokenRefreshHttp.request)
+        .whenComplete(
+          () => _refreshPending = null,
+        );
+  }
+
+  bool get _canRefresh =>
+      !_hasDeleted &&
+      _deleteFuture == null &&
+      identical(_box.get(_validIdentity.midString), this);
+
+  Future<void> _refreshToken(
+    Future<Map?> Function(
+      LoginAccount account,
+      String endpoint, {
+      String? session,
+    })
+    request,
+  ) async {
+    try {
+      if (!_canRefresh) return;
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      if (expiresAt == null) {
+        final info = await request(this, 'info');
+        if (!_canRefresh || info == null) return;
+        final remaining = info['expires_in'];
+        if (remaining is! int || remaining < 0) return;
+        expiresAt = now + remaining;
+        await onChange();
+      }
+      if (!_canRefresh || expiresAt! - now >= 5 * Duration.secondsPerDay) {
+        return;
+      }
+      final result = await request(this, 'refresh_token');
+      if (!_canRefresh || result == null || result['status'] != 0) return;
+      final token = result['token_info'];
+      final cookieInfo = result['cookie_info'];
+      if (token is! Map ||
+          cookieInfo is! Map ||
+          cookieInfo['cookies'] is! List) {
+        return;
+      }
+      final values = <String, String>{};
+      for (final cookie in cookieInfo['cookies'] as List) {
+        if (cookie is Map &&
+            cookie['name'] is String &&
+            cookie['value'] is String) {
+          values[cookie['name'] as String] = cookie['value'] as String;
+        }
+      }
+      final identity = _validateIdentityValues(values);
+      if (identity.mid != mid ||
+          token['mid'] != null && token['mid'].toString() != mid.toString()) {
+        return;
+      }
+      final nextAccess = token['access_token'];
+      final nextRefresh = token['refresh_token'];
+      final lifetime = token['expires_in'];
+      if (nextAccess is! String ||
+          nextAccess.isEmpty ||
+          nextRefresh is! String ||
+          nextRefresh.isEmpty ||
+          lifetime is! int ||
+          lifetime <= 0) {
+        return;
+      }
+      final confirm = await request(
+        this,
+        'confirm',
+        session: values['SESSDATA'],
+      );
+      if (!_canRefresh || confirm == null) return;
+      final domain = cookieJar.domainCookies['bilibili.com']!['/']!;
+      for (final entry in values.entries) {
+        if (const {
+          'SESSDATA',
+          'DedeUserID',
+          'bili_jct',
+          'DedeUserID__ckMd5',
+          'sid',
+        }.contains(entry.key)) {
+          domain[entry.key] = SerializableCookie(
+            Cookie(entry.key, entry.value)..setBiliDomain(),
+          );
+        }
+      }
+      domain['b_nut'] = SerializableCookie(
+        Cookie('b_nut', now.toString())..setBiliDomain(),
+      );
+      accessKey = nextAccess;
+      refresh = nextRefresh;
+      expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + lifetime;
+      grpcHeaders.addAll(GrpcHeaders.newHeaders(this));
+      await onChange();
+      if (_canRefresh && identical(Accounts.main, this)) {
+        await LoginUtils.setWebCookie(this);
+      }
+    } catch (_) {
+      // Keep the existing login on network or validation failure. Never log credentials.
+    }
   }
 
   static String? _optionalCredential(Object? value) {

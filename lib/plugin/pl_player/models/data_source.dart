@@ -31,11 +31,13 @@ class NetworkSource extends DataSource {
 class FileSource extends DataSource {
   final String dir;
   final bool isMp4;
+  final bool audioOnly;
 
   FileSource({
     required this.dir,
     required this.isMp4,
     required bool hasDashAudio,
+    this.audioOnly = false,
     required String typeTag,
   }) : super(
          videoSource: path.join(
@@ -43,7 +45,7 @@ class FileSource extends DataSource {
            typeTag,
            isMp4 ? PathUtils.videoNameType1 : PathUtils.videoNameType2,
          ),
-         audioSource: isMp4 || !hasDashAudio
+         audioSource: audioOnly || isMp4 || !hasDashAudio
              ? null
              : path.join(dir, typeTag, PathUtils.audioNameType2),
        );

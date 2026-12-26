@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+
+import 'package:piliplus_share/video_box_constraints.dart';
+
 import 'dart:ui';
 
 import 'package:PiliMax/common/assets.dart';
@@ -810,8 +813,9 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     final positions = videoDetailController.scrollCtr.positions;
     if (positions.length != 1) return;
     final position = positions.single;
-    if (!position.hasContentDimensions || position.isScrollingNotifier.value)
+    if (!position.hasContentDimensions || position.isScrollingNotifier.value) {
       return;
+    }
     final target = offset
         .clamp(position.minScrollExtent, position.maxScrollExtent)
         .toDouble();
@@ -2383,29 +2387,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     if (isPlaying) {
       _completedProgressSynced = false;
     }
-    try {
-      if (videoDetailController.scrollCtr.hasClients) {
-        if (isPlaying) {
-          if (!videoDetailController.isExpanding &&
-              videoDetailController.scrollCtr.offset != 0 &&
-              !videoDetailController.animationController.isAnimating) {
-            videoDetailController.isExpanding = true;
-            videoDetailController.animationController.forward(
-              from:
-                  1 -
-                  videoDetailController.scrollCtr.offset /
-                      videoDetailController.videoHeight,
-            );
-          } else {
-            videoDetailController.refreshPage();
-          }
-        } else {
-          videoDetailController.refreshPage();
-        }
-      }
-    } catch (e) {
-      if (kDebugMode) debugPrint('handle player status: $e');
-    }
+    videoDetailController.refreshPage();
 
     if (status.isCompleted) {
       try {
@@ -2927,7 +2909,11 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     videoDetailController.plPlayerController.screenRatio = maxHeight / maxWidth;
 
     final minVideoHeight = videoDetailPlayerHeight(size, isVertical: false);
-    final maxVideoHeight = videoDetailPlayerHeight(size, isVertical: true);
+    final maxVideoHeight = videoDetailPlayerHeight(
+      size,
+      isVertical: true,
+      ratio: videoDetailController.ratio,
+    );
     videoDetailController
       ..isPortrait = isPortrait = maxHeight >= maxWidth
       ..minVideoHeight = minVideoHeight
@@ -2999,68 +2985,57 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
             if (!isShowing && _lastPinnedHeight != null) {
               return _lastPinnedHeight!;
             }
-            double pinnedHeight = this.isFullScreen || !isPortrait
+            final pinnedHeight = this.isFullScreen || !isPortrait
                 ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
-                : videoDetailController.isExpanding ||
-                      videoDetailController.isCollapsing
-                ? videoDetailController.animHeight
-                : videoDetailController.isCollapsing ||
-                      (plPlayerController?.playerStatus.isPlaying ?? false)
+                : (plPlayerController?.playerStatus.isPlaying ?? false)
                 ? videoDetailController.minVideoHeight
                 : kToolbarHeight;
-            if (videoDetailController.isExpanding &&
-                videoDetailController.animationController.value == 1) {
-              videoDetailController.isExpanding = false;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                videoDetailController.scrollRatio.value = 0;
-                videoDetailController.refreshPage();
-              });
-            } else if (videoDetailController.isCollapsing &&
-                videoDetailController.animationController.value == 1) {
-              videoDetailController.isCollapsing = false;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                videoDetailController.refreshPage();
-              });
-            }
             _lastPinnedHeight = pinnedHeight;
             return pinnedHeight;
           },
           headerSliverBuilder: (context, innerBoxIsScrolled) {
-            final height = isFullScreen || !isPortrait
-                ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
-                : videoDetailController.isExpanding ||
-                      videoDetailController.isCollapsing
-                ? videoDetailController.animHeight
-                : videoDetailController.videoHeight;
             return [
               VideoHeader(
-                minExtent: kToolbarHeight,
-                maxExtent: height,
-                minVideoHeight: videoDetailController.minVideoHeight,
+                padding: removeAppBar(isFullScreen)
+                    ? EdgeInsets.zero
+                    : EdgeInsets.only(top: padding.top),
+                ratio: videoDetailController.ratio,
+                isVertical: videoDetailController.isVertical.value,
+                isFullScreen: isFullScreen || !isPortrait,
+                callback: videoDetailController.onSetVideoConstraints,
                 onScrollRatioChanged: videoDetailController.scrollRatio.call,
-                child: Stack(
-                  clipBehavior: .none,
-                  children: [
-                    // 溢出垫层，解决预测性返回缩放动画时的亚像素白缝
-                    const Positioned(
-                      top: -1,
-                      left: 0,
-                      right: 0,
-                      height: 2,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: Colors.black),
-                      ),
-                    ),
-                    SizedBox(
-                      width: maxWidth,
-                      height: height,
-                      child: DecoratedBox(
-                        decoration: const BoxDecoration(color: Colors.black),
-                        child: videoPlayer(width: maxWidth, height: height),
-                      ),
-                    ),
-                    _buildHeaderOverlay(),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final height =
+                        (constraints as VideoBoxConstraints).videoHeight;
+                    final width = constraints.maxWidth;
+                    return Stack(
+                      clipBehavior: .none,
+                      children: [
+                        // 溢出垫层，解决预测性返回缩放动画时的亚像素白缝
+                        const Positioned(
+                          top: -1,
+                          left: 0,
+                          right: 0,
+                          height: 2,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(color: Colors.black),
+                          ),
+                        ),
+                        SizedBox(
+                          width: width,
+                          height: height,
+                          child: DecoratedBox(
+                            decoration: const BoxDecoration(
+                              color: Colors.black,
+                            ),
+                            child: videoPlayer(width: width, height: height),
+                          ),
+                        ),
+                        _buildHeaderOverlay(),
+                      ],
+                    );
+                  },
                 ),
               ),
             ];

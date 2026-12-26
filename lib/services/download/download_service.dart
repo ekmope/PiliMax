@@ -250,6 +250,7 @@ class DownloadService extends GetxService {
     DownloadStatus.failDownloadAudio ||
     DownloadStatus.failDanmaku ||
     DownloadStatus.failPlayUrl => true,
+    DownloadStatus.noAudioFile => true,
     _ => false,
   };
 
@@ -369,6 +370,7 @@ class DownloadService extends GetxService {
     ugc.EpisodeItem? videoArc,
     required VideoQuality videoQuality,
     AudioQuality? audioQuality,
+    bool audioOnly = false,
     String? autoFolderTitle,
     String? autoFolderSourceKey,
     int? autoFolderIndex,
@@ -407,6 +409,8 @@ class DownloadService extends GetxService {
       cover: (videoDetail?.pic ?? videoArc!.cover!).http2https,
       preferedVideoQuality: videoQuality.code,
       preferedAudioQuality: audioQuality?.code,
+      audioOnly: audioOnly,
+      audioQualityPithyDescription: audioQuality?.desc,
       qualityPithyDescription: videoQuality.desc,
       guessedTotalBytes: 0,
       totalTimeMilli: (page.duration ?? 0) * 1000,
@@ -439,6 +443,7 @@ class DownloadService extends GetxService {
     required pgc.EpisodeItem episode,
     required VideoQuality quality,
     AudioQuality? audioQuality,
+    bool audioOnly = false,
   }) {
     final cid = episode.cid!;
     if (downloadList.indexWhere((e) => e.cid == cid) != -1) {
@@ -478,6 +483,8 @@ class DownloadService extends GetxService {
       cover: episode.cover!,
       preferedVideoQuality: quality.code,
       preferedAudioQuality: audioQuality?.code,
+      audioOnly: audioOnly,
+      audioQualityPithyDescription: audioQuality?.desc,
       qualityPithyDescription: quality.desc,
       guessedTotalBytes: 0,
       totalTimeMilli:
@@ -1205,10 +1212,12 @@ class DownloadService extends GetxService {
   Future<void> _startDownload(_ActiveDownloadTask task) async {
     final entry = task.entry;
     try {
-      final hasDanmaku = await downloadDanmaku(
-        entry: entry,
-        shouldUpdateStatus: () => _isCurrentTask(task),
-      );
+      final hasDanmaku =
+          entry.audioOnly ||
+          await downloadDanmaku(
+            entry: entry,
+            shouldUpdateStatus: () => _isCurrentTask(task),
+          );
       if (await _restoreInterruptedTaskStatus(task)) {
         return;
       }
@@ -1305,12 +1314,14 @@ class DownloadService extends GetxService {
               onDone: ([error]) => _onAudioDone(task, error),
             );
           }
-          entry.pageData
-            ?..width = first.width
-            ..height = first.height;
-          entry.ep
-            ?..width = first.width
-            ..height = first.height;
+          if (!entry.audioOnly) {
+            entry.pageData
+              ?..width = first.width
+              ..height = first.height;
+            entry.ep
+              ?..width = first.width
+              ..height = first.height;
+          }
           await _lock.synchronized(() async {
             if (_isCurrentTask(task) &&
                 _invalidatedMetadataEntries[entry] != true) {
@@ -1333,7 +1344,10 @@ class DownloadService extends GetxService {
       if (await _restoreInterruptedTaskStatus(task)) {
         return;
       }
-      await _failTask(task, DownloadStatus.failPlayUrl);
+      await _failTask(
+        task,
+        e is DownloadStatus ? e : DownloadStatus.failPlayUrl,
+      );
       if (kDebugMode) {
         debugPrint(LogRedactor.redactText('get download url error: $e'));
       }

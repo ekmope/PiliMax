@@ -43,6 +43,7 @@ class DynTopicPage extends StatefulWidget {
 
 class _DynTopicPageState extends State<DynTopicPage>
     with DynMixin, SingleTickerProviderStateMixin, BaseFabMixin, FabMixin {
+  double _appBarHeight = double.infinity;
   late EdgeInsets padding;
   late ColorScheme colorScheme;
   final DynTopicController _controller = Get.put(
@@ -53,6 +54,7 @@ class _DynTopicPageState extends State<DynTopicPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _appBarHeight = double.infinity;
     colorScheme = ColorScheme.of(context);
     padding = MediaQuery.viewPaddingOf(context);
   }
@@ -186,8 +188,11 @@ class _DynTopicPageState extends State<DynTopicPage>
     return switch (topState) {
       Loading() => const SliverAppBar(),
       Success(:final response) when response != null => DynamicSliverAppBar.medium(
-        onPerformLayout: (value) => _controller.appbarOffset =
-            value.height - kToolbarHeight - padding.top,
+        maxExtent: _appBarHeight,
+        layoutCallback: (height, topPadding) {
+          _appBarHeight = height;
+          _controller.appbarOffset = height - kToolbarHeight - topPadding;
+        },
         title: IgnorePointer(child: Text(response.topicItem!.name)),
         flexibleSpace: Container(
           decoration: BoxDecoration(

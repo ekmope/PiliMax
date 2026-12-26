@@ -97,6 +97,7 @@ abstract final class Pref {
         SettingBoxKey.checkDynamic: () => checkDynamic,
         SettingBoxKey.continuePlayInBackground: () => continuePlayInBackground,
         SettingBoxKey.enableHttpRange: () => enableHttpRange,
+        SettingBoxKey.parallelPlayback: () => parallelPlayback,
         SettingBoxKey.continuePlayingPart: () => continuePlayingPart,
         SettingBoxKey.darkVideoPage: () => darkVideoPage,
         SettingBoxKey.defaultShowComment: () => defaultShowComment,
@@ -152,7 +153,8 @@ abstract final class Pref {
         SettingBoxKey.enableSponsorBlock: () => enableSponsorBlock,
         SettingBoxKey.enableSystemProxy: () => enableSystemProxy,
         SettingBoxKey.enableTapDm: () => enableTapDm,
-        SettingBoxKey.enableTwoFingerDoubleTapDm: () => enableTwoFingerDoubleTapDm,
+        SettingBoxKey.enableTwoFingerDoubleTapDm: () =>
+            enableTwoFingerDoubleTapDm,
         SettingBoxKey.enableVerticalExpand: () => enableVerticalExpand,
         SettingBoxKey.enableVolumeBoost: () => enableVolumeBoost,
         SettingBoxKey.enableWordRe: () => enableWordRe,
@@ -1807,6 +1809,9 @@ abstract final class Pref {
 
   static int get cacheVideoFit =>
       _video.get(VideoBoxKey.cacheVideoFit, defaultValue: 1);
+
+  static bool get parallelPlayback =>
+      _setting.get(SettingBoxKey.parallelPlayback, defaultValue: false);
 
   static bool get enableHttpRange =>
       Platform.isAndroid && _setting.get(SettingBoxKey.enableHttpRange) == true;

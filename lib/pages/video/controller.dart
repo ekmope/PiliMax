@@ -1464,6 +1464,10 @@ class VideoDetailController extends GetxController
             : NetworkSource(
                 videoSource: videoUrl!,
                 audioSource: audioUrl,
+                videoFallbacks: VideoUtils.originalCdnUrls(videoUrl!),
+                audioFallbacks: audioUrl == null
+                    ? const []
+                    : VideoUtils.originalCdnUrls(audioUrl!),
                 onCodecOpenError: _handleCodecOpenError,
               ),
         sourceOwner: this,

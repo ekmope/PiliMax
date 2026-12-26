@@ -29,8 +29,11 @@ import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 List<SettingsModel> get playSettings => [
- SwitchModel(title: '双指双击开关弹幕', subtitle: '双指连续轻点两次切换弹幕显示，重启播放器生效',
- setKey: SettingBoxKey.enableTwoFingerDoubleTapDm),
+  const SwitchModel(
+    title: '双指双击开关弹幕',
+    subtitle: '双指连续轻点两次切换弹幕显示，重启播放器生效',
+    setKey: SettingBoxKey.enableTwoFingerDoubleTapDm,
+  ),
   NormalModel(
     title: '播放器顶部工具栏项目',
     subtitle: '分别设置视频、直播在全屏与非全屏时显示的操作按钮',
@@ -288,13 +291,20 @@ List<SettingsModel> get playSettings => [
             }
           }),
     ),
+  ],
+  const SwitchModel(
+    title: '多路播放加速',
+    subtitle: '并行加载并预读音视频分段，移动网络也生效，可能增加流量；下次打开视频生效',
+    leading: Icon(Icons.speed_outlined),
+    setKey: SettingBoxKey.parallelPlayback,
+  ),
+  if (Platform.isAndroid)
     const SwitchModel(
       title: '分段省流',
       subtitle: '下次打开点播视频或听音频时按需分段请求，弱网卡顿时可关闭',
       leading: Icon(Icons.data_saver_on_outlined),
       setKey: SettingBoxKey.enableHttpRange,
     ),
-  ],
   const SwitchModel(
     title: '应用内画中画',
     subtitle: '支持在应用内以小窗形式播放视频',

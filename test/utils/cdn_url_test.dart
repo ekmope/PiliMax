@@ -14,6 +14,7 @@ void main() {
   setUp(() {
     VideoUtils.cdnService = CDNService.akamai;
     VideoUtils.disableAudioCDN = false;
+    VideoUtils.customCDNUrl = null;
   });
 
   test('Akamai selects its signed backup without changing any bytes', () {
@@ -74,5 +75,42 @@ void main() {
         'https://upos-hz-mirrorakam.akamaized.net.example.com/video.m4s';
     expect(VideoUtils.getCdnUrl([cosov, lookalike, akamai]), akamai);
     expect(VideoUtils.getCdnUrl([cosov, lookalike]), cosov);
+  });
+
+  test('mountaintoys fallback keeps its signed path and port', () {
+    const mountain =
+        'https://edge.mountaintoys.cn:4483/upgcxcode/video.m4s?x=a%2Bb';
+    expect(
+      VideoUtils.getCdnUrl([mountain], defaultCDNService: CDNService.ali),
+      mountain,
+    );
+    expect(
+      VideoUtils.getCdnUrl([mcdn, mountain], defaultCDNService: CDNService.ali),
+      mountain,
+    );
+    expect(
+      VideoUtils.getCdnUrl([
+        mountain,
+        cosov,
+      ], defaultCDNService: CDNService.backupUrl),
+      cosov,
+    );
+    expect(VideoUtils.getCdnUrl([mountain, akamai]), akamai);
+  });
+
+  test('disabled audio CDN also bypasses a custom host', () {
+    VideoUtils.disableAudioCDN = true;
+    VideoUtils.customCDNUrl = 'upos-sz-mirrorali.bilivideo.com';
+    expect(VideoUtils.getCdnUrl([mcdn, cosov], isAudio: true), mcdn);
+  });
+
+  test('source failover retains API URLs and excludes blocked mcdn', () {
+    const mountain = 'https://edge.mountaintoys.cn:4483/video.m4s?x=a%2Bb';
+    final selected = VideoUtils.getCdnUrl(
+      [mcdn, cosov, mountain],
+      defaultCDNService: CDNService.ali,
+    );
+    expect(VideoUtils.originalCdnUrls(selected), [cosov, mountain]);
+    expect(VideoUtils.originalCdnUrls('https://unregistered.test'), isEmpty);
   });
 }

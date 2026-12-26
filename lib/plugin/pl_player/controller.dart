@@ -1,4 +1,6 @@
 import 'package:PiliMax/pilimax/services/playback/player_diagnostics.dart';
+import 'package:PiliMax/pilimax/services/playback/parallel_media_proxy.dart';
+import 'package:PiliMax/pilimax/http/system_proxy_config.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_reporter.dart';
 import 'package:PiliMax/plugin/pl_player/utils/vod_saving.dart';
 import 'package:PiliMax/plugin/pl_player/utils/live_progress.dart';
@@ -2088,6 +2090,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     var openingErrors = PlPlayerOpeningErrorAccumulator();
 
     void captureOpeningError(String event) {
+      if (event.contains('No video or audio streams selected')) {
+        openingErrors.add(PlPlayerSourceErrorAction.fatalOpen, event);
+        return;
+      }
       openingErrors.add(
         PlPlayerSourceErrorPolicy.classify(
           event: event,
@@ -2127,21 +2133,42 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             PlayerDiagnostics.record('open +10s ${diagnosticSnapshot()}');
           }
         });
-        await openVod(
-          player,
-          media,
-          ranged:
-              dataSource is! FileSource &&
-              supportsRange(
-                primarySource,
-                enabled: Pref.enableHttpRange,
-                live: isLive,
-              ),
-          current: () => lease.isCurrent(_videoPlayerController),
-          beforeRetry: () {
-            openingErrors = PlPlayerOpeningErrorAccumulator();
-          },
-        );
+        try {
+          await openVod(
+            player,
+            media,
+            ranged:
+                dataSource is! FileSource &&
+                _parallelProxy == null &&
+                supportsRange(
+                  primarySource,
+                  enabled: Pref.enableHttpRange,
+                  live: isLive,
+                ),
+            current: () => lease.isCurrent(_videoPlayerController),
+            beforeRetry: () {
+              openingErrors = PlPlayerOpeningErrorAccumulator();
+            },
+          );
+          await Future<void>.delayed(Duration.zero);
+          ensureOpeningSucceeded();
+        } catch (_) {
+          final direct =
+              _parallelDirectMedia ??
+              (_cdnFallbackMedia.isEmpty
+                  ? null
+                  : _cdnFallbackMedia.removeAt(0));
+          if (direct == null || !lease.isCurrent(_videoPlayerController)) {
+            rethrow;
+          }
+          final proxy = _parallelProxy;
+          _parallelProxy = null;
+          _parallelDirectMedia = null;
+          await proxy?.close();
+          if (!lease.isCurrent(_videoPlayerController)) return;
+          openingErrors = PlPlayerOpeningErrorAccumulator();
+          await player.open(direct, play: false);
+        }
         if (lease.isCurrent(_videoPlayerController)) {
           applyVideoPictureParameters(player, sourceOnlyPlayAudio);
         }
@@ -2216,6 +2243,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void> _abortUncommittedSourcePlayer() async {
+    final proxy = _parallelProxy;
+    _parallelProxy = null;
+    _parallelDirectMedia = null;
+    await proxy?.close();
     final player = _videoPlayerController;
     _videoPlayerController = null;
     _videoController = null;
@@ -2224,7 +2255,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
+  ParallelMediaProxy? _parallelProxy;
+  Media? _parallelDirectMedia;
+  final _cdnFallbackMedia = <Media>[];
+  bool _useCdnFallback = false;
+
   void _handleSourceInvalidated() {
+    _cdnFallbackMedia.clear();
+    _useCdnFallback = false;
+    final proxy = _parallelProxy;
+    _parallelProxy = null;
+    _parallelDirectMedia = null;
+    unawaited(proxy?.close());
     _finishVideoRestore();
     _disabledGeneration = null;
     _verifyVideo?.cancel();
@@ -2695,13 +2737,91 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         ...buffer,
       if (isLive) 'vid': onlyPlayAudio.value ? 'no' : 'auto',
     };
+    if (!isLive) audioFilterExtras(volume, map: extras);
+
+    String mediaUrl(String video, String? audio) {
+      if (audio == null || audio.isEmpty) return video;
+      if (onlyPlayAudio.value) return audio;
+      return 'edl://!no_chapters;'
+          '%${utf8.encode(video).length}%$video;'
+          '!new_stream;!no_chapters;'
+          '%${utf8.encode(audio).length}%$audio';
+    }
 
     var primarySource = dataSource.videoSource;
     String video = primarySource;
-    if (dataSource.audioSource case final audio? when (audio.isNotEmpty)) {
+    String? preparedAudio = dataSource.audioSource;
+    _cdnFallbackMedia.clear();
+    if (!isLive && dataSource is NetworkSource) {
+      final videos = dataSource.videoFallbacks;
+      final audios = dataSource.audioFallbacks;
+      for (var i = 0; i < max(videos.length, audios.length) && i < 3; i++) {
+        final fallbackVideo = i < videos.length ? videos[i] : video;
+        final fallbackAudio = i < audios.length ? audios[i] : preparedAudio;
+        if (fallbackVideo == video && fallbackAudio == preparedAudio) continue;
+        _cdnFallbackMedia.add(
+          Media(
+            mediaUrl(fallbackVideo, fallbackAudio),
+            start: _playbackResume?.pendingTarget ?? seekTo,
+            extras: extras.isEmpty ? null : extras,
+          ),
+        );
+      }
+    }
+    if (!isLive && dataSource is NetworkSource && Pref.parallelPlayback) {
+      final systemProxy = SystemProxyConfig.resolve(
+        enabled: Pref.enableSystemProxy,
+        host: Pref.systemProxyHost,
+        port: Pref.systemProxyPort,
+      );
+      final proxy = ParallelMediaProxy(
+        proxyDirective: systemProxy.isValid
+            ? systemProxy.httpProxyDirective
+            : null,
+      );
+      _parallelProxy = proxy;
+      _parallelDirectMedia = Media(
+        mediaUrl(dataSource.videoSource, dataSource.audioSource),
+        start: _playbackResume?.pendingTarget ?? seekTo,
+        extras: extras.isEmpty ? null : extras,
+      );
+      try {
+        if (systemProxy.isInvalid) {
+          throw StateError('Invalid proxy configuration');
+        }
+        final headers = {
+          'user-agent': BrowserUa.pc,
+          'referer': HttpString.baseUrl,
+        };
+        final audio = preparedAudio;
+        final prepared = await Future.wait([
+          if (!onlyPlayAudio.value || audio == null || audio.isEmpty)
+            proxy.register(video, headers: headers)
+          else
+            Future.value(video),
+          if (audio != null && audio.isNotEmpty)
+            proxy.register(audio, headers: headers)
+          else
+            Future.value(audio),
+        ]).timeout(const Duration(seconds: 6));
+        video = prepared[0];
+        preparedAudio = prepared[1];
+        if (!isCurrent()) {
+          await proxy.close();
+          return null;
+        }
+      } catch (_) {
+        await proxy.close();
+        if (identical(_parallelProxy, proxy)) _parallelProxy = null;
+        _parallelDirectMedia = null;
+        video = dataSource.videoSource;
+        preparedAudio = dataSource.audioSource;
+      }
+    }
+    if (preparedAudio case final audio? when (audio.isNotEmpty)) {
       if (onlyPlayAudio.value) {
         video = audio;
-        primarySource = audio;
+        primarySource = dataSource.audioSource!;
       } else {
         // EDL length fields are UTF-8 byte counts, not Dart string lengths.
         video =
@@ -2714,8 +2834,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             '%${utf8.encode(audio).length}%$audio');
       }
     }
-    if (!isLive) audioFilterExtras(volume, map: extras);
-
     if (!isCurrent()) return null;
     return (
       player: player,
@@ -2796,11 +2914,23 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       open: (lease) async {
         final ctr = lease.player;
         if (ctr.current.isEmpty) return false;
+        final proxy = _parallelProxy;
+        final direct = proxy?.hasFailed == true
+            ? _parallelDirectMedia
+            : (!isLive && _useCdnFallback && _cdnFallbackMedia.isNotEmpty
+                  ? _cdnFallbackMedia.removeAt(0)
+                  : null);
+        _useCdnFallback = false;
         final media = isLive
             ? ctr.current.last
-            : ctr.current.last.copyWith(
+            : (direct ?? ctr.current.last).copyWith(
                 start: _playbackResume?.pendingTarget ?? ctr.state.position,
               );
+        if (direct != null) {
+          _parallelProxy = null;
+          _parallelDirectMedia = null;
+          await proxy?.close();
+        }
         if (isLive &&
             _livePlaybackRequested &&
             !_livePausedForInterruption &&
@@ -3098,12 +3228,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         PlayerDiagnostics.record(
           'error ${PlPlayerSourceErrorPolicy.sanitize(event)} ${diagnosticSnapshot()}',
         );
-        if (!isLive && event.contains('No video or audio streams selected')) {
-          unawaited(_failOpeningRetry(sourceLease));
-          return;
-        }
         if (!isCurrent()) {
           onOpeningError?.call(event);
+          return;
+        }
+        if (!isLive &&
+            _parallelProxy == null &&
+            _cdnFallbackMedia.isEmpty &&
+            event.contains('No video or audio streams selected')) {
+          unawaited(_failOpeningRetry(sourceLease));
           return;
         }
         _handleSourceError(
@@ -3124,6 +3257,22 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     PlPlayerSourceErrorAction? disposition,
     bool fromOpening = false,
   }) {
+    if (!fromOpening &&
+        (_parallelProxy?.hasFailed == true ||
+            (_cdnFallbackMedia.isNotEmpty &&
+                (event.contains('No video or audio streams selected') ||
+                    PlPlayerSourceErrorPolicy.isSourceOpenRetryError(
+                      event,
+                    ))))) {
+      _useCdnFallback = true;
+      _sourceCoordinator.scheduleRetry(
+        sourceLease,
+        Duration.zero,
+        (lease) => _refreshSourceForRetry(lease, fromOpening: false),
+        onError: _reportSourceOperationError,
+      );
+      return true;
+    }
     final resolvedDisposition =
         disposition ??
         PlPlayerSourceErrorPolicy.classify(
@@ -3216,6 +3365,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     PlPlayerSourceLease<Player> lease, {
     required bool fromOpening,
   }) async {
+    _useCdnFallback = true;
     var refreshed = false;
     try {
       refreshed = await refreshPlayer(generation: lease.generation);

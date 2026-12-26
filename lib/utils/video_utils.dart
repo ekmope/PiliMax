@@ -12,6 +12,11 @@ import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
 abstract final class VideoUtils {
+  static final _originalUrls = <String, List<String>>{};
+
+  static List<String> originalCdnUrls(String selected) =>
+      List.unmodifiable(_originalUrls[selected] ?? const <String>[]);
+
   static CDNService cdnService = Pref.defaultCDNService;
   static String? customCDNUrl = Pref.customCDNUrl;
   static String? liveCdnUrl = Pref.liveCdnUrl;
@@ -84,7 +89,9 @@ abstract final class VideoUtils {
     if (requiredKeys != null) {
       for (final raw in requiredKeys.split(',')) {
         final key = raw.trim();
-        if (key.isNotEmpty && (uri.queryParameters[key]?.isEmpty ?? true)) return false;
+        if (key.isNotEmpty && (uri.queryParameters[key]?.isEmpty ?? true)) {
+          return false;
+        }
       }
     }
     return true;
@@ -99,17 +106,51 @@ abstract final class VideoUtils {
     bool applyCustomCDN = true,
     bool isAudio = false,
   }) {
+    final originals = urls.toList(growable: false);
+    final selected = _selectCdnUrl(
+      originals,
+      defaultCDNService: defaultCDNService,
+      customHost: customHost,
+      applyCustomCDN: applyCustomCDN,
+      isAudio: isAudio,
+    );
+    _originalUrls.remove(selected);
+    _originalUrls[selected] = originals
+        .where((url) {
+          final uri = Uri.tryParse(url);
+          return uri != null &&
+              ['http', 'https'].contains(uri.scheme) &&
+              uri.host.isNotEmpty &&
+              !_mCdnTfRegex.hasMatch(url) &&
+              uri.queryParameters['os'] != 'mcdn';
+        })
+        .toSet()
+        .toList(growable: false);
+    while (_originalUrls.length > 64) {
+      _originalUrls.remove(_originalUrls.keys.first);
+    }
+    return selected;
+  }
+
+  static String _selectCdnUrl(
+    Iterable<String> urls, {
+    CDNService? defaultCDNService,
+    String? customHost,
+    bool applyCustomCDN = true,
+    bool isAudio = false,
+  }) {
     defaultCDNService ??= cdnService;
     customHost ??= applyCustomCDN ? customCDNUrl : null;
     if (isAudio && disableAudioCDN) {
-      customHost = null;
+      return urls.first;
     }
 
     if (customHost == null && defaultCDNService == CDNService.baseUrl) {
       return urls.first;
     }
 
-    if (defaultCDNService == CDNService.akamai &&
+    if (customHost == null &&
+        defaultCDNService == CDNService.akamai &&
         !(isAudio && disableAudioCDN)) {
       // Akamai URLs have their own signature (e.g. hdnts). Replacing another
       // CDN's host preserves the wrong signature and results in HTTP 403.
@@ -120,12 +161,25 @@ abstract final class VideoUtils {
       );
     }
 
+    String? mountainFallback;
     String? mcdnTf;
     String? mcdnUpgcxcode;
 
     String last = '';
     for (final url in urls) {
       last = url;
+      final candidate = Uri.tryParse(url);
+      if (candidate == null ||
+          !['http', 'https'].contains(candidate.scheme) ||
+          candidate.host.isEmpty) {
+        continue;
+      }
+      final host = candidate.host.toLowerCase();
+      if (host == 'mountaintoys.cn' || host.endsWith('.mountaintoys.cn')) {
+        // Preserve edge-specific paths, signatures and ports supplied by playurl.
+        mountainFallback ??= url;
+        continue;
+      }
       if (_mirrorRegex.hasMatch(url)) {
         final uri = Uri.parse(url);
         if (uri.queryParameters['os'] == 'mcdn') {
@@ -172,6 +226,7 @@ abstract final class VideoUtils {
       }
     }
 
+    if (mountainFallback != null) return mountainFallback;
     if (mcdnUpgcxcode != null) {
       final uri = Uri.parse(mcdnUpgcxcode);
       if (customHost != null && _isReplaceableMediaHost(uri.host)) {

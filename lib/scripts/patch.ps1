@@ -70,6 +70,13 @@ $GetxPredictiveBackPatch = "lib/scripts/getx_predictive_back.patch"
 # does not include the secondary subtitle API used by the app.
 $MediaKitSecondarySubtitlePatch = "lib/scripts/media_kit_secondary_subtitle.patch"
 
+# Preserve the pinned media-kit fork while carrying the audited Linux texture
+# lifecycle and Windows fullscreen restore fixes from the upstream video plugin.
+$MediaKitNativeRenderFixesPatch = "lib/scripts/media_kit_native_render_fixes.patch"
+
+# Export the nested scroll position type without replacing PiliMax's fork.
+$NestedScrollPositionAliasPatch = "lib/scripts/nested_scroll_position_alias.patch"
+
 # WebView 1.5 uses std::filesystem; do not raise every plugin's C++ standard.
 $WebviewLinuxCxx17Patch = "lib/scripts/webview_all_linux_cxx17.patch"
 
@@ -215,6 +222,47 @@ function Test-MediaKitSecondarySubtitlePatchApplied {
     }
 
     return $true
+}
+
+function Test-MediaKitNativeRenderFixesApplied {
+    param([Parameter(Mandatory = $true)][string]$RepositoryRoot)
+
+    $requiredMarkers = @(
+        @{
+            Path = "media_kit_video/linux/texture_gl.cc"
+            Text = "glBlitFramebuffer(0, 0, required_width, required_height,"
+        },
+        @{
+            Path = "media_kit_video/linux/texture_gl.cc"
+            Text = "guint32 export_texture;"
+        },
+        @{
+            Path = "media_kit_video/windows/utils.cc"
+            Text = "::GetWindowRect(window, &rect_before_fullscreen_);"
+        }
+    )
+
+    foreach ($marker in $requiredMarkers) {
+        $path = Join-Path $RepositoryRoot $marker.Path
+        if (-not (Test-Path $path)) {
+            return $false
+        }
+        if (-not (Get-Content $path -Raw).Contains($marker.Text)) {
+            return $false
+        }
+    }
+
+    return $true
+}
+
+function Test-NestedScrollPositionAliasApplied {
+    param([Parameter(Mandatory = $true)][string]$PackageRoot)
+
+    $sourcePath = Join-Path $PackageRoot "lib/src/extended_nested_scroll_view.dart"
+    return (Test-Path $sourcePath) -and
+        (Get-Content $sourcePath -Raw).Contains(
+            "typedef NestedScrollPosition = _NestedScrollPosition;"
+        )
 }
 
 function Test-WebviewLinuxCxx17Support {
@@ -586,6 +634,9 @@ try {
     $MediaKitVideoPackage = $PackageConfig.packages |
         Where-Object { $_.name -eq "media_kit_video" } |
         Select-Object -First 1
+    $NestedScrollPackage = $PackageConfig.packages |
+        Where-Object { $_.name -eq "extended_nested_scroll_view" } |
+        Select-Object -First 1
     $MediaKitAndroidVideoPackage = $PackageConfig.packages |
         Where-Object { $_.name -eq "media_kit_libs_android_video" } |
         Select-Object -First 1
@@ -604,6 +655,13 @@ try {
     }
     if ($null -eq $GetPackage) {
         throw "get is missing from package_config.json"
+    }
+    if ($null -eq $NestedScrollPackage) {
+        throw "extended_nested_scroll_view is missing from package_config.json"
+    }
+    $NestedScrollRoot = ([System.Uri]$NestedScrollPackage.rootUri).LocalPath
+    if (-not (Test-Path $NestedScrollRoot)) {
+        throw "extended_nested_scroll_view directory does not exist: $NestedScrollRoot"
     }
     $GetRoot = ([System.Uri]$GetPackage.rootUri).LocalPath
     if (-not (Test-Path $GetRoot)) {
@@ -824,6 +882,25 @@ if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $GetxPredictive
 Set-Location $MediaKitRepoRoot
 if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $MediaKitSecondarySubtitlePatch) -Description "$MediaKitSecondarySubtitlePatch to media-kit packages")) {
     exit 1
+}
+if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $MediaKitNativeRenderFixesPatch) -Description "$MediaKitNativeRenderFixesPatch to media-kit packages")) {
+    exit 1
+}
+if (-not (Test-MediaKitNativeRenderFixesApplied -RepositoryRoot $MediaKitRepoRoot)) {
+    Write-Error "media-kit native render fixes were not fully applied"
+    exit 1
+}
+Push-Location $NestedScrollRoot
+try {
+    if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $NestedScrollPositionAliasPatch) -Description "$NestedScrollPositionAliasPatch to extended_nested_scroll_view")) {
+        exit 1
+    }
+    if (-not (Test-NestedScrollPositionAliasApplied -PackageRoot $NestedScrollRoot)) {
+        Write-Error "extended_nested_scroll_view position alias was not applied"
+        exit 1
+    }
+} finally {
+    Pop-Location
 }
 
 if ($platform.ToLower() -eq "macos") {

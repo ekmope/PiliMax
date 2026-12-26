@@ -1,0 +1,12 @@
+diff --git a/lib/src/extended_nested_scroll_view.dart b/lib/src/extended_nested_scroll_view.dart
+--- a/lib/src/extended_nested_scroll_view.dart
++++ b/lib/src/extended_nested_scroll_view.dart
+@@ -1254,6 +1254,8 @@ class _NestedScrollController extends ScrollController {
+   }
+ }
+ 
++typedef NestedScrollPosition = _NestedScrollPosition;
++
+ // The _NestedScrollPosition is used by both the inner and outer viewports of a
+ // NestedScrollView. It tracks the offset to use for those viewports, and knows
+ // about the _NestedScrollCoordinator, so that when activities are triggered on

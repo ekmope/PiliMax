@@ -77,6 +77,10 @@ $MediaKitNativeRenderFixesPatch = "lib/scripts/media_kit_native_render_fixes.pat
 # Export the nested scroll position type without replacing PiliMax's fork.
 $NestedScrollPositionAliasPatch = "lib/scripts/nested_scroll_position_alias.patch"
 
+# nativeapi 0.6.4 adds drag lifecycle events while nativeapi_flutter 0.6.3
+# still has an exhaustive switch for the older event set.
+$NativeApiFlutterDropRegionPatch = "lib/scripts/nativeapi_flutter_drop_region.patch"
+
 # WebView 1.5 uses std::filesystem; do not raise every plugin's C++ standard.
 $WebviewLinuxCxx17Patch = "lib/scripts/webview_all_linux_cxx17.patch"
 
@@ -144,6 +148,13 @@ function Apply-DependencyPatch {
     # the comment carried by the local patch, so an exact reverse match fails.
     if ([System.IO.Path]::GetFileName($PatchPath) -eq "webview_all_linux_cxx17.patch" -and
         (Test-WebviewLinuxCxx17Support -PackageRoot $WebviewLinuxRoot)) {
+        Write-Host "$Description already provided by the package"
+        $global:LASTEXITCODE = 0
+        return $true
+    }
+
+    if ([System.IO.Path]::GetFileName($PatchPath) -eq "nativeapi_flutter_drop_region.patch" -and
+        (Test-NativeApiFlutterDropRegionApplied -PackageRoot $NativeApiFlutterRoot)) {
         Write-Host "$Description already provided by the package"
         $global:LASTEXITCODE = 0
         return $true
@@ -279,6 +290,17 @@ function Test-WebviewLinuxCxx17Support {
     $environmentSource = [System.IO.File]::ReadAllText($environmentSourcePath)
     return $cmake.Contains('target_compile_features(${PLUGIN_NAME} PRIVATE cxx_std_17)') -and
         $environmentSource.Contains('#include <filesystem>')
+}
+
+function Test-NativeApiFlutterDropRegionApplied {
+    param([Parameter(Mandatory = $true)][string]$PackageRoot)
+
+    $path = Join-Path $PackageRoot "lib/src/widgets/drop_region.dart"
+    if (-not (Test-Path $path)) { return $false }
+    $content = [System.IO.File]::ReadAllText($path)
+    return $content.Contains("case DropTargetValidatingEvent():") -and
+        $content.Contains("case DropTargetReceivingEvent():") -and
+        $content.Contains("case DropTargetFailedEvent():")
 }
 
 function Apply-MediaKitAndroidDownloadRetry {
@@ -698,6 +720,17 @@ try {
     $MediaKitAndroidVideoRoot = $null
     $AudioServiceRoot = $null
     $WebviewLinuxRoot = $null
+    $NativeApiFlutterRoot = $null
+    $NativeApiFlutterPackage = $PackageConfig.packages |
+        Where-Object { $_.name -eq "nativeapi_flutter" } |
+        Select-Object -First 1
+    if ($null -eq $NativeApiFlutterPackage) {
+        throw "nativeapi_flutter is missing from package_config.json"
+    }
+    $NativeApiFlutterRoot = ([System.Uri]$NativeApiFlutterPackage.rootUri).LocalPath
+    if (-not (Test-Path $NativeApiFlutterRoot)) {
+        throw "nativeapi_flutter directory does not exist: $NativeApiFlutterRoot"
+    }
     if ($platform.ToLower() -eq "linux") {
         $WebviewLinuxPackage = $PackageConfig.packages |
             Where-Object { $_.name -eq "webview_all_linux" } |
@@ -902,6 +935,15 @@ try {
     }
 } finally {
     Pop-Location
+}
+
+Set-Location $NativeApiFlutterRoot
+if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $NativeApiFlutterDropRegionPatch) -Description "$NativeApiFlutterDropRegionPatch to nativeapi_flutter")) {
+    exit 1
+}
+if (-not (Test-NativeApiFlutterDropRegionApplied -PackageRoot $NativeApiFlutterRoot)) {
+    Write-Error "nativeapi_flutter drop region compatibility was not applied"
+    exit 1
 }
 
 if ($platform.ToLower() -eq "macos") {

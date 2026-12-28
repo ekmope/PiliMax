@@ -228,6 +228,7 @@ abstract final class Pref {
         SettingBoxKey.showVideoReply: () => showVideoReply,
         SettingBoxKey.showViewPoints: () => showViewPoints,
         SettingBoxKey.showVipDanmaku: () => showVipDanmaku,
+        SettingBoxKey.showImageViewProgress: () => showImageViewProgress,
         SettingBoxKey.showWindowTitleBar: () => showWindowTitleBar,
         SettingBoxKey.silentDownImg: () => silentDownImg,
         SettingBoxKey.slideDismissReplyPage: () => slideDismissReplyPage,

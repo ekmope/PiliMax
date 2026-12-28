@@ -101,6 +101,7 @@ void main() {
     'slideDismissReplyPage': 'Platform.isIOS',
     'floatingNavBar': 'false',
     'showCacheBtn': 'true',
+    'showImageViewProgress': 'true',
     'enableLongPressSpeedLock': 'true',
     'danmakuFilterEnabled': 'true',
   };

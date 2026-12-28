@@ -1,0 +1,18 @@
+warning: in the working copy of 'C:\Users\20140\AppData\Local\Temp\nativeapi_flutter_drop_region.dart', CRLF will be replaced by LF the next time Git touches it
+diff --git a/lib/src/widgets/drop_region.dart b/lib/src/widgets/drop_region.dart
+index e2561ce82..4176038f2 100644
+--- a/lib/src/widgets/drop_region.dart
++++ b/lib/src/widgets/drop_region.dart
+@@ -239,6 +239,12 @@ class _DropTargetHub {
+             text: text,
+           ),
+         );
++      case DropTargetValidatingEvent():
++      case DropTargetReceivingEvent():
++        break;
++      case DropTargetFailedEvent():
++        _current?.widget.onDragExited?.call();
++        _current = null;
+     }
+   }
+ }

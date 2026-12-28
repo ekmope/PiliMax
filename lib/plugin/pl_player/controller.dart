@@ -2803,9 +2803,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (systemProxy.isInvalid) {
           throw StateError('Invalid proxy configuration');
         }
+        final source = dataSource;
         final headers = {
-          'user-agent': BrowserUa.pc,
-          'referer': HttpString.baseUrl,
+          'user-agent': source.userAgent ?? BrowserUa.pc,
+          'referer': source.referer ?? HttpString.baseUrl,
         };
         final audio = preparedAudio;
         final prepared = await Future.wait<String?>([
@@ -2851,6 +2852,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
     }
     if (!isCurrent()) return null;
+    if (dataSource case final NetworkSource source) {
+      final userAgent = source.userAgent ?? BrowserUa.pc;
+      final referer = source.referer ?? HttpString.baseUrl;
+      player
+        ..setMediaHeader(userAgent: userAgent, referer: referer)
+        ..setProperty('user-agent', userAgent)
+        ..setProperty('referrer', referer);
+    }
     return (
       player: player,
       // Classify failures against the source that Media opens as primary.

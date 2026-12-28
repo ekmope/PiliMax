@@ -78,6 +78,7 @@ import 'package:PiliMax/pilimax/services/pip_overlay_service.dart';
 import 'package:PiliMax/pilimax/services/playback/player_diagnostics.dart';
 import 'package:PiliMax/pilimax/services/playback/trial_play_view_merger.dart';
 import 'package:PiliMax/pilimax/services/playback/trial_play_view_request_plan.dart';
+import 'package:PiliMax/pilimax/services/playback/quality_unlock_service.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:PiliMax/utils/connectivity_utils.dart';
 import 'package:PiliMax/pilimax/utils/danmaku_density_trend.dart';
@@ -1026,12 +1027,31 @@ class VideoDetailController extends GetxController
       )
       .toList(growable: false);
 
-  List<AudioItem> _playableAudioItems(PlayUrlModel model) =>
-      (model.dash?.audio ?? const <AudioItem>[])
-          .where(
-            (item) => item.id != null && _hasUsableMediaUrl(item.playUrls),
-          )
-          .toList(growable: false);
+  List<AudioItem> _playableAudioItems(
+    PlayUrlModel model, {
+    bool forUnlockVideo = false,
+  }) {
+    final audio = <AudioItem>[];
+    if (forUnlockVideo) {
+      audio.addAll(
+        (model.dash?.audio ?? const <AudioItem>[]).where(
+          (item) => item.isUnlockStream,
+        ),
+      );
+      if (audio.isEmpty) audio.addAll(model.dash?.audio ?? const <AudioItem>[]);
+    } else if (model.httpAudioBackups case final backups?) {
+      for (final items in backups.values) {
+        audio.addAll(items);
+      }
+    } else {
+      audio.addAll(model.dash?.audio ?? const <AudioItem>[]);
+    }
+    return audio
+        .where(
+          (item) => item.id != null && _hasUsableMediaUrl(item.playUrls),
+        )
+        .toList(growable: false);
+  }
 
   Set<int> _ordinaryPlayableQualityIds(PlayUrlModel model) => {
     for (final video in _playableVideos(model, includePreview: false))
@@ -1303,7 +1323,10 @@ class VideoDetailController extends GetxController
     }
     videoUrl = nextVideoUrl;
 
-    final audioList = _playableAudioItems(data);
+    final audioList = _playableAudioItems(
+      data,
+      forUnlockVideo: firstVideo.isUnlockStream,
+    );
     if (audioList.isEmpty) {
       _setCurrentAudio(null);
     } else {
@@ -1385,6 +1408,10 @@ class VideoDetailController extends GetxController
                     ? const []
                     : VideoUtils.originalCdnUrls(audioUrl!),
                 onCodecOpenError: _handleCodecOpenError,
+                userAgent: firstVideo.isUnlockStream
+                    ? QualityUnlockService.unlockUserAgent
+                    : null,
+                referer: firstVideo.isUnlockStream ? '' : null,
               ),
         sourceOwner: this,
         seekTo: seek,
@@ -1629,6 +1656,40 @@ class VideoDetailController extends GetxController
         details: {'errorType': error.runtimeType.toString()},
       );
       // Official preview is optional; Web playback remains authoritative.
+    }
+  }
+
+  Future<void> _mergeQualityUnlock({
+    required PlayUrlModel target,
+    required int requestAid,
+    required String requestBvid,
+    required int requestCid,
+    required bool Function() isCurrentQuery,
+  }) async {
+    try {
+      final merged = await QualityUnlockService.mergeUnlockedStreams(
+        target,
+        aid: requestAid,
+        bvid: requestBvid,
+        cid: requestCid,
+        preferredQn: _manuallySelectedPreviewQuality,
+      );
+      if (!isCurrentQuery() || !merged) return;
+      currentVideoQa.refresh();
+      _recordDiagnostic(
+        LocalDiagnosticArea.trial,
+        'quality_unlock_merged',
+        details: {
+          'qualities': target.playableQualityIds.toList()..sort(),
+        },
+      );
+    } catch (error) {
+      _recordDiagnostic(
+        LocalDiagnosticArea.trial,
+        'quality_unlock_failed',
+        details: {'errorType': error.runtimeType.toString()},
+      );
+      // The regular Web/App stream remains the playback fallback.
     }
   }
 
@@ -1884,6 +1945,32 @@ class VideoDetailController extends GetxController
           }
         }
 
+        Future<void>? unlockMerge;
+        if (actualVideoType == VideoType.ugc &&
+            Pref.unlimitedQnTrial &&
+            QualityUnlockService.canTryUnlock &&
+            response.dash != null &&
+            _playableAudioItems(response).isNotEmpty) {
+          unlockMerge = (() async {
+            final pendingTrialMerge = trialMerge;
+            if (pendingTrialMerge != null) await pendingTrialMerge;
+            if (!isCurrentQuery()) return;
+            await _mergeQualityUnlock(
+              target: response,
+              requestAid: requestAid,
+              requestBvid: requestBvid,
+              requestCid: requestCid,
+              isCurrentQuery: isCurrentQuery,
+            );
+          })();
+          if (_manuallySelectedPreviewQuality != null) {
+            await unlockMerge;
+            if (!isCurrentQuery()) return;
+          } else {
+            unawaited(unlockMerge);
+          }
+        }
+
         languages.value = data.language?.items;
         currLang.value = data.curLanguage;
 
@@ -2069,7 +2156,10 @@ class VideoDetailController extends GetxController
         videoUrl = resolveVideoUrl(firstVideo);
 
         /// 优先顺序 设置中指定质量 -> 当前可选的最高质量
-        final audioList = _playableAudioItems(data);
+        final audioList = _playableAudioItems(
+          data,
+          forUnlockVideo: firstVideo.isUnlockStream,
+        );
         if (audioList.isNotEmpty) {
           final audioIds = audioList.map((item) => item.id!).toList();
           int closestNumber = audioIds.findTargetMedia(

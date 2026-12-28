@@ -40,6 +40,11 @@ class PlayUrlModel {
   Dash? dash;
   List<Durl>? durl;
   List<FormatItem>? supportFormats;
+
+  /// HTTP audio tracks replaced by PlayViewUnite tracks with the same id.
+  /// Kept in memory so switching back to an ordinary video keeps compatible
+  /// audio URLs and request headers.
+  Map<int, List<AudioItem>>? httpAudioBackups;
   Volume? volume;
 
   Set<int> get playableQualityIds => {
@@ -328,6 +333,7 @@ abstract class BaseItem {
   int? startWithSap;
   Map? segmentBase;
   int? codecid;
+  bool isUnlockStream = false;
 
   BaseItem({
     this.id,
@@ -343,6 +349,7 @@ abstract class BaseItem {
     this.startWithSap,
     this.segmentBase,
     this.codecid,
+    this.isUnlockStream = false,
   });
 
   BaseItem.fromJson(Map<String, dynamic> json) {
@@ -386,6 +393,7 @@ class VideoItem extends BaseItem {
     super.startWithSap,
     super.segmentBase,
     super.codecid,
+    super.isUnlockStream,
     required this.quality,
     this.isPreview = false,
   });

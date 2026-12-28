@@ -25,7 +25,14 @@ class NetworkSource extends DataSource {
     required super.videoSource,
     required super.audioSource,
     super.onCodecOpenError,
+    this.userAgent,
+    this.referer,
   });
+
+  /// Per-source headers are used by signed playback streams. They stay out of
+  /// the download pipeline and are reset for each subsequent player source.
+  final String? userAgent;
+  final String? referer;
 }
 
 class FileSource extends DataSource {

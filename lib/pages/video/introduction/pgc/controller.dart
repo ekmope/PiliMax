@@ -258,8 +258,9 @@ class PgcIntroController extends CommonIntroController {
   // 分享视频
   @override
   void actionShareVideo(BuildContext context) {
-    String videoUrl =
-        '${HttpString.baseUrl}/bangumi/play/ep$epId${videoDetailCtr.playedTimePos}';
+    final videoUrl = '${HttpString.baseUrl}/bangumi/play/ep$epId';
+    final playedTimePos = videoDetailCtr.playedTimePos;
+    final urlWithTime = '$videoUrl$playedTimePos';
     showDialog(
       context: context,
       builder: (_) => SimpleDialog(
@@ -277,7 +278,7 @@ class PgcIntroController extends CommonIntroController {
             child: const Text('其它app打开', style: TextStyle(fontSize: 14)),
             onPressed: () {
               Get.back();
-              PiliAndroidHelper.openUrl(videoUrl);
+              PiliAndroidHelper.openUrl(urlWithTime);
             },
           ),
           if (PlatformUtils.isMobile)
@@ -290,7 +291,7 @@ class PgcIntroController extends CommonIntroController {
                 Get.back();
                 ShareUtils.shareText(
                   '${pgcItem.title}${item != null ? ' ${item.showTitle}' : ''}'
-                  ' - $videoUrl',
+                  ' - $urlWithTime',
                 );
               },
             ),

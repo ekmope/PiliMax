@@ -361,9 +361,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     }
 
     _doubleTapGestureRecognizer = DoubleTapGestureRecognizer()
-      ..onDoubleTapDown = _onDoubleTapDown
-      ..onDoubleTap = _onDoubleTap
-      ..onDoubleTapCancel = _onDoubleTapCancel;
+      ..onDoubleTapDown = PlatformUtils.isMobile ? _onDoubleTapDown : null
+      // Applied to the patched Flutter SDK by lib/scripts/patch.ps1.
+      // ignore: undefined_setter
+      ..onDoubleTapUp = PlatformUtils.isMobile ? null : _onDoubleTapDown;
 
     _scaleGestureRecognizer = PlayerScaleGestureRecognizer(
       debugOwner: this,
@@ -434,7 +435,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
 
   @override
   void dispose() {
-    _pendingMacFullScreenToggle = null;
     _pendingTouchFullScreenToggle = null;
     _activeTouchPointers.clear();
     plPlayerController.clearHoverPreview();
@@ -1394,37 +1394,19 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   void _onDoubleTapDown(TapDownDetails details) {
-    _pendingMacFullScreenToggle = null;
     switch (details.kind) {
       case ui.PointerDeviceKind.mouse when PlatformUtils.isDesktop:
         final target = !isFullScreen;
-        if (Platform.isMacOS) {
-          // macOS can begin the window transition before the second click is
-          // released, causing the recognizer to lose its completed gesture.
-          _pendingMacFullScreenToggle = target;
-        } else {
-          plPlayerController.triggerFullScreen(status: target);
-        }
+        scheduleMicrotask(() {
+          if (mounted &&
+              !plPlayerController.controlsLock.value &&
+              isFullScreen != target) {
+            plPlayerController.triggerFullScreen(status: target);
+          }
+        });
       default:
         onDoubleTapDownMobile(details);
     }
-  }
-
-  void _onDoubleTap() {
-    final target = _pendingMacFullScreenToggle;
-    _pendingMacFullScreenToggle = null;
-    if (target == null) return;
-    scheduleMicrotask(() {
-      if (mounted &&
-          !plPlayerController.controlsLock.value &&
-          isFullScreen != target) {
-        plPlayerController.triggerFullScreen(status: target);
-      }
-    });
-  }
-
-  void _onDoubleTapCancel() {
-    _pendingMacFullScreenToggle = null;
   }
 
   LongPressGestureRecognizer? _longPressRecognizer;
@@ -1512,7 +1494,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   }
 
   (bool, bool)? _pendingFullScreenToggle;
-  bool? _pendingMacFullScreenToggle;
   final Set<int> _activeTouchPointers = {};
   bool _isDesktopTouchPan = false;
   ({int pointer, bool target, bool wasFullScreen})?

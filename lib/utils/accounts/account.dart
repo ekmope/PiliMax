@@ -90,7 +90,8 @@ class LoginAccount extends Account {
   late final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(this);
 
   @override
-  late final String csrf =
+  String get csrf => _csrf;
+  late String _csrf =
       cookieJar.domainCookies['bilibili.com']!['/']!['bili_jct']!.cookie.value;
 
   bool _hasDelete = false;

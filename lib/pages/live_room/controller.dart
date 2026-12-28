@@ -1325,13 +1325,14 @@ class LiveRoomController extends GetxController {
     );
   }
 
-  Future<void> onLike() async {
+  Future<void> onLike([int? clickTime]) async {
+    final count = clickTime ?? likeClickTime.value;
     if (!isLogin) {
       likeClickTime.value = 0;
       return;
     }
     final res = await LiveHttp.liveLikeReport(
-      clickTime: likeClickTime.value,
+      clickTime: count,
       roomId: roomId,
       uid: mid,
       anchorId: roomInfoH5.value?.roomInfo?.uid,

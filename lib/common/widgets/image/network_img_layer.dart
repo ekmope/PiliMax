@@ -25,6 +25,8 @@ class NetworkImgLayer extends StatelessWidget {
     this.cacheWidth,
     this.clip = true,
     this.useThumbnailSize = false,
+    this.color,
+    this.colorBlendMode,
   });
 
   final String? src;
@@ -41,6 +43,8 @@ class NetworkImgLayer extends StatelessWidget {
   final bool? cacheWidth;
   final bool clip;
   final bool useThumbnailSize;
+  final Color? color;
+  final BlendMode? colorBlendMode;
 
   static Color? reduceLuxColor = Pref.reduceLuxColor;
   static bool reduce = false;
@@ -96,8 +100,8 @@ class NetworkImgLayer extends StatelessWidget {
           _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
       errorBuilder: (_, _, _) =>
           _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
-      colorBlendMode: reduce ? BlendMode.modulate : null,
-      color: reduce ? reduceLuxColor : null,
+      colorBlendMode: colorBlendMode ?? (reduce ? BlendMode.modulate : null),
+      color: color ?? (reduce ? reduceLuxColor : null),
     );
   }
 

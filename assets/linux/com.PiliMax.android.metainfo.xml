@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.PiliMax.android</id>
+  <launchable type="desktop-id">com.PiliMax.android.desktop</launchable>
+  <name>PiliMax</name>
+  <summary>A third-party Bilibili client built with Flutter</summary>
+  <summary xml:lang="zh-CN">使用 Flutter 开发的哔哩哔哩第三方客户端</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>PiliMax is an unofficial Bilibili client built with Flutter.</p>
+    <p xml:lang="zh-CN">PiliMax 是使用 Flutter 开发的第三方哔哩哔哩客户端。</p>
+    <ul>
+      <li>Watch videos and live streams with danmaku, subtitles and multiple quality options.</li>
+      <li xml:lang="zh-CN">支持观看视频与直播，并提供弹幕、字幕和多种画质选项。</li>
+      <li>Use offline caching, multiple accounts, SponsorBlock, casting and picture-in-picture.</li>
+      <li xml:lang="zh-CN">支持离线缓存、多账号、SponsorBlock、投屏和画中画。</li>
+    </ul>
+  </description>
+  <developer id="github.com.ekmope">
+    <name>PiliMax contributors</name>
+    <name xml:lang="zh-CN">PiliMax 贡献者</name>
+  </developer>
+  <url type="homepage">https://github.com/ekmope/PiliMax</url>
+  <url type="bugtracker">https://github.com/ekmope/PiliMax/issues</url>
+  <url type="vcs-browser">https://github.com/ekmope/PiliMax</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+    <category>Player</category>
+  </categories>
+  <keywords>
+    <keyword translate="no">Bilibili</keyword>
+    <keyword>PiliMax</keyword>
+    <keyword>video</keyword>
+    <keyword>danmaku</keyword>
+    <keyword xml:lang="zh-CN">哔哩哔哩</keyword>
+    <keyword xml:lang="zh-CN">视频</keyword>
+    <keyword xml:lang="zh-CN">直播</keyword>
+  </keywords>
+</component>

@@ -27,6 +27,7 @@ import 'package:PiliMax/pages/live_room/superchat/superchat_panel.dart';
 import 'package:PiliMax/pages/live_room/widgets/bottom_control.dart';
 import 'package:PiliMax/pages/live_room/widgets/chat_panel.dart';
 import 'package:PiliMax/pages/live_room/widgets/header_control.dart';
+import 'package:PiliMax/pages/live_room/widgets/like_button.dart';
 import 'package:PiliMax/pages/live_room/widgets/live_player_layout.dart';
 import 'package:PiliMax/pages/live_room/widgets/live_room_layout.dart';
 import 'package:PiliMax/pages/video/widgets/player_focus.dart';
@@ -43,7 +44,6 @@ import 'package:PiliMax/pilimax/services/pip_transition_coordinator.dart';
 import 'package:PiliMax/services/service_locator.dart';
 import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/extension/size_ext.dart';
-import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/utils/image_utils.dart';
 import 'package:PiliMax/utils/max_screen_size.dart';
 import 'package:PiliMax/utils/mobile_observer.dart';
@@ -1360,73 +1360,8 @@ class _LiveRoomPageState extends State<LiveRoomPage>
                     style: TextStyle(color: baseWhite),
                   ),
                 ),
-                Builder(
-                  builder: (context) {
-                    final isLogin = kDebugMode || _liveRoomController.isLogin;
-                    final colorScheme = ColorScheme.of(context);
-                    return Material(
-                      type: MaterialType.transparency,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          InkWell(
-                            overlayColor: overlayColor(colorScheme),
-                            customBorder: const CircleBorder(),
-                            onTap: isLogin
-                                ? null
-                                : _liveRoomController.toastNotLogin,
-                            onTapDown: isLogin
-                                ? _liveRoomController.onLikeTapDown
-                                : null,
-                            onTapUp: isLogin
-                                ? _liveRoomController.onLikeTapUp
-                                : null,
-                            onTapCancel: isLogin
-                                ? _liveRoomController.onLikeTapUp
-                                : null,
-                            child: const SizedBox.square(
-                              dimension: 34,
-                              child: Icon(
-                                size: 22,
-                                color: baseWhite,
-                                Icons.thumb_up_off_alt,
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: 30,
-                            top: -12,
-                            child: Obx(() {
-                              final likeClickTime =
-                                  _liveRoomController.likeClickTime.value;
-                              if (likeClickTime == 0) {
-                                return const SizedBox.shrink();
-                              }
-                              return AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 160),
-                                transitionBuilder: (child, animation) {
-                                  return ScaleTransition(
-                                    scale: animation,
-                                    child: child,
-                                  );
-                                },
-                                child: Text(
-                                  key: ValueKey(likeClickTime),
-                                  'x$likeClickTime',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: colorScheme.isDark
-                                        ? colorScheme.primary
-                                        : colorScheme.inversePrimary,
-                                  ),
-                                ),
-                              );
-                            }),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+                LiveLikeButton(
+                  liveController: _liveRoomController,
                 ),
                 SizedBox(
                   width: 34,

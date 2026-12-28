@@ -166,6 +166,26 @@ class _BlackListPageState extends State<BlackListPage>
     ),
   );
 
+  void _onAddMid(String text) {
+    if (text.isEmpty) return;
+    var added = 0;
+    for (final line in text.split(RegExp(r'\r?\n'))) {
+      final value = line.trim();
+      if (value.isEmpty) continue;
+      final mid = int.tryParse(value);
+      if (mid == null) {
+        SmartDialog.showToast('无效 UID: $value');
+        continue;
+      }
+      Pref.setBlackMid(mid);
+      added++;
+    }
+    if (added > 0) {
+      SmartDialog.showToast('屏蔽成功');
+      setState(() {});
+    }
+  }
+
   void _showAddMidDialog() {
     var text = '';
     showConfirmDialog(
@@ -173,19 +193,18 @@ class _BlackListPageState extends State<BlackListPage>
       title: const Text('屏蔽用户'),
       content: TextField(
         autofocus: true,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        minLines: 3,
+        maxLines: 8,
+        textInputAction: TextInputAction.newline,
+        keyboardType: TextInputType.multiline,
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(RegExp(r'[0-9\r\n]')),
+        ],
         onChanged: (value) => text = value,
         decoration: const InputDecoration(labelText: 'UID'),
       ),
       onConfirm: () {
-        final mid = int.tryParse(text);
-        if (mid == null) {
-          SmartDialog.showToast('请输入有效 UID');
-          return;
-        }
-        Pref.setBlackMid(mid);
-        setState(() {});
+        _onAddMid(text);
       },
     );
   }

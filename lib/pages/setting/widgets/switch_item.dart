@@ -20,6 +20,7 @@ class SetSwitchItem extends StatefulWidget {
   final String title;
   final String? subtitle;
   final String setKey;
+  final bool defaultVal;
   final ValueChanged<bool>? onChanged;
   final SwitchChangeGuard? onChangeRequested;
   final bool needReboot;
@@ -37,6 +38,7 @@ class SetSwitchItem extends StatefulWidget {
     required this.title,
     this.subtitle,
     required this.setKey,
+    this.defaultVal = false,
     this.onChanged,
     this.onChangeRequested,
     this.needReboot = false,
@@ -60,7 +62,11 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
   bool _changeInProgress = false;
 
   void setVal() {
-    val = Pref.settingBool(widget.setKey);
+    final stored = GStorage.setting.get(
+      widget.setKey,
+      defaultValue: widget.defaultVal,
+    );
+    val = stored is bool ? stored : widget.defaultVal;
   }
 
   void _watchSettings() {

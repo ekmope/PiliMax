@@ -60,6 +60,7 @@ import 'package:PiliMax/pilimax/pages/video/video_layout_metrics.dart';
 import 'package:PiliMax/pages/video/view_point/view.dart';
 import 'package:PiliMax/pages/video/widgets/header_control.dart';
 import 'package:PiliMax/pages/video/widgets/pane_resizer.dart';
+import 'package:PiliMax/pages/video/widgets/video_layout_constraints.dart';
 import 'package:PiliMax/pages/video/widgets/player_focus.dart';
 import 'package:PiliMax/pages/video/widgets/keyboard_scrollable.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
@@ -3163,7 +3164,10 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
               backgroundColor: Colors.transparent,
               body: Column(
                 children: [
-                  buildTabBar(onTap: videoDetailController.animToTop),
+                  buildTabBar(
+                    onTap: videoDetailController.animToTop,
+                    shouldShowSeasonPanel: _shouldShowSeasonPanel,
+                  ),
                   Expanded(
                     child: tabBarView(
                       controller: videoDetailController.tabCtr,
@@ -3384,7 +3388,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
                 body: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    buildTabBar(),
+                    buildTabBar(shouldShowSeasonPanel: _shouldShowSeasonPanel),
                     Expanded(
                       child: tabBarView(
                         controller: videoDetailController.tabCtr,
@@ -3445,7 +3449,10 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
                       backgroundColor: Colors.transparent,
                       body: Column(
                         children: [
-                          buildTabBar(showIntro: false),
+                          buildTabBar(
+                            showIntro: false,
+                            shouldShowSeasonPanel: _shouldShowSeasonPanel,
+                          ),
                           Expanded(
                             child: tabBarView(
                               controller: videoDetailController.tabCtr,
@@ -3570,6 +3577,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
                       showIntro: videoDetailController.isFileSource
                           ? true
                           : showIntro,
+                      shouldShowSeasonPanel: showSeason,
                     ),
                     Expanded(
                       child: tabBarView(
@@ -3668,7 +3676,10 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
                 body: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    buildTabBar(needIndicator: false),
+                    buildTabBar(
+                      needIndicator: false,
+                      shouldShowSeasonPanel: shouldShowSeasonPanel,
+                    ),
                     Expanded(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3964,14 +3975,17 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     Widget child;
     if (videoDetailController.plPlayerController.isPipMode) {
       child = plPlayer(width: maxWidth, height: maxHeight, isPipMode: true);
-    } else if (!videoDetailController.horizontalScreen) {
-      child = childWhenDisabled;
-    } else if (maxWidth / maxHeight >= kScreenRatio) {
-      child = childWhenDisabledLandscape;
-    } else if (maxWidth / Style.aspectRatio16x9 < 0.4 * maxHeight) {
-      child = childWhenDisabled;
     } else {
-      child = childWhenDisabledAlmostSquare;
+      final layoutType = defineVideoLayoutType(
+        BoxConstraints.tightFor(width: maxWidth, height: maxHeight),
+        horizontalScreen: videoDetailController.horizontalScreen,
+        isVertical: videoDetailController.isVertical.value,
+      );
+      child = switch (layoutType) {
+        .V => childWhenDisabled,
+        .HLV || .HLH || .SH => childWhenDisabledLandscape,
+        .HS || .SV => childWhenDisabledAlmostSquare,
+      };
     }
     if (videoDetailController.plPlayerController.keyboardControl) {
       child = PlayerFocus(
@@ -4001,12 +4015,13 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     String? introText,
     bool showIntro = true,
     VoidCallback? onTap,
+    required bool shouldShowSeasonPanel,
   }) {
     final tabs = [
       if (showIntro)
         videoDetailController.isFileSource ? '离线视频' : introText ?? '简介',
       if (videoDetailController.showReply) '评论',
-      if (_shouldShowSeasonPanel) '播放列表',
+      if (shouldShowSeasonPanel) '播放列表',
     ];
     final oldTabCtr = videoDetailController.tabCtr;
     final oldTabCtrDisposed = oldTabCtr.animation == null;

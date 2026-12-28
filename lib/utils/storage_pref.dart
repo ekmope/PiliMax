@@ -2169,4 +2169,7 @@ abstract final class Pref {
     }
     return values.isEmpty ? MineTabType.kDefault : values.toSet();
   }
+
+  static bool get showImageViewProgress =>
+      _setting.get(SettingBoxKey.showImageViewProgress, defaultValue: true);
 }

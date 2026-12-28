@@ -20,6 +20,73 @@ import 'package:get/get.dart';
 abstract final class ReplyUtils {
   static Future<void> _checkQueue = Future<void>.value();
 
+  static ReplyInfo replyCast(Map res) {
+    final content = Map<String, dynamic>.from(
+      res['content'] as Map? ?? const {},
+    );
+    final member = Map<String, dynamic>.from(res['member'] as Map? ?? const {});
+    final vip = Map<String, dynamic>.from(member['vip'] as Map? ?? const {});
+    final pendant = Map<String, dynamic>.from(
+      member['pendant'] as Map? ?? const {},
+    );
+    final userSailingV2 = Map<String, dynamic>.from(
+      member['user_sailing_v2'] as Map? ?? const {},
+    );
+    final cardBg = Map<String, dynamic>.from(
+      userSailingV2['card_bg'] as Map? ?? const {},
+    );
+    final fan = Map<String, dynamic>.from(cardBg['fan'] as Map? ?? const {});
+    final fansDetail = member['fans_detail'];
+    final emotes = content['emote'];
+    if (emotes is Map) {
+      for (final entry in emotes.entries) {
+        final value = entry.value;
+        if (value is Map && value['meta'] is Map) {
+          value['size'] = value['meta']['size'];
+        }
+      }
+      content['emotes'] = emotes;
+    }
+
+    final memberV2 = {
+      'basic': {
+        'mid': member['mid'],
+        'name': member['uname'],
+        'face': member['avatar'],
+        'level': (member['level_info'] as Map?)?['current_level'],
+      },
+      'vip': {'type': vip['vipType'], 'status': vip['vipStatus']},
+      'official': {
+        'verifyType': (member['official_verify'] as Map?)?['type'],
+      },
+      'senior': {'isSeniorMember': member['is_senior_member']},
+      'garb': {
+        'pendantImage': pendant['image'],
+        'cardImage': cardBg['image'],
+        'cardNumber': fan['num_desc'],
+        'cardFanColor': fan['color'],
+        'fanNumPrefix': fan['num_prefix'],
+      },
+      if (fansDetail is Map)
+        'medal': {
+          'name': fansDetail['medal_name'],
+          'level': fansDetail['level'],
+          'colorName': fansDetail['medal_color_name'],
+          'colorStart': fansDetail['medal_color'],
+        },
+    };
+
+    return ReplyInfo.create()..mergeFromProto3Json(
+      {
+        ...res,
+        'id': res['rpid'],
+        'memberV2': memberV2,
+        'content': {...content}..remove('members'),
+      },
+      ignoreUnknownFields: true,
+    );
+  }
+
   static Future<void> onCheckReply({
     required ReplyInfo replyInfo,
     required bool enableCommAntifraud,

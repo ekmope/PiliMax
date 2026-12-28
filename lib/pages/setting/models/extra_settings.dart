@@ -20,6 +20,7 @@ import 'package:PiliMax/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliMax/models/common/super_resolution_type.dart';
 import 'package:PiliMax/pages/common/slide/common_slide_page.dart';
 import 'package:PiliMax/pages/home/controller.dart';
+import 'package:PiliMax/pages/main/controller.dart';
 import 'package:PiliMax/pages/setting/models/model.dart';
 import 'package:PiliMax/pilimax/pages/setting/pages/danmaku_merge_setting.dart';
 import 'package:PiliMax/pilimax/pages/setting/pages/local_ad_settings.dart';
@@ -28,6 +29,7 @@ import 'package:PiliMax/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliMax/pilimax/services/route_restore_service.dart';
 import 'package:PiliMax/services/download/download_service.dart';
 import 'package:PiliMax/utils/extension/num_ext.dart';
+import 'package:PiliMax/utils/extension/get_ext.dart';
 import 'package:PiliMax/utils/feed_back.dart';
 import 'package:PiliMax/utils/filtering_text.dart';
 import 'package:PiliMax/utils/global_data.dart';
@@ -435,6 +437,7 @@ List<SettingsModel> get extraSettings => [
     subtitle: '禁止打开入口，降低网络社交依赖',
     leading: Icon(Icons.beach_access_outlined),
     setKey: SettingBoxKey.disableLikeMsg,
+    onChanged: _onDisableLikeMsgChanged,
   ),
   const SwitchModel(
     title: '启用HTTP/2',
@@ -1032,4 +1035,8 @@ Future<bool> _showProxyDialog(BuildContext context) async {
     ),
   );
   return saved ?? false;
+}
+
+void _onDisableLikeMsgChanged(bool value) {
+  Get.safeFind<MainController>()?.disableLikeMsg = value;
 }

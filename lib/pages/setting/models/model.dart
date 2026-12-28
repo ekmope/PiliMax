@@ -57,6 +57,7 @@ class SplitModel extends SettingsModel {
     title: effectiveTitle,
     subtitle: effectiveSubtitle,
     setKey: switchModel.setKey,
+    defaultVal: switchModel.defaultVal,
     onChanged: switchModel.onChanged,
     onChangeRequested: switchModel.onChangeRequested,
     needReboot: switchModel.needReboot,
@@ -188,6 +189,7 @@ class SwitchModel extends SettingsModel {
   @override
   final String? title;
   final String setKey;
+  final bool defaultVal;
   final ValueChanged<bool>? onChanged;
   final SwitchChangeGuard? onChangeRequested;
   final bool needReboot;
@@ -203,6 +205,7 @@ class SwitchModel extends SettingsModel {
     super.titleStyle,
     required String this.title,
     required this.setKey,
+    this.defaultVal = false,
     this.onChanged,
     this.onChangeRequested,
     this.needReboot = false,
@@ -214,6 +217,7 @@ class SwitchModel extends SettingsModel {
 
   const SwitchModel.split({
     required this.setKey,
+    this.defaultVal = false,
     this.needReboot = false,
     this.onChanged,
     this.onChangeRequested,
@@ -233,6 +237,7 @@ class SwitchModel extends SettingsModel {
     title: title!,
     subtitle: subtitle,
     setKey: setKey,
+    defaultVal: defaultVal,
     onChanged: onChanged,
     onChangeRequested: onChangeRequested,
     needReboot: needReboot,

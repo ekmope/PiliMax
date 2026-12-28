@@ -260,12 +260,12 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
 
   Widget buildTitle(
     bool isLoading,
-    bool isHorizontal,
+    bool expandable,
     VideoDetailData videoDetail,
   ) {
     if (isLoading) {
       return _buildVideoTitle(videoDetail);
-    } else if (isHorizontal && PlatformUtils.isDesktop) {
+    } else if (!expandable && PlatformUtils.isDesktop) {
       return SelectionArea(
         child: _buildVideoTitle(videoDetail, isExpand: true),
       );
@@ -804,11 +804,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
     );
   }
 
-  Widget _buildStaff(
-    bool isPortrait,
-    int? ownerMid,
-    Staff item,
-  ) {
+  Widget _buildStaff(bool isPortrait, int? ownerMid, Staff item) {
     void onTap() => Get.toNamed(
       '/member?mid=${item.mid}&from_view_aid=${videoDetailCtr.aid}',
     );

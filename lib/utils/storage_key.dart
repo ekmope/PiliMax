@@ -55,7 +55,8 @@ abstract final class SettingBoxKey {
       videoSaturation = 'videoSaturation',
       videoGamma = 'videoGamma',
       videoHue = 'videoHue',
-      audioDelayMs = 'audioDelayMs';
+      audioDelayMs = 'audioDelayMs',
+      showImageViewProgress = 'showImageViewProgress';
 
   static const String enableVerticalExpand = 'enableVerticalExpand',
       feedBackEnable = 'feedBackEnable',

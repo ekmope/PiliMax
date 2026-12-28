@@ -37,7 +37,7 @@ import 'package:PiliMax/utils/global_data.dart';
 import 'package:PiliMax/utils/id_utils.dart';
 import 'package:PiliMax/utils/parse_int.dart';
 import 'package:PiliMax/utils/recommend_filter.dart';
-import 'package:PiliMax/utils/request_utils.dart';
+import 'package:PiliMax/utils/reply_utils.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/utils/subtitle_utils.dart';
@@ -49,10 +49,14 @@ import 'package:protobuf/protobuf.dart';
 
 /// view灞傛牴鎹?status 鍒ゆ柇娓叉煋閫昏緫
 class HotVideoListData {
- const HotVideoListData({required this.list, required this.noMore, required this.rawCount});
- final List<HotVideoItemModel> list;
- final bool noMore;
- final int rawCount;
+  const HotVideoListData({
+    required this.list,
+    required this.noMore,
+    required this.rawCount,
+  });
+  final List<HotVideoItemModel> list;
+  final bool noMore;
+  final int rawCount;
 }
 
 abstract final class VideoHttp {
@@ -739,7 +743,7 @@ abstract final class VideoHttp {
     );
     if (res.data['code'] == 0) {
       try {
-        final replyInfo = RequestUtils.replyCast(res.data['data']['reply']);
+        final replyInfo = ReplyUtils.replyCast(res.data['data']['reply']);
         GStorage.replyCacheStore.put(
           replyInfo.id.toString(),
           (replyInfo.deepCopy()

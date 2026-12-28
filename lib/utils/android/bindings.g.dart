@@ -148,7 +148,7 @@ extension Runnable$$Methods on Runnable {
   /// from: `public abstract void run()`
   void run() {
     final _$$selfRef = reference;
-    _run(_$$selfRef.pointer, _id_run.pointer).check();
+    _run(_$$selfRef.nonNullPointer, _id_run.pointer).check();
   }
 }
 

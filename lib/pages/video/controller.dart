@@ -353,10 +353,14 @@ class VideoDetailController extends GetxController
   double maxVideoHeight = kToolbarHeight;
   double videoHeight = kToolbarHeight;
 
-  void onSetVideoConstraints(double minimum, double maximum) {
+  void onSetVideoConstraints(
+    double videoHeight,
+    double minimum,
+    double maximum,
+  ) {
     minVideoHeight = minimum;
     maxVideoHeight = maximum;
-    videoHeight = isVertical.value ? maximum : minimum;
+    this.videoHeight = videoHeight;
   }
 
   void refreshPage() => scrollKey.currentState?.refresh();
@@ -1345,6 +1349,9 @@ class VideoDetailController extends GetxController
     bool autoFullScreenFlag, {
     bool Function()? isCurrentQuery,
   }) {
+    final owner = PlPlayerController.playOwner?.tag;
+    if (isClosed || (owner != null && owner != heroTag)) return null;
+
     if (_autoPlay.value ||
         (plPlayerController.preInitPlayer && !plPlayerController.processing) &&
             (isFileSource
@@ -3222,11 +3229,13 @@ class VideoDetailController extends GetxController
         useSafeArea: true,
         isScrollControlled: true,
         constraints: BoxConstraints(
-          maxWidth: min(640, MediaQuery.shortestSideOf(context)),
+          maxWidth: min(640, MediaQuery.sizeOf(context).shortestSide),
         ),
         builder: (context) {
           final maxChildSize =
-              PlatformUtils.isMobile && !MediaQuery.isPortraitOf(context)
+              PlatformUtils.isMobile &&
+                  MediaQuery.sizeOf(context).width >
+                      MediaQuery.sizeOf(context).height
               ? 1.0
               : 0.7;
           return DraggableScrollableSheet(

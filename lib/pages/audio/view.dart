@@ -315,7 +315,7 @@ class _AudioPageState extends State<AudioPage> {
         useSafeArea: true,
         isScrollControlled: true,
         constraints: BoxConstraints(
-          maxWidth: min(640, MediaQuery.shortestSideOf(context)),
+          maxWidth: min(640, MediaQuery.sizeOf(context).shortestSide),
         ),
         builder: (context) {
           final theme = Theme.of(context);
@@ -493,7 +493,9 @@ class _AudioPageState extends State<AudioPage> {
           }
           return FractionallySizedBox(
             heightFactor:
-                PlatformUtils.isMobile && !MediaQuery.isPortraitOf(context)
+                PlatformUtils.isMobile &&
+                    MediaQuery.sizeOf(context).width >
+                        MediaQuery.sizeOf(context).height
                 ? 1.0
                 : 0.7,
             alignment: Alignment.bottomCenter,
@@ -560,7 +562,7 @@ class _AudioPageState extends State<AudioPage> {
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(
-        maxWidth: min(640, MediaQuery.shortestSideOf(context)),
+        maxWidth: min(640, MediaQuery.sizeOf(context).shortestSide),
       ),
       builder: (context) {
         final colorScheme = ColorScheme.of(context);
@@ -683,7 +685,7 @@ class _AudioPageState extends State<AudioPage> {
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(
-        maxWidth: min(640, MediaQuery.shortestSideOf(context)),
+        maxWidth: min(640, MediaQuery.sizeOf(context).shortestSide),
       ),
       builder: (context) {
         final colorScheme = ColorScheme.of(context);
@@ -826,6 +828,7 @@ class _AudioPageState extends State<AudioPage> {
                 PageUtils.toVideoPage(
                   cid: audioItem.associatedItem.subId.first.toInt(),
                   aid: audioItem.associatedItem.oid.toInt(),
+                  dimension: null,
                 );
               },
               selectStatus: false,

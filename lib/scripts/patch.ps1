@@ -84,6 +84,7 @@ $RefreshIndicatorPatch = "lib/scripts/refresh_indicator.patch"
 
 # Expose the app's selective MediaQuery aspects on the pinned Flutter SDK.
 $MediaQueryPatch = "lib/scripts/media_query.patch"
+$DoubleTapGesturePatch = "lib/scripts/double_tap_gesture.patch"
 
 # TODO: remove
 # https://github.com/flutter/flutter/pull/183261
@@ -763,7 +764,7 @@ $patches = @($ModalBarrierPatch, $TextSelectionPatch, $MouseCursorPatch,
             $ScrollablePatch,
             $DraggableScrollableSheetPatch,
             $RefreshIndicatorPatch,
-            $MediaQueryPatch, "lib/scripts/sliver_list.patch",
+            $MediaQueryPatch, $DoubleTapGesturePatch, "lib/scripts/sliver_list.patch",
             "lib/scripts/sliver_persistent_header.patch")
 
 switch ($platform.ToLower()) {

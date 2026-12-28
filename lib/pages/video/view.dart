@@ -490,6 +490,20 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       _isPageOwner &&
       isShowing;
 
+  bool _hasReusablePipSurface(
+    PlPlayerController controller,
+    VideoController videoController,
+  ) {
+    final textureId = videoController.id.value;
+    final state = videoController.player.state;
+    return textureId != null &&
+        textureId >= 0 &&
+        state.width > 1 &&
+        state.height > 1 &&
+        controller.activeSourceGeneration != null &&
+        controller.isSourceOwnerActive(videoDetailController);
+  }
+
   void _clearPendingNativePipRestore() {
     _nativePipRestorePending = false;
     _nativePipVideoController = null;
@@ -542,7 +556,12 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
 
     _clearPendingNativePipRestore();
     ++_pipReturnPresentationGeneration;
+    // A PiP return already has a decoded frame in the shared player. Reusing
+    // the native surface keeps the frame continuous while the page expands.
+    // The poster remains a fallback only when the decoder has no reusable
+    // surface at all, such as a failed or interrupted PiP source.
     final keepPosterUntilSurfaceReady =
+        !_hasReusablePipSurface(controller, videoController) &&
         videoDetailController.autoPlay &&
         videoDetailController.cover.value.isNotEmpty;
     _pipReturnPosterVisible = keepPosterUntilSurfaceReady;

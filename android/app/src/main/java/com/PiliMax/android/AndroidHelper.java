@@ -219,6 +219,11 @@ public final class AndroidHelper {
             assert activity != null;
             PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
                     .setAspectRatio(new Rational(width, height));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Keep the video surface attached while the system expands or
+                // shrinks the PiP window instead of briefly stretching it.
+                builder.setSeamlessResizeEnabled(true);
+            }
             setPipActions(activity, builder, isLive, isPlaying);
             if (autoEnter) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

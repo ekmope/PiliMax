@@ -63,10 +63,11 @@ void main() {
         (item) => item.quality.code == 125,
       );
       expect(unlockVideo.isUnlockStream, isTrue);
-      expect(unlockVideo.isPreview, isTrue);
+      expect(unlockVideo.isPreview, isFalse);
       expect(unlockVideo.baseUrl, 'https://pink.example/video.m4s');
       expect(target.playableQualityIds, contains(125));
       expect(target.acceptQuality, contains(125));
+      expect(target.isPreviewQuality(125), isFalse);
 
       final unlockAudio = target.dash!.audio!.single;
       expect(unlockAudio.isUnlockStream, isTrue);

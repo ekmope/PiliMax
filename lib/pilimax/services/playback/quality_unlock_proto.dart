@@ -60,7 +60,6 @@ class UnlockedVideoStream {
     frameRate: frameRate.isEmpty ? '60.000' : frameRate,
     codecid: codecid,
     isUnlockStream: true,
-    isPreview: true,
     quality: VideoQuality.fromFormat(quality, supportFormats),
   );
 }

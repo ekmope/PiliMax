@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>com.PiliMax.android</id>
+  <id>com.pilimax.android</id>
   <launchable type="desktop-id">com.PiliMax.android.desktop</launchable>
   <name>PiliMax</name>
   <summary>A third-party Bilibili client built with Flutter</summary>
@@ -8,7 +8,7 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <description>
-    <p>PiliMax is an unofficial Bilibili client built with Flutter.</p>
+    <p>PiliMax is an unofficial Bilibili client built with Flutter for watching Bilibili videos and live streams on desktop Linux.</p>
     <p xml:lang="zh-CN">PiliMax 是使用 Flutter 开发的第三方哔哩哔哩客户端。</p>
     <ul>
       <li>Watch videos and live streams with danmaku, subtitles and multiple quality options.</li>

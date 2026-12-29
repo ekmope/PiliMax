@@ -23,7 +23,8 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev libwebkit2gtk-4.1-dev libasound2-dev libmpv-dev libsecret-1-dev rpm
+          sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev libwebkit2gtk-4.1-dev libasound2-dev libmpv-dev libsecret-1-dev rpm appstream
+          appstreamcli validate --no-net assets/linux/com.PiliMax.android.metainfo.xml
         shell: bash
 
       - name: Setup flutter
@@ -62,7 +63,7 @@ jobs:
           cp -r ../build/linux/x64/release/bundle/* opt/PiliMax
           cp -r ../assets/linux/DEBIAN .
           cp ../assets/linux/com.PiliMax.android.desktop usr/share/applications
-          cp ../assets/linux/com.PiliMax.android.metainfo.xml usr/share/metainfo
+          cp ../assets/linux/com.PiliMax.android.metainfo.xml usr/share/metainfo/com.pilimax.android.metainfo.xml
           cp ../assets/images/logo/logo.png usr/share/icons/hicolor/512x512/apps/pilimax.png
 
           printf "修改控制文件...\n"
@@ -79,7 +80,7 @@ jobs:
           md5sum opt/PiliMax/pilimax >> DEBIAN/md5sums
           md5sum opt/PiliMax/lib/* >> DEBIAN/md5sums
           md5sum opt/PiliMax/data/icudtl.dat >> DEBIAN/md5sums
-          md5sum usr/share/metainfo/com.PiliMax.android.metainfo.xml >> DEBIAN/md5sums
+          md5sum usr/share/metainfo/com.pilimax.android.metainfo.xml >> DEBIAN/md5sums
 
           printf "设置权限...\n"
           chmod 0644 DEBIAN/control
@@ -147,7 +148,7 @@ jobs:
           install -m 644 assets/com.PiliMax.android.desktop %{buildroot}/usr/share/applications/com.PiliMax.android.desktop
 
           mkdir -p %{buildroot}/usr/share/metainfo
-          install -m 644 assets/com.PiliMax.android.metainfo.xml %{buildroot}/usr/share/metainfo/com.PiliMax.android.metainfo.xml
+          install -m 644 assets/com.PiliMax.android.metainfo.xml %{buildroot}/usr/share/metainfo/com.pilimax.android.metainfo.xml
 
           mkdir -p %{buildroot}/usr/share/icons/hicolor/512x512/apps
           install -m 644 assets/pilimax.png %{buildroot}/usr/share/icons/hicolor/512x512/apps/pilimax.png
@@ -164,7 +165,7 @@ jobs:
           /opt/PiliMax
           /usr/bin/pilimax
           /usr/share/applications/com.PiliMax.android.desktop
-          /usr/share/metainfo/com.PiliMax.android.metainfo.xml
+          /usr/share/metainfo/com.pilimax.android.metainfo.xml
           /usr/share/icons/hicolor/512x512/apps/pilimax.png
 
           %changelog
@@ -212,10 +213,10 @@ jobs:
           cp -r build/linux/x64/release/bundle/* "$APPDIR/usr/bin/"
 
           printf "复制桌面文件和图标...\n"
-          cp assets/linux/com.PiliMax.android.desktop "$APPDIR/com.PiliMax.android.desktop"
+          cp assets/linux/com.PiliMax.android.desktop "$APPDIR/com.pilimax.android.desktop"
           cp assets/linux/com.PiliMax.android.desktop "$APPDIR/usr/share/applications/com.PiliMax.android.desktop"
-          cp assets/linux/com.PiliMax.android.metainfo.xml "$APPDIR/usr/share/metainfo/com.PiliMax.android.metainfo.xml"
-          ln -s com.PiliMax.android.metainfo.xml "$APPDIR/usr/share/metainfo/com.PiliMax.android.appdata.xml"
+          # appimagetool looks for <desktop basename>.appdata.xml. Install only one copy.
+          cp assets/linux/com.PiliMax.android.metainfo.xml "$APPDIR/usr/share/metainfo/com.pilimax.android.appdata.xml"
           cp assets/images/logo/logo.png "$APPDIR/pilimax.png"
           cp assets/images/logo/logo.png "$APPDIR/usr/share/icons/hicolor/512x512/apps/pilimax.png"
 
@@ -229,10 +230,6 @@ jobs:
           exec "${HERE}/usr/bin/pilimax" "$@"
           APPRUN_EOF
           chmod +x "$APPDIR/AppRun"
-
-          printf "修改桌面文件中的 Exec 路径...\n"
-          sed -i 's|Exec=pilimax|Exec=pilimax|g' "$APPDIR/com.PiliMax.android.desktop"
-          sed -i 's|Icon=pilimax|Icon=pilimax|g' "$APPDIR/com.PiliMax.android.desktop"
 
           printf "打包 AppImage...\n"
           ARCH=x86_64 ./appimagetool-x86_64.AppImage --runtime-file runtime-x86_64 "$APPDIR" "PiliMax_linux_${{ env.version }}_amd64.AppImage"

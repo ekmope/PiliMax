@@ -117,7 +117,7 @@ index 0000000..6817d9c
 diff --git a/lib/pages/login/geetest/geetest_webview_dialog.dart b/lib/pages/login/geetest/geetest_webview_dialog.dart
 --- a/lib/pages/login/geetest/geetest_webview_dialog.dart
 +++ b/lib/pages/login/geetest/geetest_webview_dialog.dart
-@@ -4,6 +4,7 @@
+@@ -5,6 +5,7 @@
  import 'package:PiliMax/http/browser_ua.dart';
  import 'package:PiliMax/main.dart';
  import 'package:PiliMax/plugin/linux_webview.dart';
@@ -125,12 +125,16 @@ diff --git a/lib/pages/login/geetest/geetest_webview_dialog.dart b/lib/pages/log
  import 'package:flutter_inappwebview/flutter_inappwebview.dart';
  import 'package:get/get.dart';
  import 'package:material_ui/material_ui.dart';
-@@ -20,4 +20,5 @@
-   static Future<Map<String, dynamic>?> geetest(String gt, String challenge) {
-+    return GeetestPlugin.geetest(gt, challenge);
+@@ -44,6 +45,9 @@
+     String challenge, {
+     required bool isV4,
+   }) {
++    if (!isV4) {
++      return GeetestPlugin.geetest(gt, challenge);
++    }
      return showDialog<Map<String, dynamic>>(
        context: Get.context!,
-       builder: (context) => GeetestWebviewDialog(gt, challenge),
+       builder: (context) => GeetestWebviewDialog(gt, challenge, isV4: isV4),
 diff --git a/pubspec.yaml b/pubspec.yaml
 index 59d20b8..b17e002 100644
 --- a/pubspec.yaml

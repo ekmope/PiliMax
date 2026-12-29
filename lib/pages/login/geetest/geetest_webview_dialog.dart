@@ -42,7 +42,7 @@ class GeetestWebviewDialog extends StatefulWidget {
   static Future<Map<String, dynamic>?> geetest(
     String gt,
     String challenge, {
-    bool isV4 = true,
+    required bool isV4,
   }) {
     return showDialog<Map<String, dynamic>>(
       context: Get.context!,

@@ -110,6 +110,7 @@ jobs:
           mkdir -p "$SRC_DIR/bundle" "$SRC_DIR/assets"
           cp -r build/linux/x64/release/bundle/* "$SRC_DIR/bundle/"
           cp assets/linux/com.PiliMax.android.desktop "$SRC_DIR/assets/com.PiliMax.android.desktop"
+          cp assets/linux/com.PiliMax.android.metainfo.xml "$SRC_DIR/assets/com.PiliMax.android.metainfo.xml"
           cp assets/images/logo/logo.png "$SRC_DIR/assets/pilimax.png"
           tar -zcvf "$RPM_BUILD_ROOT/SOURCES/pilimax-${RPM_VERSION}.tar.gz" -C "$PWD" "pilimax-${RPM_VERSION}"
 
@@ -146,7 +147,7 @@ jobs:
           install -m 644 assets/com.PiliMax.android.desktop %{buildroot}/usr/share/applications/com.PiliMax.android.desktop
 
           mkdir -p %{buildroot}/usr/share/metainfo
-          install -m 644 assets/linux/com.PiliMax.android.metainfo.xml %{buildroot}/usr/share/metainfo/com.PiliMax.android.metainfo.xml
+          install -m 644 assets/com.PiliMax.android.metainfo.xml %{buildroot}/usr/share/metainfo/com.PiliMax.android.metainfo.xml
 
           mkdir -p %{buildroot}/usr/share/icons/hicolor/512x512/apps
           install -m 644 assets/pilimax.png %{buildroot}/usr/share/icons/hicolor/512x512/apps/pilimax.png

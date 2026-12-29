@@ -592,7 +592,11 @@ abstract final class RequestUtils {
       }
     }
 
-    final json = await GeetestWebviewDialog.geetest(gt!, challenge!);
+    final json = await GeetestWebviewDialog.geetest(
+      gt!,
+      challenge!,
+      isV4: false,
+    );
     if (json == null) return;
     captchaData
       ..validate = json['geetest_validate']

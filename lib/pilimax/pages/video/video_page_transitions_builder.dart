@@ -286,15 +286,6 @@ abstract final class _VideoRouteAnimations {
   }
 }
 
-double _sourceHandoffForExitProgress(double progress) {
-  final normalized =
-      ((progress - videoDetailSourceHandoffStart) /
-              (videoDetailSourceHandoffEnd - videoDetailSourceHandoffStart))
-          .clamp(0.0, 1.0)
-          .toDouble();
-  return Curves.easeInOutCubic.transform(normalized);
-}
-
 class _VideoPredictiveBackDriver extends StatefulWidget {
   const _VideoPredictiveBackDriver({
     required this.route,
@@ -810,24 +801,15 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
     });
   }
 
-  double _handoff(double progress) {
-    if (_phase == VideoDetailBackPhase.predicting ||
-        _phase == VideoDetailBackPhase.canceling) {
-      return 0;
-    }
-    if (_phase != VideoDetailBackPhase.committing) {
-      return _sourceHandoffForExitProgress(progress);
-    }
-    if (_installingCommitTail) return 0;
-    final duration = videoDetailCommitTailDuration(_commitStartProgress)
-        .inMilliseconds;
-    final remaining = _commitRouteStartValue <= 0
-        ? 0.0
-        : widget.animation.value / _commitRouteStartValue;
-    return Curves.easeInOut.transform(
-      (1 - remaining * duration / 105).clamp(0.0, 1.0).toDouble(),
-    );
-  }
+  double _handoff(double progress) => videoDetailExitHandoff(
+    phase: _phase,
+    progress: progress,
+    installingCommitTail: _installingCommitTail,
+    commitStartProgress: _commitStartProgress,
+    remainingFraction: _commitRouteStartValue <= 0
+        ? 0
+        : widget.animation.value / _commitRouteStartValue,
+  );
 
   void _publishBackProgress(double exitProgress) {
     final routeValue = _phase == VideoDetailBackPhase.predicting
@@ -837,7 +819,6 @@ class _VideoPredictiveBackDriverState extends State<_VideoPredictiveBackDriver>
       phase: _phase,
       exitProgress: exitProgress,
       routeValue: routeValue,
-      sourceHandoff: _returnTarget == null ? 0 : _handoff(exitProgress),
       hasSourceTarget: _returnTarget != null,
     );
   }
@@ -919,7 +900,7 @@ class VideoPageExitTransition extends StatelessWidget {
     this.poster,
     this.keepPoster,
     this.playerRect,
-    this.handoff,
+    required this.handoff,
     required this.child,
   });
 
@@ -928,7 +909,7 @@ class VideoPageExitTransition extends StatelessWidget {
   final String? poster;
   final bool Function()? keepPoster;
   final Rect? playerRect;
-  final double? handoff;
+  final double handoff;
   final Widget child;
 
   @override
@@ -953,7 +934,6 @@ class VideoPageExitTransition extends StatelessWidget {
 
   _VideoExitGeometry _fallbackGeometry(Size size) {
     final scale = lerpDouble(1, 0.92, progress)!;
-    final opacity = 1 - _interval(progress, 0.62, 1);
     final scaledSize = size * scale;
     final currentRect = Rect.fromCenter(
       center: (Offset.zero & size).center,
@@ -966,7 +946,6 @@ class VideoPageExitTransition extends StatelessWidget {
         ..translateByDouble(currentRect.left, currentRect.top, 0, 1)
         ..scaleByDouble(scale, scale, 1, 1),
       borderRadius: 24 * progress,
-      bodyHandoff: handoff ?? (1 - opacity),
     );
   }
 
@@ -1019,7 +998,6 @@ class VideoPageExitTransition extends StatelessWidget {
         ..scaleByDouble(scale, scale, 1, 1),
       borderRadius: lerpDouble(0, radius, progress)!,
       media: media,
-      bodyHandoff: handoff ?? _sourceHandoffForExitProgress(progress),
     );
   }
 
@@ -1029,7 +1007,6 @@ class VideoPageExitTransition extends StatelessWidget {
       clipRect: screenRect,
       contentTransform: Matrix4.identity(),
       borderRadius: 0,
-      bodyHandoff: handoff ?? _sourceHandoffForExitProgress(progress),
     );
   }
 
@@ -1074,7 +1051,7 @@ class VideoPageExitTransition extends StatelessWidget {
     // The original metadata is revealed by the shrinking clip. Never paint
     // a second copy in the moving coordinate system.
     return Opacity(
-      opacity: geometry.bodyOpacity,
+      opacity: 1 - handoff,
       child: Stack(fit: StackFit.expand, children: layers),
     );
   }
@@ -1102,7 +1079,6 @@ final class _VideoExitGeometry {
     required this.clipRect,
     required this.contentTransform,
     required this.borderRadius,
-    required this.bodyHandoff,
     this.media,
   });
 
@@ -1110,9 +1086,6 @@ final class _VideoExitGeometry {
   final Matrix4 contentTransform;
   final double borderRadius;
   final Rect? media;
-  final double bodyHandoff;
-
-  double get bodyOpacity => 1 - bodyHandoff;
 
   RRect get clipRRect => RRect.fromRectAndRadius(
     clipRect,

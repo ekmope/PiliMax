@@ -1,3 +1,4 @@
+import 'package:PiliMax/pilimax/pages/video/video_detail_back_progress.dart';
 import 'package:flutter/animation.dart';
 
 /// Shared timeline for the video detail Hero, route, entry skeleton and
@@ -22,15 +23,6 @@ const videoDetailCancelTailMaxDuration = Duration(milliseconds: 240);
 /// The outgoing detail surface hands off during the final 15% of its path.
 const videoDetailSourceHandoffStart = 0.85;
 const videoDetailSourceHandoffEnd = 0.98;
-
-/// Legacy return-cover timing retained for callers compiled against older
-/// transition code. The active exit renderer keeps the live detail tree on
-/// one geometry path and does not use these values for a separate cover.
-@Deprecated('Use the shared live-tree exit in VideoPageExitTransition')
-const videoDetailReturnMediaCoverStart = 0.70;
-
-@Deprecated('Use the shared live-tree exit in VideoPageExitTransition')
-const videoDetailReturnMediaCoverEnd = 0.95;
 
 /// The real detail subtree owns its reveal timing. Once its layout is painted,
 /// release the entry handoff cover and let the player's own fallback handle a
@@ -69,17 +61,32 @@ bool videoDetailFullscreenTransitionObserved({
     playerRectChanged ||
     (!requireGeometryChange && fullScreenActive);
 
-/// Legacy opacity curve retained for transition timing tests and downstream
-/// callers. It is no longer used to render an independent cover layer.
-@Deprecated('Use the shared live-tree exit in VideoPageExitTransition')
-double videoDetailReturnMediaCoverOpacity(double exitProgress) {
-  final normalized =
-      ((exitProgress - videoDetailReturnMediaCoverStart) /
-              (videoDetailReturnMediaCoverEnd -
-                  videoDetailReturnMediaCoverStart))
-          .clamp(0.0, 1.0)
-          .toDouble();
-  return Curves.easeInOutCubic.transform(normalized);
+/// Keep the live player opaque until release, even at full gesture extent.
+double videoDetailExitHandoff({
+  required VideoDetailBackPhase phase,
+  required double progress,
+  required bool installingCommitTail,
+  required double commitStartProgress,
+  required double remainingFraction,
+}) {
+  if (phase == VideoDetailBackPhase.predicting ||
+      phase == VideoDetailBackPhase.canceling) {
+    return 0;
+  }
+  if (phase == VideoDetailBackPhase.committing) {
+    if (installingCommitTail) return 0;
+    final duration = videoDetailCommitTailDuration(commitStartProgress)
+        .inMilliseconds;
+    return Curves.easeInOut.transform(
+      _unitInterval(1 - remainingFraction * duration / 105),
+    );
+  }
+  return Curves.easeInOutCubic.transform(
+    _unitInterval(
+      (progress - videoDetailSourceHandoffStart) /
+          (videoDetailSourceHandoffEnd - videoDetailSourceHandoffStart),
+    ),
+  );
 }
 
 Duration videoDetailCommitTailDuration(double exitProgress) {

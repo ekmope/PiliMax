@@ -90,18 +90,9 @@ final class VideoTransitionToken {
   }
 }
 
-/// A visual copy of the source metadata must not claim its title anchor.
-class VideoReturnInfo extends InheritedWidget {
-  const VideoReturnInfo({super.key, required super.child});
-
-  @override
-  bool updateShouldNotify(VideoReturnInfo oldWidget) => false;
-}
-
 final class VideoReturnTarget {
   const VideoReturnTarget({
     this.title,
-    this.info,
     this.author,
     this.surface,
     required this.rect,
@@ -115,7 +106,6 @@ final class VideoReturnTarget {
   });
 
   final VideoTransitionTitleSnapshot? title;
-  final Widget? info;
   final String? author;
   final Color? surface;
   final Rect rect;
@@ -212,7 +202,6 @@ final class VideoTransitionRegistration {
 
 final class _VideoTransitionSource {
   _VideoTransitionSource({
-    this.returnInfo,
     this.author,
     required this.generation,
     required this.boundaryKey,
@@ -221,7 +210,6 @@ final class _VideoTransitionSource {
     required this.layout,
   });
 
-  final Widget? Function()? returnInfo;
   final String? Function()? author;
   final int generation;
   final GlobalKey boundaryKey;
@@ -426,7 +414,6 @@ abstract final class VideoTransitionRegistry {
   static int _nextGeneration = 0;
 
   static VideoTransitionRegistration register({
-    Widget? Function()? returnInfo,
     String? Function()? author,
     required Object tag,
     required GlobalKey boundaryKey,
@@ -436,7 +423,6 @@ abstract final class VideoTransitionRegistry {
   }) {
     final generation = _nextGeneration++;
     final source = _VideoTransitionSource(
-      returnInfo: returnInfo,
       author: author,
       generation: generation,
       boundaryKey: boundaryKey,

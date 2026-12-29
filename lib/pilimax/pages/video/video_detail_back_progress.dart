@@ -16,7 +16,6 @@ final class VideoDetailBackSnapshot {
     required this.phase,
     required this.exitProgress,
     required this.routeValue,
-    required this.sourceHandoff,
     required this.hasSourceTarget,
   });
 
@@ -24,7 +23,6 @@ final class VideoDetailBackSnapshot {
     : phase = VideoDetailBackPhase.idle,
       exitProgress = 0,
       routeValue = 1,
-      sourceHandoff = 0,
       hasSourceTarget = false;
 
   final VideoDetailBackPhase phase;
@@ -34,9 +32,6 @@ final class VideoDetailBackSnapshot {
 
   /// The raw route animation value: one is current, zero is dismissed.
   final double routeValue;
-
-  /// Complementary handoff progress for the source card near exit completion.
-  final double sourceHandoff;
 
   final bool hasSourceTarget;
 
@@ -56,7 +51,6 @@ final class VideoDetailBackSnapshot {
       other.phase == phase &&
       other.exitProgress == exitProgress &&
       other.routeValue == routeValue &&
-      other.sourceHandoff == sourceHandoff &&
       other.hasSourceTarget == hasSourceTarget;
 
   @override
@@ -64,7 +58,6 @@ final class VideoDetailBackSnapshot {
     phase,
     exitProgress,
     routeValue,
-    sourceHandoff,
     hasSourceTarget,
   );
 }
@@ -127,7 +120,6 @@ final class VideoDetailBackProgressController
     required VideoDetailBackPhase phase,
     required double exitProgress,
     required double routeValue,
-    required double sourceHandoff,
     required bool hasSourceTarget,
   }) {
     if (_disposed) {
@@ -137,7 +129,6 @@ final class VideoDetailBackProgressController
       phase: phase,
       exitProgress: exitProgress.clamp(0.0, 1.0).toDouble(),
       routeValue: routeValue.clamp(0.0, 1.0).toDouble(),
-      sourceHandoff: sourceHandoff.clamp(0.0, 1.0).toDouble(),
       hasSourceTarget: hasSourceTarget,
     );
     if (next == _value) {

@@ -1020,7 +1020,7 @@ class HeaderControlState extends State<HeaderControl>
                   leading: const Icon(Icons.play_circle_outline, size: 20),
                   title: const Text('选择画质', style: titleStyle),
                   subtitle: Text(
-                    '当前画质 ${videoDetailCtr.currentVideoQa.value?.desc}',
+                    _currentQualityLabel(),
                     style: subTitleStyle,
                   ),
                 ),
@@ -1305,6 +1305,13 @@ class HeaderControlState extends State<HeaderControl>
     );
   }
 
+  String _currentQualityLabel() {
+    final quality = videoDetailCtr.currentVideoQa.value;
+    if (quality == null) return '当前画质未知';
+    final trial = videoDetailCtr.data.showsTrialBadge(quality.code);
+    return '当前画质 ${quality.desc}${trial ? '·试看' : ''}';
+  }
+
   /// 选择画质
   void showSetVideoQa() {
     if (videoInfo.dash == null) {
@@ -1342,7 +1349,7 @@ class HeaderControlState extends State<HeaderControl>
                     height: 45,
                     child: GestureDetector(
                       onTap: () => SmartDialog.showToast(
-                        '“试看”由官方接口决定；标灰表示未返回可播放流。4K 和杜比视界播放效果可能不佳',
+                        '“试看”表示额外提供的试看画质，标灰表示未返回可播放流。4K 和杜比视界播放效果可能不佳',
                       ),
                       child: Row(
                         spacing: 8,
@@ -1365,22 +1372,13 @@ class HeaderControlState extends State<HeaderControl>
                     final item = videoFormat[index];
                     final isCurr = currentVideoQa.code == item.quality;
                     final enabled = playableQualityIds.contains(item.quality);
-                    final isPreview = videoInfo.isPreviewQuality(item.quality);
-                    final capabilityLabel = isPreview
-                        ? videoInfo.playableCapabilityLabel(item.quality)
-                        : null;
-                    final badgeLabel = !isPreview
-                        ? null
-                        : capabilityLabel == null
-                        ? '试看'
-                        : '试看/$capabilityLabel';
+                    final badgeLabel = videoInfo.qualityBadgeLabel(
+                      item.quality,
+                    );
                     return ListTile(
                       dense: true,
                       onTap: () {
-                        if (isCurr) {
-                          return;
-                        }
-                        Get.back();
+                        if (!isCurr) Get.back();
                         final int quality = item.quality!;
                         videoDetailCtr.switchVideoQuality(quality);
                       },

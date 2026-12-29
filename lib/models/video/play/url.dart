@@ -128,6 +128,70 @@ class PlayUrlModel {
         _ => quality.shortDesc,
       };
 
+  static int? closestAvailableQuality(Set<int> qualities, int preferred) {
+    int? bestAtOrBelow;
+    int? lowest;
+    for (final quality in qualities) {
+      if (lowest == null || quality < lowest) lowest = quality;
+      if (quality <= preferred &&
+          (bestAtOrBelow == null || quality > bestAtOrBelow)) {
+        bestAtOrBelow = quality;
+      }
+    }
+    return bestAtOrBelow ?? lowest;
+  }
+
+  int? defaultQualityUpgrade({
+    required int current,
+    required int preferred,
+    required bool Function(String?) supportsCodec,
+  }) {
+    if (current >= preferred) return null;
+    final candidates = <int>{
+      for (final video in dash?.video ?? const <VideoItem>[])
+        if (video.quality.code > current &&
+            video.quality.code <= preferred &&
+            !video.isPreview &&
+            _hasUsableUrl(video) &&
+            supportsCodec(video.codecs))
+          video.quality.code,
+    };
+    return closestAvailableQuality(candidates, preferred);
+  }
+
+  // A later merge can replace the original stream with the same codec.
+  Set<int>? _originalQualities;
+
+  void rememberOriginalQualities() {
+    _originalQualities ??= {
+      for (final item in dash?.video ?? const <VideoItem>[])
+        if (!item.isPreview && !item.isUnlockStream && _hasUsableUrl(item))
+          item.quality.code,
+    };
+  }
+
+  bool showsTrialBadge(int? code) {
+    if (code == null ||
+        code < VideoQuality.high1080plus.code ||
+        (_originalQualities?.contains(code) ?? false)) {
+      return false;
+    }
+    var trial = false;
+    for (final item in dash?.video ?? const <VideoItem>[]) {
+      if (item.quality.code != code || !_hasUsableUrl(item)) continue;
+      if (!item.isPreview && !item.isUnlockStream) return false;
+      trial = true;
+    }
+    return trial;
+  }
+
+  String? qualityBadgeLabel(int? code) {
+    if (code == null || code < VideoQuality.high1080plus.code) return null;
+    final capability = playableCapabilityLabel(code);
+    if (capability == null) return null;
+    return showsTrialBadge(code) ? '试看/$capability' : capability;
+  }
+
   bool isPreviewQuality(int? quality) =>
       quality != null &&
       dash?.video?.any(

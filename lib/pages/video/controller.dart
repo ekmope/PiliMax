@@ -478,7 +478,7 @@ class VideoDetailController extends GetxController
   void setupFullScreenQualitySwitch() {
     plPlayerController.onFullScreenChanged = (bool fs) async {
       if (!fs || plPlayerController.isLive) return;
-      if (isQuerying) return;
+      if (isQuerying || _qualityChosenManually) return;
       PlayUrlModel data;
       try {
         data = this.data;
@@ -489,21 +489,17 @@ class VideoDetailController extends GetxController
       final halfScreenQa = Pref.defaultVideoQaHalfScreen;
       if (halfScreenQa == null) return;
       final isWiFi = await ConnectivityUtils.isWiFi;
-      final fsQa = isWiFi ? Pref.defaultVideoQa : Pref.defaultVideoQaCellular;
-      final targetQa = _closestAvailableQuality(
-        _ordinaryPlayableQualityIds(data),
-        fsQa,
-      );
-      if (targetQa == null) return;
-      // 进入全屏时只升不降，保留用户手动选择的更高画质。
-      final curQa = currentVideoQa.value?.code;
-      if (curQa != null && targetQa <= curQa) {
-        plPlayerController.cacheVideoQa = curQa;
+      if (isClosed ||
+          isQuerying ||
+          !identical(data, this.data) ||
+          !plPlayerController.isFullScreen.value) {
         return;
       }
-      plPlayerController.cacheVideoQa = targetQa;
-      currentVideoQa.value = VideoQuality.fromCode(targetQa);
-      updatePlayer();
+      await _upgradeDefaultQuality(
+        data,
+        isWiFi ? Pref.defaultVideoQa : Pref.defaultVideoQaCellular,
+        () => !isClosed && identical(data, this.data) && !isQuerying,
+      );
     };
   }
 
@@ -1062,19 +1058,6 @@ class VideoDetailController extends GetxController
       video.quality.code,
   };
 
-  static int? _closestAvailableQuality(Set<int> qualities, int preferred) {
-    int? bestAtOrBelow;
-    int? lowest;
-    for (final quality in qualities) {
-      if (lowest == null || quality < lowest) lowest = quality;
-      if (quality <= preferred &&
-          (bestAtOrBelow == null || quality > bestAtOrBelow)) {
-        bestAtOrBelow = quality;
-      }
-    }
-    return bestAtOrBelow ?? lowest;
-  }
-
   void _setCurrentAudio(AudioItem? audio) {
     final previousId = currentAudioQa?.code;
     final previousUrl = audioUrl;
@@ -1269,8 +1252,95 @@ class VideoDetailController extends GetxController
     return true;
   }
 
+  // Re-evaluate once after background results, without delaying first playback.
+  Future<void> _upgradeDefaultQuality(
+    PlayUrlModel model,
+    int preferred,
+    bool Function() isCurrent,
+  ) async {
+    final previous = currentVideoQa.value;
+    bool valid() =>
+        isCurrent() && !_qualityChosenManually && identical(data, model);
+    if (previous == null ||
+        !valid() ||
+        isFileSource ||
+        plPlayerController.onlyPlayAudio.value ||
+        (!isCurrentPlayerSource && _autoPlay.value)) {
+      return;
+    }
+    final target = model.defaultQualityUpgrade(
+      current: previous.code,
+      preferred: preferred,
+      supportsCodec: (codec) => _formatFromCodecString(codec) != null,
+    );
+    if (target == null) return;
+    final candidate = findVideoByQa(target);
+    final codec = _formatFromCodecString(candidate.codecs);
+    final url = resolveVideoUrl(candidate);
+    if (codec == null ||
+        url == null ||
+        candidate.isPreview ||
+        candidate.quality.code != target) {
+      return;
+    }
+    final audio = _playableAudioItems(
+      model,
+      forUnlockVideo: candidate.isUnlockStream,
+    );
+    final nextAudio =
+        audio.firstWhereOrNull((a) => a.id == currentAudioQa?.code) ??
+        audio.firstOrNull;
+    if (audioUrl != null &&
+        (nextAudio == null || _resolveAudioUrl(nextAudio) == null)) {
+      return;
+    }
+
+    final oldVideo = firstVideo;
+    final oldUrl = videoUrl;
+    final oldAudio = audioUrl;
+    final oldAudioQa = currentAudioQa;
+    final oldCodec = currentDecodeFormats;
+    final active = isCurrentPlayerSource;
+    final playing = active && player?.state.playing == true;
+    if (active) {
+      final position = player?.state.position;
+      if (position != null && position > Duration.zero) playedTime = position;
+    }
+    firstVideo = candidate;
+    videoUrl = url;
+    currentDecodeFormats = codec;
+    _setCurrentAudio(nextAudio);
+    _setVideoHeight();
+    _resetCodecOpenFailures();
+    currentVideoQa.value = candidate.quality;
+    if (!active) return;
+    bool Function()? rejectedSourceStillCurrent;
+    await playerInit(
+      autoplay: playing,
+      isCurrentQuery: valid,
+      onSourceRejected: (stillCurrent) =>
+          rejectedSourceStillCurrent = stillCurrent,
+    );
+    if (rejectedSourceStillCurrent?.call() != true ||
+        !valid() ||
+        !identical(firstVideo, candidate)) {
+      return;
+    }
+    firstVideo = oldVideo;
+    videoUrl = oldUrl;
+    audioUrl = oldAudio;
+    currentAudioQa = oldAudioQa;
+    currentDecodeFormats = oldCodec;
+    currentVideoQa.value = previous;
+    _setVideoHeight();
+    await playerInit(autoplay: playing, isCurrentQuery: valid);
+  }
+
   void switchVideoQuality(int quality) {
-    if (currentVideoQa.value?.code == quality) return;
+    if (currentVideoQa.value?.code == quality) {
+      _qualityChosenManually = true;
+      return;
+    }
     if (!data.playableQualityIds.contains(quality)) {
       SmartDialog.showToast('官方接口未返回该画质的可用播放流');
       return;
@@ -1289,6 +1359,7 @@ class VideoDetailController extends GetxController
     }
 
     final newQa = VideoQuality.fromCode(quality);
+    _qualityChosenManually = true;
     _manuallySelectedPreviewQuality = isPreview ? quality : null;
     plPlayerController.cacheVideoQa = newQa.code;
     currentVideoQa.value = newQa;
@@ -1303,7 +1374,9 @@ class VideoDetailController extends GetxController
       },
     );
     SmartDialog.showToast(
-      isPreview ? '已切换至${newQa.desc}（试看）' : '画质已变为：${newQa.desc}',
+      data.showsTrialBadge(quality)
+          ? '已切换至${newQa.desc}（试看）'
+          : '画质已变为：${newQa.desc}',
     );
     if (!isPreview) unawaited(persistVideoQa(quality));
   }
@@ -1368,6 +1441,7 @@ class VideoDetailController extends GetxController
   Future<void> playerInit({
     bool? autoplay,
     void Function(int?)? onSourceReady,
+    void Function(bool Function() stillCurrent)? onSourceRejected,
     bool autoFullScreenFlag = false,
     bool Function()? isCurrentQuery,
   }) async {
@@ -1421,6 +1495,7 @@ class VideoDetailController extends GetxController
                 referer: firstVideo.isUnlockStream ? '' : null,
               ),
         sourceOwner: this,
+        onSourceRejected: onSourceRejected,
         seekTo: seek,
         duration: data.timeLength == null
             ? null
@@ -1561,6 +1636,7 @@ class VideoDetailController extends GetxController
 
   final TrialPlayViewRequestCache _trialPlayViewRequestCache =
       TrialPlayViewRequestCache();
+  bool _qualityChosenManually = false;
   int? _manuallySelectedPreviewQuality;
 
   static final _trialQualityCodes = <int>{
@@ -1844,6 +1920,7 @@ class VideoDetailController extends GetxController
         if (PlatformUtils.isMobile) {
           plPlayerController.cacheVideoQa = null;
         }
+        _qualityChosenManually = false;
         _lastQueryBvid = requestBvid;
         _lastQueryCid = requestCid;
         _manuallySelectedPreviewQuality = null;
@@ -1862,21 +1939,26 @@ class VideoDetailController extends GetxController
       // The selected quality is applied locally after the play-url response.
       // Start both independent operations together so a slow connectivity
       // lookup cannot hold the play-url request behind it.
-      final networkTypeFuture = plPlayerController.cacheVideoQa == null
+      final networkLookup = plPlayerController.cacheVideoQa == null
           ? ConnectivityUtils.isWiFi
-                .timeout(
-                  const Duration(milliseconds: 800),
-                  onTimeout: () => false,
-                )
-                .then((wifi) {
-                  if (isInitialPageLoadQuery) {
-                    PlayerDiagnostics.record(
-                      'network quality ready after ${queryStopwatch.elapsedMilliseconds}ms',
-                    );
-                  }
-                  return wifi;
-                })
           : null;
+      var networkTimedOut = false;
+      final networkTypeFuture = networkLookup
+          ?.timeout(
+            const Duration(milliseconds: 800),
+            onTimeout: () {
+              networkTimedOut = true;
+              return false;
+            },
+          )
+          .then((wifi) {
+            if (isInitialPageLoadQuery) {
+              PlayerDiagnostics.record(
+                'network quality ready after ${queryStopwatch.elapsedMilliseconds}ms',
+              );
+            }
+            return wifi;
+          });
       final playUrlFuture = VideoHttp.videoUrl(
         bvid: requestBvid,
         cid: requestCid,
@@ -1895,8 +1977,10 @@ class VideoDetailController extends GetxController
       }
       if (!isCurrentQuery()) return;
 
+      bool? wifiForQuality;
       if (networkTypeFuture != null) {
         final isWiFi = await networkTypeFuture;
+        wifiForQuality = isWiFi;
         if (!isCurrentQuery()) return;
         preferCodecs = isWiFi ? Pref.preferCodecs : Pref.preferCodecsCellular;
         final fsQa = isWiFi ? Pref.defaultVideoQa : Pref.defaultVideoQaCellular;
@@ -1930,6 +2014,7 @@ class VideoDetailController extends GetxController
           }
         }
         data = response;
+        response.rememberOriginalQualities();
 
         Future<void>? trialMerge;
         if (trialRequestSpec != null &&
@@ -2121,7 +2206,7 @@ class VideoDetailController extends GetxController
             manualPreviewQuality != null &&
                 data.isPreviewQuality(manualPreviewQuality)
             ? manualPreviewQuality
-            : _closestAvailableQuality(
+            : PlayUrlModel.closestAvailableQuality(
                 _ordinaryPlayableQualityIds(data),
                 plPlayerController.cacheVideoQa!,
               )!;
@@ -2191,6 +2276,31 @@ class VideoDetailController extends GetxController
             isCurrentQuery: isCurrentQuery,
           );
           if (!isCurrentQuery()) return;
+          if (!_qualityChosenManually &&
+              !fromReset &&
+              (unlockMerge != null ||
+                  trialMerge != null ||
+                  networkTimedOut ||
+                  plPlayerController.isFullScreen.value)) {
+            unawaited(() async {
+              await (unlockMerge ?? trialMerge);
+              if (networkTimedOut && networkLookup != null) {
+                wifiForQuality = await networkLookup;
+              }
+              if (!isCurrentQuery() || !identical(data, response)) return;
+              final full = switch (wifiForQuality) {
+                true => Pref.defaultVideoQa,
+                false => Pref.defaultVideoQaCellular,
+                null => plPlayerController.cacheVideoQa ?? Pref.defaultVideoQa,
+              };
+              final half = Pref.defaultVideoQaHalfScreen;
+              final preferred =
+                  !plPlayerController.isFullScreen.value && half != null
+                  ? min(full, half)
+                  : full;
+              await _upgradeDefaultQuality(response, preferred, isCurrentQuery);
+            }());
+          }
         } else {
           // 从 PiP 返回时，播放器已在运行，但需要重新初始化 SponsorBlock 的跳过监听器
           if (shouldRestoreSkipListener) {

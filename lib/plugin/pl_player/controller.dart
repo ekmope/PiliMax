@@ -1899,6 +1899,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     int? seasonId,
     int? pgcType,
     VideoType? videoType,
+    void Function(bool Function() stillCurrent)? onSourceRejected,
     VoidCallback? onInit,
     Volume? volume,
     bool autoFullScreenFlag = false,
@@ -1951,6 +1952,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           ),
           onError: (err, stackTrace, attempt) {
             if (attempt.isCurrent) {
+              // On failure the coordinator deactivates this attempt and advances
+              // once. A subsequent open/invalidation must cancel the fallback.
+              final failedGeneration = attempt.generation + 1;
+              onSourceRejected?.call(
+                () =>
+                    _sourceCoordinator.isCurrent(failedGeneration) &&
+                    !_sourceCoordinator.processing &&
+                    _sourceCoordinator.activeGeneration == null,
+              );
               dataStatus.value = DataStatus.error;
             }
             if (kDebugMode) {

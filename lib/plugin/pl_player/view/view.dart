@@ -945,24 +945,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 (index) {
                   final item = videoFormat[index];
                   final enabled = playableQualityIds.contains(item.quality);
-                  final isPreview = videoInfo.isPreviewQuality(item.quality);
-                  final capabilityLabel = isPreview
-                      ? videoInfo.playableCapabilityLabel(item.quality)
-                      : null;
-                  final badgeLabel = !isPreview
-                      ? null
-                      : capabilityLabel == null
-                      ? '试看'
-                      : '试看/$capabilityLabel';
+                  final badgeLabel = videoInfo.qualityBadgeLabel(item.quality);
                   return PopupMenuItem<int>(
                     enabled: enabled,
                     height: 35,
                     padding: const EdgeInsets.only(left: 15, right: 10),
                     value: item.quality,
                     onTap: () {
-                      if (currentVideoQa.code == item.quality) {
-                        return;
-                      }
                       final int quality = item.quality!;
                       videoDetailController.switchVideoQuality(quality);
                     },
@@ -998,7 +987,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
-                videoInfo.isPreviewQuality(currentVideoQa.code)
+                videoInfo.showsTrialBadge(currentVideoQa.code)
                     ? '${currentVideoQa.shortDesc}·试看'
                     : currentVideoQa.shortDesc,
                 style: const TextStyle(color: Colors.white, fontSize: 13),

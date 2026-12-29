@@ -12,7 +12,6 @@ import 'package:PiliMax/pilimax/pages/video/video_detail_transition_timing.dart'
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/rendering.dart' show RenderProxyBox, ShaderMaskLayer;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 
@@ -963,7 +962,6 @@ class VideoPageExitTransition extends StatelessWidget {
     );
     return _VideoExitGeometry(
       clipRect: currentRect,
-      visibleClipRect: currentRect,
       contentTransform: Matrix4.identity()
         ..translateByDouble(currentRect.left, currentRect.top, 0, 1)
         ..scaleByDouble(scale, scale, 1, 1),
@@ -1016,7 +1014,6 @@ class VideoPageExitTransition extends StatelessWidget {
     final radius = _maxRadius(target.mediaBorderRadius ?? target.borderRadius);
     return _VideoExitGeometry(
       clipRect: clip,
-      visibleClipRect: clip,
       contentTransform: Matrix4.identity()
         ..translateByDouble(offset.dx, offset.dy, 0, 1)
         ..scaleByDouble(scale, scale, 1, 1),
@@ -1030,7 +1027,6 @@ class VideoPageExitTransition extends StatelessWidget {
     final screenRect = Offset.zero & size;
     return _VideoExitGeometry(
       clipRect: screenRect,
-      visibleClipRect: screenRect,
       contentTransform: Matrix4.identity(),
       borderRadius: 0,
       bodyHandoff: handoff ?? _sourceHandoffForExitProgress(progress),
@@ -1039,25 +1035,20 @@ class VideoPageExitTransition extends StatelessWidget {
 
   Widget _combinedPageLayer(_VideoExitGeometry geometry) {
     final media = geometry.media;
-    final clip = geometry.visibleClipRect;
-    final fade = Curves.easeInOut.transform(_interval(progress, .34, .66));
-    // Only the remaining detail pixels below the live video lose alpha.
-    // Keep the same widget ancestry during prediction and cancellation.
-    final live = ClipRect(
-      clipper: _VideoExitRectClipper(clip),
-      child: ClipRRect(
-        clipper: _VideoExitClipper(geometry.clipRRect),
-        clipBehavior: progress <= 0 ? Clip.none : Clip.antiAlias,
-        child: Transform(
-          alignment: Alignment.topLeft,
-          transform: geometry.contentTransform,
-          transformHitTests: false,
-          child: child,
-        ),
+    // Retire the detail area without blending its text with the feed.
+    // Keep the viewport clipped even at rest.
+    final live = ClipRRect(
+      clipper: _VideoExitClipper(geometry.clipRRect),
+      clipBehavior: progress <= 0 ? Clip.hardEdge : Clip.antiAlias,
+      child: Transform(
+        alignment: Alignment.topLeft,
+        transform: geometry.contentTransform,
+        transformHitTests: false,
+        child: child,
       ),
     );
     final layers = <Widget>[
-      _DetailFade(bottom: media?.bottom, fade: fade, child: live),
+      live,
       if (poster != null && media != null && progress > 0)
         Positioned.fromRect(
           rect: media,
@@ -1109,7 +1100,6 @@ class VideoPageExitTransition extends StatelessWidget {
 final class _VideoExitGeometry {
   const _VideoExitGeometry({
     required this.clipRect,
-    required this.visibleClipRect,
     required this.contentTransform,
     required this.borderRadius,
     required this.bodyHandoff,
@@ -1117,7 +1107,6 @@ final class _VideoExitGeometry {
   });
 
   final Rect clipRect;
-  final Rect visibleClipRect;
   final Matrix4 contentTransform;
   final double borderRadius;
   final Rect? media;
@@ -1129,19 +1118,6 @@ final class _VideoExitGeometry {
     clipRect,
     Radius.circular(borderRadius),
   );
-}
-
-final class _VideoExitRectClipper extends CustomClipper<Rect> {
-  const _VideoExitRectClipper(this.rect);
-
-  final Rect rect;
-
-  @override
-  Rect getClip(Size size) => rect;
-
-  @override
-  bool shouldReclip(_VideoExitRectClipper oldClipper) =>
-      oldClipper.rect != rect;
 }
 
 final class _VideoExitClipper extends CustomClipper<RRect> {
@@ -1158,79 +1134,6 @@ final class _VideoExitClipper extends CustomClipper<RRect> {
   @override
   bool shouldReclip(_VideoExitClipper oldClipper) =>
       oldClipper.clipRRect != clipRRect;
-}
-
-// Apply opacity only to the detail band. Paint the child once and bypass
-// the extra layer at rest, when the player fills the clip, or at full fade.
-class _DetailFade extends SingleChildRenderObjectWidget {
-  const _DetailFade({
-    required this.bottom,
-    required this.fade,
-    required super.child,
-  });
-  final double? bottom;
-  final double fade;
-
-  @override
-  _RenderDetailFade createRenderObject(BuildContext context) =>
-      _RenderDetailFade(bottom, fade);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderDetailFade renderObject,
-  ) {
-    renderObject.update(bottom, fade);
-  }
-}
-
-class _RenderDetailFade extends RenderProxyBox {
-  _RenderDetailFade(this.bottom, this.fade);
-  double? bottom;
-  double fade;
-
-  void update(double? next, double alpha) {
-    if (bottom == next && fade == alpha) return;
-    bottom = next;
-    fade = alpha;
-    markNeedsPaint();
-  }
-
-  @override
-  bool get alwaysNeedsCompositing => true;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final edge = bottom;
-    if (edge == null || fade <= 0 || edge >= size.height) {
-      super.paint(context, offset);
-      return;
-    }
-    if (fade >= 1) {
-      context.pushClipRect(
-        needsCompositing,
-        offset,
-        Rect.fromLTWH(0, 0, size.width, math.max(0.0, edge)),
-        super.paint,
-      );
-      return;
-    }
-    final bounds = Offset.zero & size;
-    final split = (edge / size.height).clamp(0.0, 1.0).toDouble();
-    final mask = ShaderMaskLayer()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.white,
-          Colors.white.withValues(alpha: 1 - fade),
-        ],
-        stops: [split, split],
-      ).createShader(bounds)
-      ..maskRect = bounds.shift(offset)
-      ..blendMode = BlendMode.dstIn;
-    context.pushLayer(mask, super.paint, offset);
-  }
 }
 
 /// Check only while the fallback is visible, including stationary gestures.

@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
@@ -603,7 +604,7 @@ class _DownloadPanelState extends State<DownloadPanel> {
                                       height: 1.42,
                                       letterSpacing: 0.3,
                                       fontWeight: isCurrentIndex
-                                          ? FontWeight.bold
+                                          ? Theme.of(context).bold
                                           : null,
                                       color: isCurrentIndex ? primary : null,
                                     ),

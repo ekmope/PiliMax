@@ -297,7 +297,9 @@ class RenderReplyThreadedIndentBox extends RenderBox
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
-    config.label = '第${depth + 1}层';
+    config
+      ..textDirection = .ltr
+      ..label = '第${depth + 1}层';
     if (_onScrollLeft != null) {
       config.onScrollLeft = _onScrollLeft;
     }

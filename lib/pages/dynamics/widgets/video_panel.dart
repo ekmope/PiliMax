@@ -1,4 +1,5 @@
 // 视频 or 合集
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
@@ -234,19 +235,19 @@ class _VideoSeasonWidgetState extends State<_VideoSeasonWidget> {
                 Text(
                   title,
                   maxLines: isDetail ? null : 1,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: TextStyle(fontWeight: Theme.of(context).bold),
                   overflow: isDetail ? null : TextOverflow.ellipsis,
                 )
               else
                 VideoDetailTransitionTitle(
                   text: title,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: TextStyle(fontWeight: Theme.of(context).bold),
                   maxLines: isDetail ? null : 1,
                   overflow: isDetail ? null : TextOverflow.ellipsis,
                   child: Text(
                     title,
                     maxLines: isDetail ? null : 1,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    style: TextStyle(fontWeight: Theme.of(context).bold),
                     overflow: isDetail ? null : TextOverflow.ellipsis,
                   ),
                 ),

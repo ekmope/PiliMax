@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/widgets/dialog/export_import.dart';
 import 'package:PiliMax/common/widgets/disabled_icon.dart';
 import 'package:PiliMax/common/widgets/loading_widget/http_error.dart';
@@ -155,7 +156,7 @@ class _SearchPageState extends State<SearchPage> {
                                     text: e.text,
                                     style: e.isEm
                                         ? TextStyle(
-                                            fontWeight: .bold,
+                                            fontWeight: Theme.of(context).bold,
                                             color: Theme.of(
                                               context,
                                             ).colorScheme.primary,
@@ -183,7 +184,7 @@ class _SearchPageState extends State<SearchPage> {
       strutStyle: const StrutStyle(leading: 0, height: 1),
       style: theme.textTheme.titleMedium!.copyWith(
         height: 1,
-        fontWeight: .bold,
+        fontWeight: Theme.of(context).bold,
       ),
     );
     final outline = theme.colorScheme.outline;
@@ -317,7 +318,7 @@ class _SearchPageState extends State<SearchPage> {
                         strutStyle: const StrutStyle(leading: 0, height: 1),
                         style: theme.textTheme.titleMedium!.copyWith(
                           height: 1,
-                          fontWeight: .bold,
+                          fontWeight: Theme.of(context).bold,
                         ),
                       ),
                       const SizedBox(width: 12),

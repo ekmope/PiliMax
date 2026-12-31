@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliMax/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliMax/http/loading_state.dart';
@@ -94,7 +95,7 @@ class _LogPageState<T> extends State<LogPage<T>> {
             text,
             textAlign: TextAlign.center,
             style: isHeader
-                ? const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)
+                ? TextStyle(fontSize: 13, fontWeight: Theme.of(context).bold)
                 : const TextStyle(fontSize: 13),
           ),
         ),

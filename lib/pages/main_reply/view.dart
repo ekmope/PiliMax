@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:PiliMax/common/widgets/scroll_physics.dart';
 import 'package:PiliMax/common/skeleton/video_reply.dart';
 import 'package:PiliMax/common/sliver_single_child_delegate.dart';
 import 'package:PiliMax/common/style.dart';
@@ -112,7 +113,7 @@ class _MainReplyPageState extends State<MainReplyPage>
               right: padding.right,
             ),
             child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
+              physics: ReloadScrollPhysics(controller: _controller),
               slivers: [
                 buildReplyHeader(),
                 Obx(() => _buildBody(_controller.loadingState.value)),

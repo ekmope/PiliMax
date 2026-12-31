@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/widgets/button/icon_button.dart';
 import 'package:PiliMax/common/widgets/dialog/dialog.dart';
 import 'package:PiliMax/common/widgets/flutter/pop_scope.dart';
@@ -423,7 +424,7 @@ class _FavDetailPageState extends State<FavDetailPage>
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: theme.textTheme.titleMedium!.fontSize,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: Theme.of(context).bold,
                             ),
                           ),
                         ),

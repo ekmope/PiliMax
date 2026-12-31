@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/widgets/flutter/list_tile.dart';
 import 'package:PiliMax/common/widgets/flutter/refresh_indicator.dart';
@@ -152,7 +153,7 @@ class _SearchTrendingPageState extends State<SearchTrendingPage> {
                         : Text(
                             '${index + 1 - _controller.topCount}',
                             style: TextStyle(
-                              fontWeight: FontWeight.bold,
+                              fontWeight: Theme.of(context).bold,
                               color: ColourUtils.index2Color(
                                 index - _controller.topCount,
                                 theme.colorScheme.outline,

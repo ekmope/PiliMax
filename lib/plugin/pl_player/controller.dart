@@ -264,8 +264,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final RxBool continuePlayInBackground =
       Pref.continuePlayInBackground.obs;
 
-  bool _autoPlay = false;
-
   // 记录历史记录
   int? _aid;
   String? _bvid;
@@ -582,9 +580,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     isDesktopPip = false;
     if (showWindowTitleBar) window.titleBarStyle = .normal;
     window
+      ..aspectRatio = 0
       ..minimumSize = DeviceUtils.desktopMinSize
-      ..bounds = _lastWindowBounds
-      ..aspectRatio = 0;
+      ..bounds = _lastWindowBounds;
     setAlwaysOnTop(false, window: window);
   }
 
@@ -931,6 +929,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }) {
     _playCallBack = playCallBack;
     _playOwner = playOwner;
+  }
+
+  static void clearPlayCallbackFor(PlayOwner owner) {
+    if (_playOwner == owner) setPlayCallBack(null);
   }
 
   static PlayOwner? _playOwner;
@@ -2080,7 +2082,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     this.width = width;
     this.height = height;
     this.dataSource = dataSource;
-    _autoPlay = autoplay;
     final sourceOnlyPlayAudio = onlyPlayAudio.value;
     // 初始化视频倍速
     // _playbackSpeed.value = speed;
@@ -2281,6 +2282,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         final initializeStopwatch = Stopwatch()..start();
         await _initializePlayer(
           lease,
+          autoplay: autoplay,
           onlyPlayAudioForSource: sourceOnlyPlayAudio,
           shouldAutoplay: shouldAutoplay,
         );
@@ -2793,6 +2795,26 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     };
     if (!isLive) audioFilterExtras(volume, map: extras);
 
+    Map<String, String>? mediaExtras(String video, String? audio) {
+      if (!isLive &&
+          dataSource is NetworkSource &&
+          VideoUtils.needsAkamaiBoundedRange(
+            video,
+            audio,
+            onlyAudio: onlyPlayAudio.value,
+          )) {
+        final options = extras['stream-lavf-o'];
+        return {
+          ...extras,
+          'stream-lavf-o': [
+            if (options != null && options.isNotEmpty) options,
+            'request_size=4194304',
+          ].join(','),
+        };
+      }
+      return extras.isEmpty ? null : extras;
+    }
+
     String mediaUrl(String video, String? audio) {
       if (audio == null || audio.isEmpty) return video;
       if (onlyPlayAudio.value) return audio;
@@ -2817,7 +2839,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           Media(
             mediaUrl(fallbackVideo, fallbackAudio),
             start: _playbackResume?.pendingTarget ?? seekTo,
-            extras: extras.isEmpty ? null : extras,
+            extras: mediaExtras(fallbackVideo, fallbackAudio),
           ),
         );
       }
@@ -2837,7 +2859,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _parallelDirectMedia = Media(
         mediaUrl(dataSource.videoSource, dataSource.audioSource),
         start: _playbackResume?.pendingTarget ?? seekTo,
-        extras: extras.isEmpty ? null : extras,
+        extras: mediaExtras(dataSource.videoSource, dataSource.audioSource),
       );
       try {
         if (systemProxy.isInvalid) {
@@ -2875,6 +2897,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         preparedAudio = dataSource.audioSource;
       }
     }
+    final selectedExtras = mediaExtras(video, preparedAudio);
     if (preparedAudio case final audio? when (audio.isNotEmpty)) {
       if (onlyPlayAudio.value) {
         video = audio;
@@ -2908,7 +2931,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       media: Media(
         video,
         start: _playbackResume?.pendingTarget ?? seekTo,
-        extras: extras.isEmpty ? null : extras,
+        extras: selectedExtras,
       ),
     );
   }
@@ -3079,6 +3102,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   Future<void> _initializePlayer(
     PlPlayerSourceLease<Player> sourceLease, {
+    required bool autoplay,
     bool? onlyPlayAudioForSource,
     bool Function()? shouldAutoplay,
   }) async {
@@ -3116,7 +3140,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     if (!isCurrent()) return;
     // 自动播放
-    if (_autoPlay && shouldAutoplay?.call() != false) {
+    if (autoplay && shouldAutoplay?.call() != false) {
       await playIfExists();
     }
   }
@@ -4198,9 +4222,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
   }
 
-  bool get isCompleted =>
-      videoPlayerController!.state.completed ||
-      durationInMilliseconds - positionInMilliseconds <= 50;
+  bool get isCompleted {
+    // The overlay can rebuild before the native player exists or after disposal.
+    final player = _videoPlayerController;
+    if (player == null || player.disposed) return false;
+    return player.state.completed ||
+        (durationInMilliseconds > 0 &&
+            durationInMilliseconds - player.state.position.inMilliseconds <=
+                50);
+  }
 
   void toggleDanmaku({bool showToast = false}) {
     final newVal = !enableShowDanmakuAdaptive.value;
@@ -4220,9 +4250,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
+    final player = _videoPlayerController;
+    if (player == null || player.disposed) return;
     if (!isLive && isCompleted) {
       await play(repeat: true, userInitiated: true);
-    } else if (videoPlayerController!.state.playing) {
+    } else if (player.state.playing) {
       await pause();
     } else {
       await play();
@@ -4923,8 +4955,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool didPop,
     Object? result, {
     bool pauseOnPop = true,
+    PlayOwner? owner,
   }) {
     if (didPop) {
+      if (_playOwner != null && _playOwner != owner) return;
       if (pauseOnPop && playerStatus.isPlaying) {
         pause();
       }

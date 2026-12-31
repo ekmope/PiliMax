@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
@@ -172,7 +173,9 @@ Widget module(
                         width: 45,
                         height: 45,
                         fit: BoxFit.cover,
-                        imageUrl: ImageUtils.safeThumbnailUrl(common.cover),
+                        imageUrl: common.cover!.endsWith('app_logo.png')
+                            ? common.cover!
+                            : ImageUtils.safeThumbnailUrl(common.cover),
                         fadeInDuration: Duration.zero,
                         fadeOutDuration: Duration.zero,
                       ),
@@ -184,7 +187,9 @@ Widget module(
                           width: 45,
                           height: 45,
                           fit: BoxFit.cover,
-                          imageUrl: ImageUtils.safeThumbnailUrl(common.cover),
+                          imageUrl: common.cover!.endsWith('app_logo.png')
+                              ? common.cover!
+                              : ImageUtils.safeThumbnailUrl(common.cover),
                         ),
                       ),
                     )
@@ -196,7 +201,9 @@ Widget module(
                         width: 45,
                         height: 45,
                         fit: BoxFit.cover,
-                        imageUrl: ImageUtils.safeThumbnailUrl(common.cover),
+                        imageUrl: common.cover!.endsWith('app_logo.png')
+                            ? common.cover!
+                            : ImageUtils.safeThumbnailUrl(common.cover),
                       ),
                     ),
                 Expanded(
@@ -355,7 +362,7 @@ Widget module(
                     major!.medialist!.title!,
                     style: TextStyle(
                       fontSize: theme.textTheme.titleMedium!.fontSize,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: Theme.of(context).bold,
                     ),
                   ),
                   if (major.medialist?.subTitle != null) ...[

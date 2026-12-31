@@ -1,9 +1,11 @@
 import 'package:PiliMax/utils/bili_colors.dart';
+import 'package:PiliMax/utils/theme_utils.dart' show ThemeExt;
 import 'package:flex_seed_scheme/flex_seed_scheme.dart';
 import 'package:material_ui/material_ui.dart'
-    show ThemeData, Color, ColorScheme, Brightness, Colors;
+    show ThemeData, Color, ColorScheme, Brightness, Colors, FontWeight;
 
 extension ThemeDataExt on ThemeData {
+  FontWeight get bold => extension<ThemeExt>()?.bold ?? FontWeight.bold;
   bool get isLight => brightness.isLight;
 
   bool get isDark => brightness.isDark;

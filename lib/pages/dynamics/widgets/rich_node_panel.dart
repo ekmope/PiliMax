@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/widgets/emote_tooltip.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/gesture/tap_gesture_recognizer.dart';
@@ -67,13 +68,13 @@ TextSpan? richNode(
         if (richTextNodes == null || richTextNodes.isEmpty) {
           return contentSpan(
             text: title,
-            textStyle: const TextStyle(fontWeight: FontWeight.bold),
+            textStyle: TextStyle(fontWeight: Theme.of(context).bold),
           );
         } else {
           spanChildren.add(
             TextSpan(
               text: '$title\n',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+              style: TextStyle(fontWeight: Theme.of(context).bold),
             ),
           );
         }

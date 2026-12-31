@@ -235,7 +235,7 @@ class _MediaPageState extends CommonPageState<MinePage>
   Widget _buildUserInfo(ThemeData theme, Color secondary) {
     final style = TextStyle(
       fontSize: theme.textTheme.titleMedium!.fontSize,
-      fontWeight: FontWeight.bold,
+      fontWeight: Theme.of(context).bold,
     );
     final labelStyle = theme.textTheme.labelMedium!.copyWith(
       color: theme.colorScheme.outline,
@@ -246,7 +246,7 @@ class _MediaPageState extends CommonPageState<MinePage>
     );
     final coinValStyle = TextStyle(
       fontSize: theme.textTheme.labelMedium!.fontSize,
-      fontWeight: FontWeight.bold,
+      fontWeight: Theme.of(context).bold,
       color: secondary,
     );
     return Obx(() {
@@ -459,7 +459,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                     text: '稍后再看  ',
                     style: TextStyle(
                       fontSize: theme.textTheme.titleMedium!.fontSize,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: Theme.of(context).bold,
                     ),
                   ),
                   WidgetSpan(
@@ -560,7 +560,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                     text: '观看记录  ',
                     style: TextStyle(
                       fontSize: theme.textTheme.titleMedium!.fontSize,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: Theme.of(context).bold,
                     ),
                   ),
                   WidgetSpan(
@@ -665,7 +665,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                     text: '我的收藏  ',
                     style: TextStyle(
                       fontSize: theme.textTheme.titleMedium!.fontSize,
-                      fontWeight: .bold,
+                      fontWeight: Theme.of(context).bold,
                     ),
                   ),
                   if (controller.favFolderCount != null)
@@ -785,11 +785,11 @@ class _MediaPageState extends CommonPageState<MinePage>
               child: Text.rich(
                 TextSpan(
                   children: [
-                    const TextSpan(
+                    TextSpan(
                       text: '我的订阅  ',
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: Theme.of(context).bold,
                       ),
                     ),
                     TextSpan(

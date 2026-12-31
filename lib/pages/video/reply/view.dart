@@ -1,3 +1,4 @@
+import 'package:PiliMax/common/widgets/scroll_physics.dart';
 import 'package:PiliMax/common/skeleton/video_reply.dart';
 import 'package:PiliMax/common/sliver_single_child_delegate.dart';
 import 'package:PiliMax/common/style.dart';
@@ -90,7 +91,7 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                 controller: widget.isNested
                     ? null
                     : _videoReplyController.scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
+                physics: ReloadScrollPhysics(controller: _videoReplyController),
                 key: const PageStorageKey(_VideoReplyPanelState),
                 slivers: [
                   SliverFloatingHeaderWidget(

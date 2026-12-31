@@ -1,3 +1,4 @@
+import 'package:PiliMax/common/widgets/scroll_physics.dart';
 import 'package:PiliMax/pages/article/view.dart';
 import 'package:PiliMax/common/skeleton/video_reply.dart';
 import 'package:PiliMax/common/sliver_single_child_delegate.dart';
@@ -71,7 +72,7 @@ class _PgcReviewChildPageState extends State<PgcReviewChildPage>
       onRefresh: _controller.onRefresh,
       child: CustomScrollView(
         controller: _controller.scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: ReloadScrollPhysics(controller: _controller),
         slivers: [
           _buildHeader(theme),
           SliverPadding(
@@ -278,10 +279,10 @@ class _PgcReviewChildPageState extends State<PgcReviewChildPage>
               if (item.title != null)
                 Text(
                   item.title!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     height: 1.75,
                     fontSize: 15,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: Theme.of(context).bold,
                   ),
                 ),
               if (isLongReview)

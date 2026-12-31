@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:PiliMax/utils/extension/theme_ext.dart';
+import 'package:PiliMax/common/widgets/scroll_physics.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
 import 'package:PiliMax/common/widgets/icon/custom_icons.dart';
 import 'package:PiliMax/common/widgets/flutter/refresh_indicator.dart';
@@ -118,7 +120,7 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
           child = Padding(
             padding: EdgeInsets.symmetric(horizontal: padding),
             child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
+              physics: ReloadScrollPhysics(controller: controller),
               slivers: [
                 SliverToBoxWithOffsetAdapter(
                   offset: 45,
@@ -177,7 +179,7 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
                     body: refreshIndicator(
                       onRefresh: controller.onRefresh,
                       child: CustomScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
+                        physics: ReloadScrollPhysics(controller: controller),
                         slivers: [
                           buildReplyHeader(),
                           Obx(
@@ -532,13 +534,13 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
                                                 .onSecondaryContainer,
                                             height: 1,
                                             fontSize: 11,
-                                            fontWeight: FontWeight.bold,
+                                            fontWeight: Theme.of(context).bold,
                                           ),
-                                          strutStyle: const StrutStyle(
+                                          strutStyle: StrutStyle(
                                             leading: 0,
                                             height: 1,
                                             fontSize: 11,
-                                            fontWeight: FontWeight.bold,
+                                            fontWeight: Theme.of(context).bold,
                                           ),
                                         ),
                                       ],

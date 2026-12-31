@@ -94,7 +94,7 @@ class HistoryItem extends StatelessWidget {
                     heroTag: _heroTag,
                     cover: cover,
                     title: item.title,
-                    progress: item.playbackProgress,
+                    progress: item.takePlaybackProgress(),
                   );
                 } else if (business == 'cheese') {
                   if (item.uri?.isNotEmpty == true) {
@@ -105,7 +105,7 @@ class HistoryItem extends StatelessWidget {
                       heroTag: _heroTag,
                       cover: cover,
                       title: item.title,
-                      progress: item.playbackProgress,
+                      progress: item.takePlaybackProgress(),
                     );
                   }
                 } else {
@@ -118,7 +118,7 @@ class HistoryItem extends StatelessWidget {
                     part: item.history.page,
                     isVertical: item.uri?.verticalFromUri,
                     heroTag: _heroTag,
-                    progress: item.playbackProgress,
+                    progress: item.takePlaybackProgress(),
                   );
                 }
               },
@@ -448,7 +448,7 @@ Future<void> onPushHistory(HistoryItemModel item) async {
   } else if (business == 'pgc') {
     PageUtils.viewPgc(
       epId: item.history.epid,
-      progress: item.playbackProgress,
+      progress: item.takePlaybackProgress(),
     );
   } else if (business == 'cheese') {
     if (item.uri?.isNotEmpty == true) {
@@ -456,7 +456,7 @@ Future<void> onPushHistory(HistoryItemModel item) async {
         item.uri!,
         isPgc: false,
         aid: item.history.oid,
-        progress: item.playbackProgress,
+        progress: item.takePlaybackProgress(),
       );
     }
   } else {
@@ -484,7 +484,7 @@ Future<void> onPushHistory(HistoryItemModel item) async {
         cover: item.cover,
         title: item.title,
         dimension: dimension,
-        progress: item.playbackProgress,
+        progress: item.takePlaybackProgress(),
       );
     }
   }

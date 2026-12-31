@@ -691,10 +691,11 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void onVideoDetailDispose(String herotag) {
-    if (!enableBackgroundPlay) return;
-
     _item.removeWhere((item) => item.id.endsWith(herotag));
     if (currentHeroTag != herotag) {
+      if (_item.isEmpty && currentHeroTag == null && mediaItem.value != null) {
+        _clearCurrentSession(reason: 'last_page_disposed');
+      }
       return;
     }
     _clearCurrentSession(clearItems: false, reason: 'owner_disposed');

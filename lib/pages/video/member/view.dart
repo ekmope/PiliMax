@@ -296,7 +296,7 @@ class _HorizontalMemberPageState extends State<HorizontalMemberPage> {
               memberInfoModel.name ?? '',
               style: TextStyle(
                 fontSize: 16,
-                fontWeight: FontWeight.bold,
+                fontWeight: Theme.of(context).bold,
                 color:
                     (memberInfoModel.vip?.status ?? -1) > 0 &&
                         memberInfoModel.vip?.type == 2

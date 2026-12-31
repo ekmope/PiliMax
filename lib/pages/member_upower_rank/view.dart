@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/widgets/flutter/list_tile.dart';
 import 'package:PiliMax/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
@@ -202,7 +203,7 @@ class _UpowerRankPageState extends State<UpowerRankPage>
                             style: TextStyle(
                               fontSize: 16,
                               fontStyle: FontStyle.italic,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: Theme.of(context).bold,
                               color: switch (index) {
                                 0 => const Color(0xFFfdad13),
                                 1 => const Color(0xFF8aace1),
@@ -233,9 +234,9 @@ class _UpowerRankPageState extends State<UpowerRankPage>
                           children: [
                             TextSpan(
                               text: item.day!.toString(),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: Theme.of(context).bold,
                               ),
                             ),
                             const TextSpan(

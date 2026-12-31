@@ -472,7 +472,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     final isPlayAll = videoDetailController.isPlayAll;
     final anySeason = isSeason || isPart || isPgc || isPlayAll;
     final isFullScreen = this.isFullScreen;
-    final double widgetWidth = isLandscape && isFullScreen ? 42 : 35;
+    final double widgetWidth = maxWidth > 400 ? 42 : 35;
 
     Widget progressWidget(
       BottomControlType bottomControl,
@@ -1471,15 +1471,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     );
   });
 
-  static const _kOffsetThreshold = 25.0;
   bool _isPositionAllowed(Offset offset) {
-    if (offset.dx < _kOffsetThreshold ||
-        offset.dy < _kOffsetThreshold ||
-        offset.dx > maxWidth - _kOffsetThreshold ||
-        offset.dy > maxHeight - _kOffsetThreshold) {
-      return false;
-    }
-    return true;
+    final fullScreen = plPlayerController.isFullScreen.rawValue;
+    final threshold = fullScreen ? 25.0 : 14.0;
+    if (offset.dx < threshold || offset.dx > maxWidth - threshold) return false;
+    return !fullScreen ||
+        (offset.dy >= threshold && offset.dy <= maxHeight - threshold);
   }
 
   (bool, bool)? _pendingFullScreenToggle;

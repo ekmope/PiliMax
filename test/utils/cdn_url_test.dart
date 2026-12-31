@@ -17,6 +17,11 @@ void main() {
     VideoUtils.customCDNUrl = null;
   });
 
+  test('Akamai preserves an explicit port and the signed query', () {
+    final port = akamai.replaceFirst('.net/', '.net:8443/');
+    expect(VideoUtils.getCdnUrl([cosov, port]), port);
+  });
+
   test('Akamai selects its signed backup without changing any bytes', () {
     expect(VideoUtils.getCdnUrl([cosov, akamai]), akamai);
   });

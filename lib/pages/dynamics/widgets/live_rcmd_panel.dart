@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
@@ -104,7 +105,7 @@ Widget liveRcmdPanel(
           Text(
             title,
             maxLines: isDetail ? null : 1,
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontWeight: Theme.of(context).bold),
             overflow: isDetail ? null : TextOverflow.ellipsis,
           ),
         const SizedBox(height: 2),

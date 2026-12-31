@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:material_ui/material_ui.dart';
 
 class VerticalTab extends StatelessWidget {
@@ -146,7 +148,9 @@ class _VerticalTabBarState extends State<VerticalTabBar> {
         : null;
     return Semantics(
       selected: selected,
-      button: true,
+      role: SemanticsRole.tab,
+      label: MaterialLocalizations.of(context)
+          .tabLabel(tabIndex: index + 1, tabCount: widget.tabs.length),
       child: InkWell(
         onTap: () {
           if (_controller!.index != index) {

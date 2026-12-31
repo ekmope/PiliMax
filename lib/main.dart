@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:PiliMax/plugin/pl_player/widgets/desktop_header.dart';
 import 'package:PiliMax/build_config.dart';
 import 'package:PiliMax/common/constants.dart';
 import 'package:PiliMax/common/widgets/back_detector.dart';
@@ -534,6 +535,15 @@ class MyApp extends StatelessWidget {
     }
     // Consume the gallery's temporary insets on the next layout.
     tmpPadding = null;
+    if (PlatformUtils.isDesktop &&
+        !Platform.isMacOS &&
+        !Pref.showWindowTitleBar) {
+      child = DesktopHeader(
+        headerHeight: kToolbarHeight,
+        onPanStart: () => WindowManager.instance.getCurrent()?.startDragging(),
+        child: child,
+      );
+    }
     child = BackDetector(
       onBack: _onBack,
       child: child,

@@ -546,7 +546,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
     }
     if (!isInLivePip && !_isEnteringPipMode) {
-      PlPlayerController.setPlayCallBack(null);
+      PlPlayerController.clearPlayCallbackFor(_playOwner);
     }
     plPlayerController.removeStatusLister(playerListener);
     if (_liveRoomController.onRequestInAppPip == _enterLivePipManually) {
@@ -627,7 +627,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     bool isFullScreen, {
     required double width,
     required double height,
-    bool isPipMode = false,
+    required bool isPipMode,
     Color fill = Colors.black,
     Alignment alignment = Alignment.center,
     bool needDm = true,
@@ -874,6 +874,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     plPlayerController.onPopInvokedWithResult(
       didPop,
       result,
+      owner: _playOwner,
       pauseOnPop: !_isEnteringPipMode,
     );
   }
@@ -987,7 +988,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     if (Platform.isAndroid && !plPlayerController.setSystemBrightness) {
       ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
     }
-    PlPlayerController.setPlayCallBack(null);
+    PlPlayerController.clearPlayCallbackFor(_playOwner);
     plPlayerController
       ..removeStatusLister(playerListener)
       ..dispose();
@@ -1063,6 +1064,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
                     isFullScreen,
                     width: constraints.maxWidth,
                     height: constraints.maxHeight,
+                    isPipMode: plPlayerController.isPipMode,
                     alignment: isPortraitVertical && !isFullScreen
                         ? Alignment.topCenter
                         : Alignment.center,
@@ -1520,7 +1522,7 @@ class LiveDanmaku extends StatefulWidget {
     super.key,
     required this.liveRoomController,
     required this.plPlayerController,
-    this.isPipMode = false,
+    required this.isPipMode,
     required this.isFullScreen,
     required this.size,
   });

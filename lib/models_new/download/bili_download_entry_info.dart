@@ -1,4 +1,4 @@
-import 'dart:io' show Platform, Process;
+import 'dart:io' show Platform, Process, ProcessStartMode;
 
 import 'package:PiliMax/pilimax/forks/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliMax/models/common/video/base_quality.dart';
@@ -206,7 +206,13 @@ class BiliDownloadEntryInfo with MultiSelectData {
                       } else {
                         throw UnimplementedError();
                       }
-                      await Process.run(executable, [entryDirPath]);
+                      if (Platform.isLinux) {
+                        await Process.start(executable, [
+                          entryDirPath,
+                        ], mode: ProcessStartMode.detached);
+                      } else {
+                        await Process.run(executable, [entryDirPath]);
+                      }
                     } catch (e) {
                       SmartDialog.showToast(e.toString());
                     }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:PiliMax/utils/page_utils.dart';
 import 'package:PiliMax/pages/live_room/controller.dart';
 import 'package:PiliMax/pages/live_room/fans_medal/view.dart';
 import 'package:PiliMax/pages/member/widget/medal_widget.dart';
@@ -53,29 +54,52 @@ class _LiveFansMedalButtonState extends State<LiveFansMedalButton> {
           medal?.level != null &&
           medal?.v2MedalColorStart?.isNotEmpty == true &&
           medal?.v2MedalColorText?.isNotEmpty == true;
-      return Tooltip(
-        message: '粉丝勋章',
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => _showPanel(context),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 120, minHeight: 34),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: valid
-                    ? MedalWidget.fromMedalInfo(
-                        medal: medal!,
-                        padding: MedalWidget.mediumPadding,
-                      )
-                    : hasMedal
-                    ? const Text('未佩戴', style: TextStyle(fontSize: 12))
-                    : const Icon(Icons.workspace_premium_outlined, size: 22),
+      final anchor = controller.medalTargetId;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (anchor != null)
+            IconButton(
+              tooltip: '粉丝团',
+              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.favorite_border, size: 19),
+              onPressed: () {
+                if (!controller.canManageFansMedal) return;
+                final room = controller.roomId;
+                PageUtils.inAppWebview(
+                  'https://live.bilibili.com/p/html/live-app-fanspanel/index.html?roomId=$room&anchorId=$anchor&room_id=$room&anchor_id=$anchor',
+                );
+              },
+            ),
+          Tooltip(
+            message: '粉丝勋章',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _showPanel(context),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120, minHeight: 34),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: valid
+                        ? MedalWidget.fromMedalInfo(
+                            medal: medal!,
+                            padding: MedalWidget.mediumPadding,
+                          )
+                        : hasMedal
+                        ? const Text('未佩戴', style: TextStyle(fontSize: 12))
+                        : const Icon(
+                            Icons.workspace_premium_outlined,
+                            size: 22,
+                          ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
+        ],
       );
     });
   }

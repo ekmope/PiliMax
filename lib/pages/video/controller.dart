@@ -3334,7 +3334,9 @@ class VideoDetailController extends GetxController
       );
       final index = episodes.indexWhere((e) => e.cid == targetCid);
 
-      showModalBottomSheet(
+      final intent = _autoPlayIntentGeneration;
+      final route = ModalRoute.of(context);
+      await showModalBottomSheet(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,
@@ -3369,6 +3371,17 @@ class VideoDetailController extends GetxController
           );
         },
       );
+      // The panel may outlive its route or a change of playback intent.
+      if (!context.mounted ||
+          isClosed ||
+          route?.isCurrent != true ||
+          intent != _autoPlayIntentGeneration ||
+          PlPlayerController.playOwner?.tag != heroTag ||
+          plPlayerController.processing ||
+          isCurrentPlayerSource) {
+        return;
+      }
+      await _initPlayerIfNeeded(false);
     }
   }
 

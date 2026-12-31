@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts/account.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
@@ -11,6 +12,7 @@ LoginAccount _account() => LoginAccount(
   BiliCookieJar.fromJson({
     'DedeUserID': '123',
     'bili_jct': 'csrf',
+    'SESSDATA': 'test-session',
   }),
   'access-key',
   'refresh-token',
@@ -23,9 +25,10 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('pilimax-account-test-');
     Hive.init(tempDir.path);
     GStorage.regAdapter();
-    Accounts.account = await Hive.openBox<LoginAccount>('account');
     GStorage.setting = await Hive.openBox('setting');
+    await GStorage.setting.put(SettingBoxKey.buvid, 'test-buvid');
     GStorage.localCache = await Hive.openBox('localCache');
+    Accounts.account = await Hive.openBox<LoginAccount>('account');
   });
 
   setUp(() => Accounts.account.clear());

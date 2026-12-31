@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/widgets/draggable_sheet/dyn.dart';
 import 'package:PiliMax/common/widgets/flutter/text_field/text_field.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
@@ -268,7 +269,7 @@ class _RepostPanelState extends CommonRichTextPubPageState<RepostPanel> {
             const SizedBox(width: 16),
             Text(
               widget.rid != null ? '分享至动态' : '转发动态',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+              style: TextStyle(fontWeight: Theme.of(context).bold),
             ),
             const Spacer(),
             TextButton(
@@ -316,9 +317,9 @@ class _RepostPanelState extends CommonRichTextPubPageState<RepostPanel> {
               Center(
                 child: Text(
                   widget.rid != null ? '分享至动态' : '转发动态',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: Theme.of(context).bold,
                   ),
                 ),
               ),

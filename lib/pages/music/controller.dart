@@ -1,10 +1,11 @@
+import 'package:PiliMax/pages/common/common_controller.dart';
 import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/http/music.dart';
 import 'package:PiliMax/models_new/music/bgm_detail.dart';
 import 'package:PiliMax/pages/common/dyn/common_dyn_controller.dart';
 import 'package:get/get.dart';
 
-class MusicDetailController extends CommonDynController {
+class MusicDetailController extends CommonDynController with CommonReloadMixin {
   @override
   late final int oid;
   @override

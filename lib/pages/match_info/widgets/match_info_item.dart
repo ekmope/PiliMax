@@ -1,3 +1,5 @@
+import 'package:PiliMax/utils/theme_utils.dart';
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
 import 'package:PiliMax/models_new/match/match_info/contest.dart';
 import 'package:PiliMax/models_new/match/match_info/team.dart';
@@ -124,7 +126,10 @@ Widget buildContestItem(
     mainAxisSize: .min,
     children: [
       if (title != null)
-        Text(title, style: const TextStyle(fontWeight: .bold, fontSize: 16)),
+        Text(
+          title,
+          style: TextStyle(fontWeight: ThemeUtils.theme.bold, fontSize: 16),
+        ),
       if (contest.gameStage != null || date != null)
         Padding(
           padding: const .only(top: 4),
@@ -142,9 +147,9 @@ Widget buildContestItem(
           homeTeam: _buildTeamInfo(home),
           status: Text(
             status,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 25,
-              fontWeight: .bold,
+              fontWeight: ThemeUtils.theme.bold,
               letterSpacing: 1.5,
             ),
           ),

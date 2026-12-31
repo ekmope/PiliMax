@@ -1,3 +1,4 @@
+import 'package:PiliMax/pages/common/common_controller.dart';
 import 'package:PiliMax/grpc/bilibili/main/community/reply/v1.pb.dart'
     show MainListReply, ReplyInfo;
 import 'package:PiliMax/grpc/reply.dart';
@@ -5,7 +6,8 @@ import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/pages/common/reply/reply_controller.dart';
 import 'package:get/get.dart';
 
-class MainReplyController extends ReplyController<MainListReply> {
+class MainReplyController extends ReplyController<MainListReply>
+    with CommonReloadMixin {
   MainReplyController({
     this.initialOid,
     this.initialReplyType,

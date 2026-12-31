@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/theme_utils.dart';
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/avatars.dart';
@@ -213,16 +214,16 @@ class UserInfoCard extends StatelessWidget {
             onTap: () => Utils.copyText(card.name!),
             child: Text(
               card.name!,
-              strutStyle: const StrutStyle(
+              strutStyle: StrutStyle(
                 height: 1,
                 leading: 0,
                 fontSize: 17,
-                fontWeight: .bold,
+                fontWeight: Theme.of(context).bold,
               ),
               style: TextStyle(
                 height: 1,
                 fontSize: 17,
-                fontWeight: .bold,
+                fontWeight: Theme.of(context).bold,
                 color: (card.vip?.status ?? -1) > 0 && card.vip?.type == 2
                     ? colorScheme.vipColor
                     : null,
@@ -243,17 +244,17 @@ class UserInfoCard extends StatelessWidget {
               ),
               child: Text(
                 card.vip?.label?.text ?? '大会员',
-                strutStyle: const StrutStyle(
+                strutStyle: StrutStyle(
                   height: 1,
                   leading: 0,
                   fontSize: 10,
-                  fontWeight: .bold,
+                  fontWeight: Theme.of(context).bold,
                 ),
-                style: const TextStyle(
+                style: TextStyle(
                   height: 1,
                   fontSize: 10,
                   color: Colors.white,
-                  fontWeight: .bold,
+                  fontWeight: Theme.of(context).bold,
                 ),
               ),
             ),
@@ -309,7 +310,7 @@ class UserInfoCard extends StatelessWidget {
               text: card.officialVerify!.spliceTitle!,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: .bold,
+                fontWeight: ThemeUtils.theme.bold,
                 color: colorScheme.onSurface.withValues(alpha: 0.7),
               ),
             ),

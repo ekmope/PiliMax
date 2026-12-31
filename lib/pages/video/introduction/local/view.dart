@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
@@ -141,7 +142,7 @@ class _LocalIntroPanelState extends State<LocalIntroPanel>
                                 color: isCurr
                                     ? theme.colorScheme.primary
                                     : null,
-                                fontWeight: isCurr ? FontWeight.bold : null,
+                                fontWeight: isCurr ? theme.bold : null,
                               ),
                               maxLines: entry.ep != null ? 1 : 2,
                               overflow: TextOverflow.ellipsis,

@@ -1,3 +1,4 @@
+import 'package:PiliMax/common/widgets/scroll_physics.dart';
 import 'package:PiliMax/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliMax/common/widgets/view_safe_area.dart';
 import 'package:PiliMax/grpc/bilibili/main/community/reply/v1.pb.dart'
@@ -42,7 +43,7 @@ class _MatchInfoPageState extends CommonDynPageState<MatchInfoPage> {
         child: refreshIndicator(
           onRefresh: controller.onRefresh,
           child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
+            physics: ReloadScrollPhysics(controller: controller),
             slivers: [
               Obx(() => _buildInfo(controller.infoState.value)),
               buildReplyHeader(),

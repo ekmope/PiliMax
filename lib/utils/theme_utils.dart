@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/pilimax/pages/video/video_page_transitions_builder.dart';
 import 'package:PiliMax/utils/extension/theme_ext.dart';
@@ -5,6 +7,22 @@ import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoThemeData;
 import 'package:flutter/foundation.dart' show PlatformDispatcher;
 import 'package:material_ui/material_ui.dart';
+
+class ThemeExt extends ThemeExtension<ThemeExt> {
+  final FontWeight bold;
+
+  const ThemeExt({this.bold = .bold});
+
+  @override
+  ThemeExt copyWith({FontWeight? bold}) {
+    return ThemeExt(bold: bold ?? this.bold);
+  }
+
+  @override
+  ThemeExt lerp(ThemeExtension<ThemeExt>? other, double t) {
+    return other is ThemeExt && t >= 0.5 ? other : this;
+  }
+}
 
 abstract final class ThemeUtils {
   static late ThemeData lightTheme;
@@ -32,15 +50,25 @@ abstract final class ThemeUtils {
     required bool isDynamic,
     bool isDark = false,
   }) {
-    final fontFamily = Pref.effectiveAppFontFamily;
+    final customFont = Pref.effectiveAppFontFamily;
+    final useIosFallback = Platform.isIOS && customFont == null;
+    final fontFamily = useIosFallback ? 'PingFang SC' : customFont;
+    final fallback = useIosFallback
+        ? const ['PingFang TC', 'PingFang HK', '.AppleSystemUIFont']
+        : null;
     final fontWeight = Pref.appFontWeight;
     late final textStyle = TextStyle(
       fontWeight: fontWeight == FontWeight.normal ? null : fontWeight,
       fontFamily: fontFamily,
+      fontFamilyFallback: fallback,
     );
     ThemeData themeData = ThemeData(
       colorScheme: colorScheme,
       fontFamily: fontFamily,
+      fontFamilyFallback: fallback,
+      extensions: [
+        fontWeight == .normal ? const ThemeExt() : ThemeExt(bold: fontWeight),
+      ],
       useMaterial3: true,
       textTheme: fontWeight == FontWeight.normal && fontFamily == null
           ? null
@@ -74,6 +102,7 @@ abstract final class ThemeUtils {
           fontSize: 16,
           color: colorScheme.onSurface,
           fontFamily: fontFamily,
+          fontFamilyFallback: fallback,
           fontWeight: fontWeight,
         ),
       ),
@@ -87,6 +116,7 @@ abstract final class ThemeUtils {
         contentTextStyle: TextStyle(
           color: colorScheme.onSecondaryContainer,
           fontFamily: fontFamily,
+          fontFamilyFallback: fallback,
           fontWeight: fontWeight,
         ),
         elevation: 20,
@@ -117,6 +147,7 @@ abstract final class ThemeUtils {
           fontSize: 18,
           color: colorScheme.onSurface,
           fontFamily: fontFamily,
+          fontFamilyFallback: fallback,
           fontWeight: fontWeight,
         ),
         backgroundColor: colorScheme.surface,
@@ -135,6 +166,7 @@ abstract final class ThemeUtils {
           color: Colors.white,
           fontSize: 14,
           fontFamily: fontFamily,
+          fontFamilyFallback: fallback,
           fontWeight: fontWeight,
         ),
         decoration: BoxDecoration(
@@ -175,9 +207,13 @@ abstract final class ThemeUtils {
     );
     if (fontFamily != null) {
       themeData = themeData.copyWith(
-        textTheme: themeData.textTheme.apply(fontFamily: fontFamily),
+        textTheme: themeData.textTheme.apply(
+          fontFamily: fontFamily,
+          fontFamilyFallback: fallback,
+        ),
         primaryTextTheme: themeData.primaryTextTheme.apply(
           fontFamily: fontFamily,
+          fontFamilyFallback: fallback,
         ),
       );
     }

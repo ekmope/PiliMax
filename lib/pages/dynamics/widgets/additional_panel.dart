@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
@@ -634,8 +635,8 @@ Widget? addWidget(
                         alignment: Alignment.center,
                         child: Text(
                           content.matchInfo!.centerTop!.join(' '),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
+                          style: TextStyle(
+                            fontWeight: Theme.of(context).bold,
                             fontSize: 16,
                           ),
                         ),

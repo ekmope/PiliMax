@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliMax/models_new/video/video_ai_conclusion/model_result.dart';
 import 'package:PiliMax/pages/common/slide/common_slide_page.dart';
@@ -72,9 +73,9 @@ class AiConclusionPanel extends CommonSlidePage {
                       if (index != 0) const SizedBox(height: 10),
                       Text(
                         item.title!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: Theme.of(context).bold,
                           height: 1.5,
                         ),
                       ),

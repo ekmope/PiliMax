@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:PiliMax/utils/theme_utils.dart';
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/pages/article/view.dart';
 import 'package:PiliMax/common/widgets/emote_tooltip.dart';
 import 'package:PiliMax/common/constants.dart';
@@ -251,7 +253,7 @@ class ChatItem extends StatelessWidget {
                 letterSpacing: 0.6,
                 height: 1.5,
                 color: textColor,
-                fontWeight: FontWeight.bold,
+                fontWeight: ThemeUtils.theme.bold,
               ),
             ),
             const SizedBox(height: 1),
@@ -303,7 +305,7 @@ class ChatItem extends StatelessWidget {
                 letterSpacing: 0.6,
                 height: 1.5,
                 color: textColor,
-                fontWeight: FontWeight.bold,
+                fontWeight: ThemeUtils.theme.bold,
               ),
             ),
           if (content['summary'] case final String summary
@@ -345,7 +347,7 @@ class ChatItem extends StatelessWidget {
                 letterSpacing: 0.6,
                 height: 1.5,
                 color: textColor,
-                fontWeight: FontWeight.bold,
+                fontWeight: theme.bold,
               ),
             ),
             for (final (subCardIndex, i)
@@ -409,7 +411,7 @@ class ChatItem extends StatelessWidget {
                       letterSpacing: 0.6,
                       height: 1.5,
                       color: textColor,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: theme.bold,
                     ),
                   )
                 else
@@ -419,7 +421,7 @@ class ChatItem extends StatelessWidget {
                       letterSpacing: 0.6,
                       height: 1.5,
                       color: textColor,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: theme.bold,
                     ),
                     maxLines: 2,
                     child: Text(
@@ -429,7 +431,7 @@ class ChatItem extends StatelessWidget {
                         letterSpacing: 0.6,
                         height: 1.5,
                         color: textColor,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: theme.bold,
                       ),
                     ),
                   ),
@@ -583,7 +585,7 @@ class ChatItem extends StatelessWidget {
                           letterSpacing: 0.6,
                           height: 1.5,
                           color: textColor,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: theme.bold,
                         ),
                         child: Text(
                           content['times'] == 0 ? '内容已失效' : content['title'],
@@ -591,7 +593,7 @@ class ChatItem extends StatelessWidget {
                             letterSpacing: 0.6,
                             height: 1.5,
                             color: textColor,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: theme.bold,
                           ),
                         ),
                       ),
@@ -728,7 +730,7 @@ class ChatItem extends StatelessWidget {
                   letterSpacing: 0.6,
                   height: 1.5,
                   color: textColor,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: ThemeUtils.theme.bold,
                 ),
               )
             : VideoDetailTransitionTitle(
@@ -737,7 +739,7 @@ class ChatItem extends StatelessWidget {
                   letterSpacing: 0.6,
                   height: 1.5,
                   color: textColor,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: ThemeUtils.theme.bold,
                 ),
                 child: Text(
                   content['title'] ?? "",
@@ -745,7 +747,7 @@ class ChatItem extends StatelessWidget {
                     letterSpacing: 0.6,
                     height: 1.5,
                     color: textColor,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: ThemeUtils.theme.bold,
                   ),
                 ),
               ),
@@ -758,7 +760,7 @@ class ChatItem extends StatelessWidget {
               letterSpacing: 0.6,
               height: 1.5,
               color: textColor,
-              fontWeight: FontWeight.bold,
+              fontWeight: ThemeUtils.theme.bold,
             ),
           ),
         ],
@@ -937,7 +939,7 @@ class ChatItem extends StatelessWidget {
             Text(
               content['title'],
               style: theme.textTheme.titleMedium!.copyWith(
-                fontWeight: FontWeight.bold,
+                fontWeight: theme.bold,
               ),
             ),
             Divider(color: theme.colorScheme.primary.withValues(alpha: 0.05)),
@@ -1009,7 +1011,7 @@ class ChatItem extends StatelessWidget {
         letterSpacing: 0.6,
         height: 1.5,
         color: textColor,
-        fontWeight: FontWeight.bold,
+        fontWeight: ThemeUtils.theme.bold,
       ),
     );
   }

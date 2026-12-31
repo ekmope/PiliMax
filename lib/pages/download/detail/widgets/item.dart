@@ -618,7 +618,13 @@ class DetailItem extends StatelessWidget {
                         } else {
                           throw UnimplementedError();
                         }
-                        await Process.run(executable, [entry.entryDirPath]);
+                        if (Platform.isLinux) {
+                          await Process.start(executable, [
+                            entry.entryDirPath,
+                          ], mode: ProcessStartMode.detached);
+                        } else {
+                          await Process.run(executable, [entry.entryDirPath]);
+                        }
                       } catch (e) {
                         SmartDialog.showToast(e.toString());
                       }

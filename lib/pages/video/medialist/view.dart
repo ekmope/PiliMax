@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
 import 'package:PiliMax/common/widgets/button/icon_button.dart';
 import 'package:PiliMax/common/widgets/dialog/dialog.dart';
@@ -256,7 +257,7 @@ class _MediaListPanelState extends State<MediaListPanel>
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontWeight: isCurr ? FontWeight.bold : null,
+                                fontWeight: isCurr ? theme.bold : null,
                                 color: isCurr
                                     ? theme.colorScheme.primary
                                     : null,

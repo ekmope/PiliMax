@@ -1,5 +1,6 @@
 import 'dart:math' show max;
 
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/button/icon_button.dart';
 import 'package:PiliMax/common/widgets/button/toolbar_icon_button.dart';
@@ -224,7 +225,7 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: TextField(
                   controller: _titleEditCtr,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: TextStyle(fontWeight: Theme.of(context).bold),
                   decoration: InputDecoration(
                     hintText: '标题，选填20字',
                     isDense: true,
@@ -235,7 +236,7 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
                       borderSide: BorderSide.none,
                     ),
                     hintStyle: TextStyle(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: Theme.of(context).bold,
                       color: theme.colorScheme.outline.withValues(alpha: 0.7),
                     ),
                   ),
@@ -350,7 +351,7 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
         Center(
           child: Text(
             _isEdit ? '编辑动态' : '发布动态',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            style: TextStyle(fontSize: 15, fontWeight: Theme.of(context).bold),
           ),
         ),
         Align(

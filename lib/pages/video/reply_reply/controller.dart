@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:PiliMax/pages/common/common_controller.dart';
 import 'package:PiliMax/grpc/bilibili/main/community/reply/v1.pb.dart'
     show ReplyInfo, DetailListReply;
 import 'package:PiliMax/grpc/reply.dart';
@@ -24,7 +25,8 @@ class VideoReplyReplyController extends ReplyController
     with
         GetSingleTickerProviderStateMixin,
         ReplyLocateMixin,
-        BaseReplyFoldMixin {
+        BaseReplyFoldMixin,
+        CommonReloadMixin {
   VideoReplyReplyController({
     required this.hasRoot,
     required this.id,

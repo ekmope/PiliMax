@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
 import 'package:PiliMax/common/widgets/image/image_save.dart';
@@ -365,7 +366,7 @@ class VideoCardHMemberVideo extends StatelessWidget {
             child: VideoDetailTransitionTitle(
               text: videoItem.title,
               style: TextStyle(
-                fontWeight: isCurr ? FontWeight.bold : null,
+                fontWeight: isCurr ? theme.bold : null,
                 fontSize: theme.textTheme.bodyMedium!.fontSize,
                 height: 1.42,
                 letterSpacing: 0.3,
@@ -378,7 +379,7 @@ class VideoCardHMemberVideo extends StatelessWidget {
                 videoItem.title,
                 textAlign: TextAlign.start,
                 style: TextStyle(
-                  fontWeight: isCurr ? FontWeight.bold : null,
+                  fontWeight: isCurr ? theme.bold : null,
                   fontSize: theme.textTheme.bodyMedium!.fontSize,
                   height: 1.42,
                   letterSpacing: 0.3,

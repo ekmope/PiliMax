@@ -1,3 +1,4 @@
+import 'package:PiliMax/pages/common/common_controller.dart';
 import 'package:PiliMax/grpc/bilibili/main/community/reply/v1.pb.dart'
     show MainListReply, ReplyInfo;
 import 'package:PiliMax/grpc/reply.dart';
@@ -21,7 +22,8 @@ class VideoReplyController extends ReplyController<MainListReply>
         ReplyVoteMixin,
         GetSingleTickerProviderStateMixin,
         ReplyLocateMixin,
-        MainReplyLocateMixin {
+        MainReplyLocateMixin,
+        CommonReloadMixin {
   VideoReplyController({
     required this.aid,
     required this.videoType,

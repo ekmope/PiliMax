@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/widgets/dialog/dialog.dart';
 import 'package:PiliMax/common/widgets/loading_widget/loading_widget.dart';
@@ -116,11 +117,11 @@ class _WhisperBlockPageState extends State<WhisperBlockPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SvgPicture.asset(Assets.error, height: 156),
-                    const Text(
+                    Text(
                       '还未添加屏蔽词',
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: Theme.of(context).bold,
                       ),
                     ),
                     const Text('添加后，将不再接受包含屏蔽词的消息'),
@@ -171,11 +172,11 @@ class _WhisperBlockPageState extends State<WhisperBlockPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     '添加消息屏蔽词',
                     style: TextStyle(
                       fontSize: 14,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: Theme.of(context).bold,
                     ),
                   ),
                   GestureDetector(

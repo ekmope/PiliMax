@@ -1,3 +1,5 @@
+import 'package:PiliMax/utils/theme_utils.dart';
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/pilimax/services/playback/player_diagnostics.dart';
 import 'package:PiliMax/pilimax/pages/setting/pages/crash_report.dart';
 import 'package:PiliMax/pilimax/services/crash/native_crash_bridge.dart';
@@ -562,7 +564,11 @@ class _InfoCard extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           title,
-          style: TextStyle(fontWeight: .bold, color: color, fontSize: 15),
+          style: TextStyle(
+            fontWeight: ThemeUtils.theme.bold,
+            color: color,
+            fontSize: 15,
+          ),
         ),
         ...map.entries.map(
           (entry) => Text.rich(
@@ -595,10 +601,13 @@ class _InfoCard extends StatelessWidget {
             size: 22,
             color: colorScheme.primary,
           ),
-          const Expanded(
+          Expanded(
             child: Text(
               '相关信息',
-              style: TextStyle(fontWeight: .bold, fontSize: 15),
+              style: TextStyle(
+                fontWeight: Theme.of(context).bold,
+                fontSize: 15,
+              ),
               maxLines: 1,
               overflow: .ellipsis,
             ),
@@ -668,7 +677,10 @@ class _ReportCard extends StatelessWidget {
               children: [
                 Text(
                   report.item.error.toString(),
-                  style: const TextStyle(fontWeight: .bold, fontSize: 15),
+                  style: TextStyle(
+                    fontWeight: Theme.of(context).bold,
+                    fontSize: 15,
+                  ),
                   maxLines: 2,
                   overflow: .ellipsis,
                 ),
@@ -709,7 +721,7 @@ class _ReportCard extends StatelessWidget {
         Text(
           '错误详情',
           style: TextStyle(
-            fontWeight: FontWeight.bold,
+            fontWeight: Theme.of(context).bold,
             color: colorScheme.error,
             fontSize: 15,
           ),
@@ -736,7 +748,7 @@ class _ReportCard extends StatelessWidget {
           Text(
             '堆栈跟踪',
             style: TextStyle(
-              fontWeight: FontWeight.bold,
+              fontWeight: Theme.of(context).bold,
               color: colorScheme.error,
               fontSize: 15,
             ),

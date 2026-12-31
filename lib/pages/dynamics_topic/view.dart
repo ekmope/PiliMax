@@ -245,9 +245,9 @@ class _DynTopicPageState extends State<DynTopicPage>
               ),
               Text(
                 response.topicItem!.name,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: Theme.of(context).bold,
                 ),
               ),
               const SizedBox(height: 6),

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:PiliMax/utils/theme_utils.dart';
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
 import 'package:PiliMax/common/widgets/button/style.dart';
@@ -206,7 +207,7 @@ class OpusContent extends StatelessWidget {
             : null,
         decorationColor: color,
         fontStyle: style?.italic == true ? FontStyle.italic : null,
-        fontWeight: style?.bold == true ? FontWeight.bold : null,
+        fontWeight: style?.bold == true ? ThemeUtils.theme.bold : null,
         color: color,
         fontSize: fontSize,
       );
@@ -1132,13 +1133,19 @@ class OpusContent extends StatelessWidget {
 
               return Text(
                 '不支持的类型 (${element.paraType})',
-                style: const TextStyle(fontWeight: .bold, color: Colors.red),
+                style: TextStyle(
+                  fontWeight: Theme.of(context).bold,
+                  color: Colors.red,
+                ),
               );
           }
         } catch (e, s) {
           return Text(
             '错误的类型 $e${kDebugMode ? '\n$s' : ''}',
-            style: const TextStyle(fontWeight: .bold, color: Colors.red),
+            style: TextStyle(
+              fontWeight: Theme.of(context).bold,
+              color: Colors.red,
+            ),
           );
         }
       },

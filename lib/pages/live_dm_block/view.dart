@@ -11,7 +11,6 @@ import 'package:PiliMax/pages/live_dm_block/controller.dart';
 import 'package:PiliMax/pages/search/widgets/search_text.dart';
 import 'package:PiliMax/utils/extension/size_ext.dart';
 import 'package:PiliMax/utils/utils.dart';
-import 'package:collection/collection.dart';
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
@@ -172,14 +171,14 @@ class _LiveDmBlockPageState extends State<LiveDmBlockPage> {
       child: Wrap(
         spacing: 12,
         runSpacing: 12,
-        children: list.mapIndexed(
-          (i, e) {
+        children: list.map(
+          (e) {
             return SearchText(
               text: e is ShieldUserList ? (e.uname ?? '') : e as String,
               onTap: (value) => showConfirmDialog(
                 context: context,
                 title: const Text('确定删除该规则？'),
-                onConfirm: () => _controller.onRemove(i, e),
+                onConfirm: () => _controller.onRemove(e),
               ),
             );
           },

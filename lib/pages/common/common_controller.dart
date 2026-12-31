@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:PiliMax/common/widgets/scroll_physics.dart';
 import 'package:PiliMax/common/widgets/flutter/refresh_indicator.dart'
     show RefreshIndicatorState;
 import 'package:PiliMax/http/loading_state.dart';
@@ -40,8 +41,7 @@ abstract class CommonController<R, T> extends GetxController
       GlobalKey<RefreshIndicatorState>();
 
   @override
-  Future<void> showRefresh() =>
-      refreshKey.currentState?.show() ?? onRefresh();
+  Future<void> showRefresh() => refreshKey.currentState?.show() ?? onRefresh();
 
   bool isLoading = false;
   Rx<LoadingState> get loadingState;
@@ -75,5 +75,16 @@ abstract class CommonController<R, T> extends GetxController
   void onClose() {
     scrollController.dispose();
     super.onClose();
+  }
+}
+
+mixin CommonReloadMixin<R, T> on CommonController<R, T> implements ReloadMixin {
+  @override
+  late bool reload = false;
+
+  @override
+  Future<void> onReload() {
+    reload = true;
+    return super.onReload();
   }
 }

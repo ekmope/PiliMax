@@ -1,3 +1,4 @@
+import 'package:PiliMax/pages/common/common_controller.dart';
 import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/http/pgc.dart';
 import 'package:PiliMax/models/common/pgc_review_type.dart';
@@ -8,7 +9,8 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
 class PgcReviewController
-    extends CommonListController<PgcReviewData, PgcReviewItemModel> {
+    extends CommonListController<PgcReviewData, PgcReviewItemModel>
+    with CommonReloadMixin {
   PgcReviewController({required this.type, required this.mediaId});
 
   final PgcReviewType type;

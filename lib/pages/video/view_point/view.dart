@@ -1,3 +1,4 @@
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/button/icon_button.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
@@ -219,7 +220,7 @@ class _ViewPointsPageState extends State<ViewPointsPage>
                       overflow: TextOverflow.ellipsis,
                       style: isCurr
                           ? TextStyle(
-                              fontWeight: FontWeight.bold,
+                              fontWeight: Theme.of(context).bold,
                               color: colorScheme.primary,
                             )
                           : null,

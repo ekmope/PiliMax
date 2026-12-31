@@ -274,12 +274,11 @@ class _TabStyle extends AnimatedWidget {
   }
 }
 
-typedef _LayoutCallback =
-    void Function(
-      List<double> yOffsets,
-      TextDirection textDirection,
-      double width,
-    );
+typedef _LayoutCallback = void Function(
+  List<double> yOffsets,
+  TextDirection textDirection,
+  double width,
+);
 
 class _TabLabelBarRenderer extends RenderFlex {
   _TabLabelBarRenderer({
@@ -1855,9 +1854,7 @@ class _VerticalTabBarState extends State<VerticalTabBar> {
         _defaults.tabAlignment!;
     assert(_debugTabAlignmentIsValid(effectiveTabAlignment));
 
-    // final MaterialLocalizations localizations = MaterialLocalizations.of(
-    //   context,
-    // );
+    final localizations = MaterialLocalizations.of(context);
     if (_controller!.length == 0) {
       return LimitedBox(
         maxWidth: 0.0,
@@ -1975,9 +1972,7 @@ class _VerticalTabBarState extends State<VerticalTabBar> {
           WidgetStateMouseCursor.clickable.resolve(selectedState);
 
       final WidgetStateProperty<Color?> defaultOverlay =
-          WidgetStateProperty.resolveWith<Color?>((
-            Set<WidgetState> states,
-          ) {
+          WidgetStateProperty.resolveWith<Color?>((Set<WidgetState> states) {
             final Set<WidgetState> effectiveStates = selectedState.toSet()
               ..addAll(states);
             return _defaults.overlayColor?.resolve(effectiveStates);
@@ -2006,7 +2001,24 @@ class _VerticalTabBarState extends State<VerticalTabBar> {
             _defaults.splashBorderRadius,
         child: Padding(
           padding: EdgeInsets.only(left: widget.indicatorWeight),
-          child: wrappedTabs[index],
+          child: Semantics(
+            // This has to be wrapped above the Stack to override any role set by the child.
+            role: SemanticsRole.tab,
+            child: Stack(
+              children: <Widget>[
+                wrappedTabs[index],
+                Semantics(
+                  selected: index == _currentIndex,
+                  label: kIsWeb
+                      ? null
+                      : localizations.tabLabel(
+                          tabIndex: index + 1,
+                          tabCount: tabCount,
+                        ),
+                ),
+              ],
+            ),
+          ),
         ),
       );
       wrappedTabs[index] = MergeSemantics(child: wrappedTabs[index]);

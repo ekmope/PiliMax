@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
 import 'package:PiliMax/pilimax/common/widgets/flutter/page/page_view.dart';
@@ -286,7 +287,10 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                 onVisibilityChanged: controller.showTitle.call,
                 child: Text(
                   controller.summary.title!,
-                  style: const TextStyle(fontSize: 17, fontWeight: .bold),
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: Theme.of(context).bold,
+                  ),
                 ),
               ),
             SliverToBoxAdapter(child: _buildAuthor()),

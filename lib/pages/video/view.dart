@@ -1128,7 +1128,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       savedLive?.plPlayerController.pause();
     }
 
-    PlPlayerController.setPlayCallBack(playCallBack);
+    PlPlayerController.setPlayCallBack(playCallBack, playOwner: _playOwner);
 
     // 如果从 PiP 返回，尝试恢复保存的控制器
     if (_fromPip && PipOverlayService.isInPipMode) {
@@ -2562,7 +2562,8 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     final plPlayerController = this.plPlayerController =
         videoDetailController.plPlayerController;
     _bindPlayerListeners();
-    if (plPlayerController.preInitPlayer) {
+    if (plPlayerController.preInitPlayer &&
+        plPlayerController.videoPlayerController != null) {
       if (plPlayerController.autoEnterFullScreen) {
         plPlayerController.triggerFullScreen();
       }
@@ -2696,6 +2697,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       if (isInAppPip || _isEnteringPipMode) {
         videoDetailController.makeHeartBeat();
       } else {
+        PlPlayerController.clearPlayCallbackFor(_playOwner);
         videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
         if (plPlayerController != null) {
           if (!persistedCompleted) {
@@ -2874,7 +2876,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       LivePipOverlayService.stopLivePip(callOnClose: true, immediate: true);
     }
 
-    PlPlayerController.setPlayCallBack(playCallBack);
+    PlPlayerController.setPlayCallBack(playCallBack, playOwner: _playOwner);
 
     introController.startTimer();
 
@@ -3323,7 +3325,8 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
               }
             }
             videoDetailController.scrollRatio.value = 0;
-            if (plPlayerController == null ||
+            if (plPlayerController?.processing == true) return;
+            if (plPlayerController?.videoPlayerController == null ||
                 videoDetailController.playedTime == null) {
               handlePlay();
             } else {
@@ -3871,7 +3874,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
   Widget plPlayer({
     required double width,
     required double height,
-    bool isPipMode = false,
+    required bool isPipMode,
     bool isInAppPip = false,
   }) {
     if (!_isPageOwner) return const SizedBox.shrink();
@@ -4187,7 +4190,11 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
           children: [
             const Positioned.fill(child: ColoredBox(color: Colors.black)),
 
-            plPlayer(width: width, height: height),
+            plPlayer(
+              width: width,
+              height: height,
+              isPipMode: videoDetailController.plPlayerController.isPipMode,
+            ),
             Positioned.fill(
               child: Stack(
                 fit: StackFit.expand,
@@ -4526,7 +4533,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
                         videoDetailController.watchLaterTitle,
                         style: TextStyle(
                           color: themeData.colorScheme.onSecondaryContainer,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: Theme.of(context).bold,
                           letterSpacing: 0.2,
                         ),
                       ),
@@ -4916,6 +4923,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       result,
       // 当前页被 pop 掉，但下层仍是另一个视频页时，播放器单例的 owner
       // 会在 didPopNext 中切回可见页面；这里不能再由旧页面去 pause 共享播放器。
+      owner: _playOwner,
       pauseOnPop: !_isEnteringPipMode && !returningToVideoPage,
     );
   }
@@ -5214,6 +5222,8 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     start?.call();
   }
 
+  PlayOwner get _playOwner => (tag: heroTag, type: VideoDetailController);
+
   void _handleInAppPipCloseCleanup() {
     if (videoDetailController.plPlayerController.isCloseAll) {
       return;
@@ -5221,9 +5231,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     if (Platform.isAndroid && !videoDetailController.setSystemBrightness) {
       ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
     }
-    if (videoDetailController.isCurrentPlayerSource) {
-      PlPlayerController.setPlayCallBack(null);
-    }
+    PlPlayerController.clearPlayCallbackFor(_playOwner);
     videoPlayerServiceHandler?.onVideoDetailDispose(heroTag);
     plPlayerController ??= videoDetailController.plPlayerController;
     if (plPlayerController != null) {

@@ -121,6 +121,7 @@ class CdnSpeedTester {
     try {
       await dio.get(
         url,
+        options: Options(headers: {'range': 'bytes=0-${maxSize - 1}'}),
         cancelToken: token,
         onReceiveProgress: (count, total) {
           if (dataStart == null) {
@@ -202,7 +203,8 @@ class M3eOptionItem extends StatelessWidget {
     final secondary = selected
         ? colorScheme.onSecondaryContainer
         : colorScheme.onSurfaceVariant;
-    final effectiveLeading = leading ??
+    final effectiveLeading =
+        leading ??
         (selectionControl
             ? Icon(
                 selected
@@ -406,8 +408,7 @@ class _CdnSelectDialogState extends State<CdnSelectDialog> {
                         ),
                       )
                     : null,
-                onTap: () =>
-                    Navigator.pop(context, CdnBuiltinResult(service)),
+                onTap: () => Navigator.pop(context, CdnBuiltinResult(service)),
               ),
             const SizedBox(height: 8),
             const Divider(height: 1, indent: 8, endIndent: 8),

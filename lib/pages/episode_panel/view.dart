@@ -1,5 +1,6 @@
 import 'dart:async' show StreamSubscription;
 
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/assets.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/badge.dart';
@@ -746,7 +747,9 @@ class _EpisodePanelState extends State<EpisodePanel>
                             style: TextStyle(
                               height: 1.42,
                               letterSpacing: 0.3,
-                              fontWeight: isCurrItem ? .bold : null,
+                              fontWeight: isCurrItem
+                                  ? Theme.of(context).bold
+                                  : null,
                               color: isCurrItem ? primary : null,
                             ),
                             maxLines: 2,

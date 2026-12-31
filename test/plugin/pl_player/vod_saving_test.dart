@@ -38,12 +38,15 @@ void main() {
     var count = 0;
     final audio = BackgroundAudio(() => count++)
       ..enter(BackgroundAudioMode.always);
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 9));
+    expect(audio.active, isFalse);
     audio.leave();
     await tester.pump(const Duration(seconds: 2));
     expect(count, 0);
     audio.enter(BackgroundAudioMode.always);
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 9999));
+    expect(audio.active, isFalse);
+    await tester.pump(const Duration(milliseconds: 1));
     expect(audio.active, isTrue);
     audio.leave();
     expect(count, 2);

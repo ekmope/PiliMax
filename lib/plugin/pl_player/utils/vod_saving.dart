@@ -93,7 +93,7 @@ class BackgroundAudio {
   void enter(BackgroundAudioMode mode) {
     if (mode == BackgroundAudioMode.off || _delay != null) return;
     final epoch = ++_epoch;
-    _delay = Timer(const Duration(seconds: 3), () async {
+    _delay = Timer(const Duration(seconds: 10), () async {
       if (mode == BackgroundAudioMode.always) {
         _set(true);
         return;

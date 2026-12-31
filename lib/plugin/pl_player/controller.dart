@@ -1088,7 +1088,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     return 'generation=$activeSourceGeneration live=$isLive file=$isFileSource '
         'onlyAudio=${onlyPlayAudio.value} range=${Pref.enableHttpRange} '
         'backgroundMode=${Pref.backgroundAudioMode.name} '
-        'temporaryAudio=${_backgroundAudio?.active} restoring=${restoringVideo.value} '
+        'temporaryAudio=${_backgroundAudio?.active} restoring=${_restoreClock != null} '
         'lifecycle=${WidgetsBinding.instance.lifecycleState} '
         'playing=${s.playing} buffering=${s.buffering} '
         'position=${s.position.inMilliseconds} duration=${s.duration.inMilliseconds} '
@@ -1104,15 +1104,45 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   AppLifecycleListener? _audioLifecycle;
   BackgroundAudio? _backgroundAudio;
   int? _disabledGeneration;
-  final restoringVideo = false.obs;
+  final _restoreGrace = false.obs;
+  Timer? _restoreGraceTimer;
   Stopwatch? _restoreClock;
+  bool _trackConfirmed = false;
+
+  bool get deferRestoreSpinner =>
+      _restoreGrace.value && !isSeeking.value && !isPipMode && !_isInInAppPip;
+
+  void _recordRestore(String event) {
+    final clock = _restoreClock;
+    if (clock == null) return;
+    final state = _videoPlayerController?.state;
+    final message =
+        'vod restore $event ms=${clock.elapsedMilliseconds} '
+        'generation=$activeSourceGeneration positionMs=${state?.position.inMilliseconds} '
+        'playing=${state?.playing} buffering=${state?.buffering} '
+        'video=${state?.track.video.id} audio=${state?.track.audio.id}';
+    CrashBreadcrumbs.record(message);
+    PlayerDiagnostics.record(message);
+  }
+
+  void _beginVideoRestore() {
+    _restoreClock = Stopwatch()..start();
+    _trackConfirmed = false;
+    _restoreGraceTimer?.cancel();
+    _restoreGrace.value = true;
+    // Track selection may complete before the decoder starts buffering.
+    _restoreGraceTimer = Timer(const Duration(milliseconds: 500), () {
+      _restoreGrace.value = false;
+      _recordRestore('grace ended');
+    });
+    _recordRestore('start');
+  }
 
   void _finishVideoRestore() {
-    if (!restoringVideo.value) return;
-    CrashBreadcrumbs.record(
-      'vod restore track ms=${_restoreClock?.elapsedMilliseconds}',
-    );
-    restoringVideo.value = false;
+    if (_restoreClock == null) return;
+    _restoreGraceTimer?.cancel();
+    _restoreGraceTimer = null;
+    _restoreGrace.value = false;
     _restoreClock = null;
   }
 
@@ -1154,8 +1184,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       player.setProperty('file-local-options/vid', disable ? 'no' : 'auto');
       _disabledGeneration = disable ? generation : null;
       if (!disable && !isPipMode && !_isInInAppPip) {
-        _restoreClock = Stopwatch()..start();
-        restoringVideo.value = true;
+        _beginVideoRestore();
       } else {
         _finishVideoRestore();
       }
@@ -1164,6 +1193,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       );
       _verifyVideo?.cancel();
       _verifyVideo = Timer(const Duration(milliseconds: 900), () {
+        _recordRestore('verify');
         _finishVideoRestore();
         if (activeSourceGeneration != generation ||
             !identical(player, _videoPlayerController) ||
@@ -3112,7 +3142,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       if (Platform.isAndroid && !isLive)
         stream.track.listen((track) {
           if (isCurrent()) {
-            if (track.video.id != 'no') _finishVideoRestore();
+            if (_restoreClock != null &&
+                !_trackConfirmed &&
+                track.video.id != 'no') {
+              _trackConfirmed = true;
+              _recordRestore('track selected');
+            }
             _syncBackgroundTrack();
           }
         }),
@@ -3239,6 +3274,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }),
       stream.buffering.listen((bool buffering) {
         if (!isCurrent()) return;
+        if (_restoreClock != null) _recordRestore('buffering=$buffering');
         if (!buffering) {
           _maybeMarkPipTransitionReady(sourceLease);
         }
@@ -4525,6 +4561,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     _playerCount = 0;
     _audioLifecycle?.dispose();
+    _finishVideoRestore();
     _disabledGeneration = null;
     _backgroundAudio?.leave();
     _verifyVideo?.cancel();

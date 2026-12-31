@@ -2296,7 +2296,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               Obx(() {
                 if (plPlayerController.dataStatus.loading ||
                     (plPlayerController.isBuffering.value &&
-                        plPlayerController.playerStatus.isPlaying)) {
+                        plPlayerController.playerStatus.isPlaying &&
+                        !plPlayerController.deferRestoreSpinner)) {
                   return Center(
                     child: GestureDetector(
                       onTap: plPlayerController.refreshPlayer,
@@ -2549,7 +2550,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   ),
                 ),
               );
-              final stable = _StableVideoSurface(
+              // Keep the last available texture visible while video resumes.
+              return _StableVideoSurface(
                 key: ValueKey(
                   ('stable-video-surface', currentVideoController),
                 ),
@@ -2563,20 +2565,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 hiddenColor: hiddenColor,
                 readyColor: widget.fill,
                 child: videoChild,
-              );
-              if (!Platform.isAndroid ||
-                  plPlayerController.isLive ||
-                  widget.isPipMode ||
-                  widget.isInAppPip) {
-                return stable;
-              }
-              final restoring = plPlayerController.restoringVideo.value;
-              return AnimatedOpacity(
-                opacity: restoring ? 0 : 1,
-                duration: restoring || MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 120),
-                child: stable,
               );
             },
           ),

@@ -931,6 +931,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _playOwner = playOwner;
   }
 
+  // Snapshot only the requesting page's callback. A modal route can hide
+  // didPopNext when a nested player clears the singleton on its way out.
+  static PlayCallback? playCallbackFor(PlayOwner owner) =>
+      _playOwner == owner ? _playCallBack : null;
+
   static void clearPlayCallbackFor(PlayOwner owner) {
     if (_playOwner == owner) setPlayCallBack(null);
   }

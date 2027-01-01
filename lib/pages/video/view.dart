@@ -1320,6 +1320,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     }
 
     videoDetailController.onRequestInAppPip = _enterInAppPipManually;
+    videoDetailController.onDownloadPlayerRestored = _onDownloadPlayerRestored;
     videoDetailController.pageOwner = this;
 
     _pipExitIntentProvider = _canUseInAppPipExit;
@@ -2634,6 +2635,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       return;
     }
     if (identical(videoDetailController.pageOwner, this)) {
+      videoDetailController.onDownloadPlayerRestored = null;
       videoDetailController.pageOwner = null;
     }
     if (videoDetailController.onRequestInAppPip == _enterInAppPipManually) {
@@ -5254,6 +5256,19 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     }
   }
 
+  void _onDownloadPlayerRestored() {
+    if (!mounted || !_isPageOwner) return;
+    plPlayerController = videoDetailController.plPlayerController;
+    _bindPlayerListeners();
+    if (Platform.isAndroid || Platform.isIOS) {
+      videoDetailController.setupFullScreenQualitySwitch();
+    }
+    _syncCurrentMediaSessionOnResume();
+    videoDetailController.videoState
+      ..value = true
+      ..refresh();
+  }
+
   void _syncCurrentMediaSessionOnResume() {
     if (videoPlayerServiceHandler == null) {
       return;
@@ -5277,6 +5292,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
   }
 
   void onShowMemberPage(int? mid) {
+    if (mid == null || mid <= 0) return;
     videoDetailController.childKey.currentState?.showBottomSheet(
       shape: const RoundedRectangleBorder(),
       constraints: const BoxConstraints(),

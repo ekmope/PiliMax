@@ -16,7 +16,29 @@ class HorizontalMemberPageController
     required this.currAid,
   });
 
-  late int mid;
+  int mid;
+  int _authorGeneration = 0;
+  int _archiveGeneration = 0;
+
+  void bindVideo({required int author, required String aid}) {
+    final changedAuthor = mid != author;
+    if (!changedAuthor && currAid == aid) return;
+    currAid = aid;
+    if (changedAuthor) {
+      mid = author;
+      _authorGeneration++;
+      userStat.clear();
+      userState.value = LoadingState<MemberInfoModel>.loading();
+      getUserInfo();
+    }
+    onReload();
+  }
+
+  bool _isCurrentAuthor(int generation) =>
+      !isClosed && _authorGeneration == generation;
+
+  Future<LoadingState<MemberInfoModel>> fetchProfile(int author) =>
+      MemberHttp.memberInfo(mid: author);
 
   final Rx<LoadingState<MemberInfoModel>> userState =
       LoadingState<MemberInfoModel>.loading().obs;
@@ -30,7 +52,9 @@ class HorizontalMemberPageController
   }
 
   Future<void> getUserInfo() async {
-    final res = await MemberHttp.memberInfo(mid: mid);
+    final generation = _authorGeneration;
+    final res = await fetchProfile(mid);
+    if (!_isCurrentAuthor(generation)) return;
     userState.value = res;
     if (res.isSuccess) {
       getMemberStat();
@@ -39,7 +63,9 @@ class HorizontalMemberPageController
   }
 
   Future<void> getMemberStat() async {
+    final generation = _authorGeneration;
     final res = await MemberHttp.memberStat(mid: mid);
+    if (!_isCurrentAuthor(generation)) return;
     if (res case Success(:final response)) {
       userStat.addAll(response);
     }
@@ -49,23 +75,46 @@ class HorizontalMemberPageController
     if (!Accounts.main.isLogin) {
       return;
     }
+    final generation = _authorGeneration;
     final res = await MemberHttp.memberView(mid: mid);
+    if (!_isCurrentAuthor(generation)) return;
     if (res case Success(:final response)) {
       userStat.addAll(response);
     }
   }
 
+  // A new author or cursor can replace an in-flight request. Neither its
+  // results nor its finally block may affect the replacement request.
   @override
-  bool customHandleResponse(bool isRefresh, Success response) {
-    SpaceArchiveData data = response.response;
-    count = data.count;
-    if (isRefresh) {
-      if (isLoadPrevious) {
-        hasPrev = data.hasPrev ?? false;
-      } else {
-        hasNext = data.hasNext ?? false;
+  Future<void> queryData([bool isRefresh = true]) async {
+    if (isLoading || isClosed || (!isRefresh && !hasNext)) return;
+    final generation = _archiveGeneration;
+    isLoading = true;
+    try {
+      final result = await customGetData();
+      if (isClosed || generation != _archiveGeneration) return;
+      if (result case Success<SpaceArchiveData>()) {
+        customHandleResponse(isRefresh, result);
+      } else if (result is Error && isRefresh) {
+        loadingState.value = result;
+      }
+    } finally {
+      if (generation == _archiveGeneration) {
+        isLoadPrevious = false;
+        isLoading = false;
       }
     }
+  }
+
+  @override
+  bool customHandleResponse(
+    bool isRefresh,
+    Success<SpaceArchiveData> response,
+  ) {
+    SpaceArchiveData data = response.response;
+    count = data.count;
+    if (page == 1 || isLoadPrevious) hasPrev = data.hasPrev ?? false;
+    if (page == 1 || !isLoadPrevious) hasNext = data.hasNext ?? false;
     if (isLoadPrevious) {
       if (loadingState.value case Success(:final response)) {
         (data.item ??= <SpaceArchiveItem>[]).addAll(response!);
@@ -113,21 +162,26 @@ class HorizontalMemberPageController
 
   @override
   Future<void> onRefresh() {
-    assert(hasPrev);
+    if (!hasPrev || isLoading) return Future.value();
     isLoadPrevious = true;
     return queryData();
   }
 
   @override
   Future<void> onReload() {
+    _archiveGeneration++;
+    isLoading = false;
+    isLoadPrevious = false;
+    count = null;
     firstAid = null;
     lastAid = null;
     hasNext = true;
     hasPrev = true;
     isEnd = false;
     page = 1;
-    scrollController.jumpToTop();
-    return super.onReload();
+    if (scrollController.hasClients) scrollController.jumpToTop();
+    loadingState.value = LoadingState<List<SpaceArchiveItem>?>.loading();
+    return queryData();
   }
 
   void queryBySort() {

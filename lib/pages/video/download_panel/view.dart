@@ -46,6 +46,7 @@ class DownloadPanel extends StatefulWidget {
     required this.heroTag,
     this.ugcIntroController,
     required this.cidSet,
+    this.beforeOpeningCache,
   });
 
   final int index;
@@ -57,6 +58,7 @@ class DownloadPanel extends StatefulWidget {
   final String heroTag;
   final UgcIntroController? ugcIntroController;
   final Set<int> cidSet;
+  final VoidCallback? beforeOpeningCache;
 
   @override
   State<DownloadPanel> createState() => _DownloadPanelState();
@@ -723,9 +725,12 @@ class _DownloadPanelState extends State<DownloadPanel> {
           ),
           _buildBottomBtn(
             text: '查看缓存',
-            onTap: () => Navigator.of(context).push(
-              GetPageRoute(page: () => const DownloadPage()),
-            ),
+            onTap: () {
+              widget.beforeOpeningCache?.call();
+              Navigator.of(context).push(
+                GetPageRoute(page: () => const DownloadPage()),
+              );
+            },
           ),
         ],
       ),

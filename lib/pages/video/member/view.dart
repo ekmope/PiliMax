@@ -42,7 +42,7 @@ class HorizontalMemberPage extends StatefulWidget {
     required this.ugcIntroController,
   });
 
-  final dynamic mid;
+  final int mid;
   final VideoDetailController videoDetailController;
   final UgcIntroController ugcIntroController;
 
@@ -53,7 +53,7 @@ class HorizontalMemberPage extends StatefulWidget {
 class _HorizontalMemberPageState extends State<HorizontalMemberPage> {
   late final HorizontalMemberPageController _controller;
   late final account = Accounts.main;
-  late final String _bvid;
+  late String _bvid;
   late final _isRefreshing = RxBool(false);
 
   @override
@@ -66,12 +66,35 @@ class _HorizontalMemberPageState extends State<HorizontalMemberPage> {
       ),
       tag: widget.videoDetailController.heroTag,
     );
-    _bvid = widget.videoDetailController.bvid;
+    _bindVideo();
+  }
+
+  @override
+  void didUpdateWidget(HorizontalMemberPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_controller.mid != widget.mid ||
+        _controller.currAid != widget.videoDetailController.aid.toString() ||
+        _bvid != widget.videoDetailController.bvid) {
+      _bindVideo();
+    }
+  }
+
+  void _bindVideo() {
+    final video = widget.videoDetailController;
+    _bvid = video.bvid;
+    _isRefreshing.value = false;
+    _controller.bindVideo(author: widget.mid, aid: video.aid.toString());
     if (_controller.loadingState.value
         case Success<List<SpaceArchiveItem>?> res) {
       final index = res.response?.indexWhere((e) => e.bvid == _bvid) ?? -1;
       if (index != -1) {
+        final bvid = _bvid;
         WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              bvid != _bvid ||
+              !_controller.scrollController.hasClients) {
+            return;
+          }
           _controller.scrollController.jumpTo(112.0 * index);
         });
       }
@@ -89,12 +112,16 @@ class _HorizontalMemberPageState extends State<HorizontalMemberPage> {
   Future<void> _loadPrevAndKeepPos() async {
     assert(_controller.hasPrev);
     _isRefreshing.value = true;
+    final bvid = _bvid;
     final lastCount = _controller.loadingState.value.dataOrNull?.length;
     await _controller.onRefresh();
-    if (mounted) {
+    if (mounted && bvid == _bvid) {
       _isRefreshing.value = false;
       final newCount = _controller.loadingState.value.dataOrNull?.length;
-      if (lastCount != null && newCount != null && newCount > lastCount) {
+      if (lastCount != null &&
+          newCount != null &&
+          newCount > lastCount &&
+          _controller.scrollController.hasClients) {
         _controller.scrollController.jumpTo((newCount - lastCount) * 112);
       }
     }

@@ -74,6 +74,7 @@ import 'package:PiliMax/plugin/pl_player/models/playback_resume.dart';
 import 'package:PiliMax/services/download/download_service.dart';
 import 'package:PiliMax/pilimax/services/local_ad_detector.dart';
 import 'package:PiliMax/pilimax/services/local_diagnostics.dart';
+import 'package:PiliMax/pilimax/services/live_pip_overlay_service.dart';
 import 'package:PiliMax/pilimax/services/pip_overlay_service.dart';
 import 'package:PiliMax/pilimax/services/playback/player_diagnostics.dart';
 import 'package:PiliMax/pilimax/services/playback/trial_play_view_merger.dart';
@@ -218,6 +219,7 @@ class VideoDetailController extends GetxController
 
   // Only the visible route may mount this controller's shared widget keys.
   Object? pageOwner;
+  VoidCallback? onDownloadPlayerRestored;
 
   /// Matches the page PopScope gate used by the manual PiP entry.
   bool canPopPage({required bool isPortrait}) =>
@@ -3336,6 +3338,37 @@ class VideoDetailController extends GetxController
 
       final intent = _autoPlayIntentGeneration;
       final route = ModalRoute.of(context);
+      final originalPage = pageOwner;
+      final identity = _currentPlaybackIdentity();
+      final owner = (tag: heroTag, type: VideoDetailController);
+      final callback = PlPlayerController.playCallbackFor(owner);
+      bool? resume;
+      Duration? position;
+
+      // Sample at navigation time: the user can pause or seek with the
+      // bottom sheet open. Never use the cached video's position on return.
+      void beforeOpeningCache() {
+        if (isCurrentPlayerSource) {
+          resume = plPlayerController.hasPlaybackIntent;
+          position = player?.state.position;
+        }
+      }
+
+      bool canRestore() {
+        final active = PlPlayerController.instance ?? plPlayerController;
+        return context.mounted &&
+            !isClosed &&
+            identical(originalPage, pageOwner) &&
+            route?.isCurrent == true &&
+            intent == _autoPlayIntentGeneration &&
+            identity == _currentPlaybackIdentity() &&
+            !active.isCloseAll &&
+            !isEnteringPip &&
+            !active.isPipMode &&
+            !PipOverlayService.isInPipMode &&
+            !LivePipOverlayService.isInPipMode;
+      }
+
       await showModalBottomSheet(
         context: context,
         useSafeArea: true,
@@ -3359,6 +3392,7 @@ class VideoDetailController extends GetxController
             initialChildSize: maxChildSize,
             builder: (context, scrollController) => DownloadPanel(
               index: index,
+              beforeOpeningCache: beforeOpeningCache,
               videoDetail: videoDetail,
               pgcItem: pgcItem,
               episodes: episodes!,
@@ -3371,17 +3405,30 @@ class VideoDetailController extends GetxController
           );
         },
       );
-      // The panel may outlive its route or a change of playback intent.
-      if (!context.mounted ||
-          isClosed ||
-          route?.isCurrent != true ||
-          intent != _autoPlayIntentGeneration ||
-          PlPlayerController.playOwner?.tag != heroTag ||
-          plPlayerController.processing ||
-          isCurrentPlayerSource) {
-        return;
+      if (!canRestore() || callback == null) return;
+      final active = PlPlayerController.instance ?? plPlayerController;
+      final currentOwner = PlPlayerController.playOwner;
+      if (currentOwner != null && currentOwner != owner) return;
+      if (currentOwner == null) {
+        if (active.processing ||
+            (active.activeSourceGeneration != null &&
+                active.videoPlayerController?.state.playing == true &&
+                !isCurrentPlayerSource)) {
+          return;
+        }
+        PlPlayerController.setPlayCallBack(callback, playOwner: owner);
       }
-      await _initPlayerIfNeeded(false);
+      bool valid() => canRestore() && PlPlayerController.playOwner == owner;
+      if (active.processing || isCurrentPlayerSource) return;
+      if (position case final saved? when saved > Duration.zero) {
+        playedTime = saved;
+      }
+      if (resume != null) {
+        await playerInit(autoplay: resume, isCurrentQuery: valid);
+      } else {
+        await _initPlayerIfNeeded(false, isCurrentQuery: valid);
+      }
+      if (valid() && isCurrentPlayerSource) onDownloadPlayerRestored?.call();
     }
   }
 

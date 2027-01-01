@@ -144,8 +144,7 @@ void main() {
           ..autoScroll = false
           ..scrollController = ScrollController();
         expect(c.enableFSSC, enabled);
-        final p = c.plPlayerController;
-        p
+        final p = c.plPlayerController
           ..showDanmaku = true
           ..isDesktopPip = false;
         p.isFullScreen.value = false;

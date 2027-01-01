@@ -11,7 +11,21 @@ void main() {
   });
 
   tearDown(() async {
-    await tempDir.delete(recursive: true);
+    // Windows can return ERROR_DIR_NOT_EMPTY while a deleted file is still
+    // pending removal. Retry only that transient directory cleanup failure.
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await tempDir.delete(recursive: true);
+        return;
+      } on FileSystemException catch (error) {
+        if (!Platform.isWindows ||
+            error.osError?.errorCode != 145 ||
+            attempt >= 4) {
+          rethrow;
+        }
+        await Future<void>.delayed(Duration(milliseconds: 25 << attempt));
+      }
+    }
   });
 
   test('detects image type from header instead of extension', () async {

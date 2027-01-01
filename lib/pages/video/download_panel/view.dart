@@ -103,6 +103,11 @@ class _DownloadPanelState extends State<DownloadPanel> {
     super.initState();
     if (widget.index != -1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !widget.scrollController.hasClients ||
+            widget.index >= widget.episodes.length) {
+          return;
+        }
         _listController.jumpToItem(
           index: widget.index,
           scrollController: widget.scrollController,
@@ -273,6 +278,8 @@ class _DownloadPanelState extends State<DownloadPanel> {
                               vertical: 5,
                             ),
                             child: PagesPanel(
+                              key: ValueKey((episode.aid, episode.cid)),
+                              currentParent: index == widget.index,
                               list: episode.pages,
                               heroTag: widget.heroTag,
                               cover: episode.arc?.pic,

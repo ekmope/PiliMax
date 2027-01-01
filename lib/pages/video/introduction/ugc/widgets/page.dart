@@ -19,6 +19,7 @@ class PagesPanel extends StatefulWidget {
   const PagesPanel({
     super.key,
     this.list,
+    this.currentParent = false,
     this.cover,
     required this.bvid,
     required this.heroTag,
@@ -30,6 +31,7 @@ class PagesPanel extends StatefulWidget {
   });
 
   final List<Part>? list;
+  final bool currentParent;
   final String? cover;
 
   final String bvid;
@@ -58,17 +60,20 @@ class _PagesPanelState extends State<PagesPanel> {
       const [];
 
   void _updatePageIndex() {
-    pageIndex = max(0, pages.indexWhere((e) => e.cid == cid));
+    final match = pages.indexWhere((e) => e.cid == cid);
+    pageIndex = widget.list == null ? max(0, match) : match;
   }
 
   void _syncSource() {
     _listener?.cancel();
     _listener = null;
-    if (widget.list != null) {
+    if (widget.list != null && !widget.currentParent) {
       pageIndex = -1;
       return;
     }
-    cid = widget.ugcIntroController.cid.value;
+    cid = widget.list == null
+        ? widget.ugcIntroController.cid.value
+        : _videoDetailController.cid.value;
     _updatePageIndex();
     _listener = _videoDetailController.cid.listen((cid) {
       this.cid = cid;
@@ -87,15 +92,17 @@ class _PagesPanelState extends State<PagesPanel> {
     );
     _syncSource();
     _scrollController = ScrollController(keepScrollOffset: false);
-    if (widget.list == null && pageIndex > 0) jumpToCurr(animate: false);
+    if (pageIndex > 0) jumpToCurr(animate: false);
   }
 
   @override
   void didUpdateWidget(PagesPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.list != oldWidget.list || widget.bvid != oldWidget.bvid) {
+    if (widget.list != oldWidget.list ||
+        widget.bvid != oldWidget.bvid ||
+        widget.currentParent != oldWidget.currentParent) {
       _syncSource();
-      if (widget.list == null) {
+      if (pageIndex >= 0) {
         jumpToCurr(animate: false);
       }
     }

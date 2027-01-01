@@ -122,6 +122,21 @@ int resolveDownloadPanelTargetCid({
   return currentCid;
 }
 
+@visibleForTesting
+int resolveDownloadPanelIndex(
+  List<ugc.BaseEpisodeItem> episodes,
+  int targetCid,
+  int currentCid,
+) {
+  final parent = episodes.indexWhere((e) => e.cid == targetCid);
+  bool containsPart(ugc.BaseEpisodeItem e) =>
+      e is ugc.EpisodeItem &&
+      (e.pages?.any((p) => p.cid == currentCid) ?? false);
+  if (parent >= 0 && containsPart(episodes[parent])) return parent;
+  final part = episodes.indexWhere(containsPart);
+  return part < 0 ? parent : part;
+}
+
 typedef _VideoUrlQueryKey = ({
   String bvid,
   int cid,
@@ -3334,7 +3349,7 @@ class VideoDetailController extends GetxController
         seasonCid: seasonCid,
         currentCid: cid.value,
       );
-      final index = episodes.indexWhere((e) => e.cid == targetCid);
+      final index = resolveDownloadPanelIndex(episodes, targetCid, cid.value);
 
       final intent = _autoPlayIntentGeneration;
       final route = ModalRoute.of(context);

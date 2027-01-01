@@ -38,6 +38,7 @@ import 'package:PiliMax/pages/video/introduction/ugc/widgets/triple_mixin.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_status.dart';
+import 'package:PiliMax/pilimax/forks/services/audio_session.dart';
 import 'package:PiliMax/services/service_locator.dart';
 import 'package:PiliMax/services/shutdown_timer_service.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
@@ -115,6 +116,29 @@ class AudioController extends GetxController
   Timer? _autoTailSkipCompletedTimer;
   int _autoTailSkipGeneration = 0;
   int _playIndexGeneration = 0;
+  int _focusRevision = 0;
+  bool _ducked = false;
+  late final _focus = AudioFocusClient(
+    revision: () => _focusRevision,
+    isPlaying: isPlaying,
+    pauseForInterruption: () => _pause(interrupted: true),
+    pause: onPause,
+    play: onPlay,
+    duck: (begin) async {
+      _ducked = begin;
+      await setVolumeCapped(player, _effectiveVolume);
+    },
+  );
+
+  double get _effectiveVolume {
+    final base = PlatformUtils.isDesktop
+        ? desktopVolume.value
+        : Pref.enableAppVolume
+        ? Pref.appVolume
+        : Pref.playerVolume / 100;
+    return _ducked ? base * 0.5 : base;
+  }
+
   int? _audioSwitchZeroPositionGuardGeneration;
   _AudioPlaybackIdentity? _consumedCompletedIdentity;
   int _heartDuration = 0;
@@ -190,14 +214,14 @@ class AudioController extends GetxController
       _lastVolume = null;
     }
     desktopVolume.value = volume;
-    setVolumeCapped(player, volume);
+    setVolumeCapped(player, _effectiveVolume);
   }
 
   void syncVolume([_]) {
     final volume = desktopVolume.value;
     PlPlayerController.instance
       ?..volume.value = volume
-      ..setVolumeCapped(player, volume);
+      ..setVolumeCapped(player, _effectiveVolume);
     GStorage.setting.put(SettingBoxKey.desktopVolume, volume.toPrecision(3));
   }
 
@@ -223,6 +247,7 @@ class AudioController extends GetxController
       } catch (_) {}
     }
 
+    audioSessionHandler?.attachAudio(_focus);
     _queryPlayList(isInit: true);
 
     final String? audioUrl = args['audioUrl'];
@@ -277,18 +302,34 @@ class AudioController extends GetxController
     return player?.state.playing ?? false;
   }
 
-  Future<void>? onPlay() {
+  Future<void> onPlay() async {
+    final current = player;
+    if (isClosed || current == null) return;
+    final revision = ++_focusRevision;
+    final accepted = await audioSessionHandler?.setAudioActive(_focus, true);
+    if (accepted == false ||
+        isClosed ||
+        revision != _focusRevision ||
+        !identical(current, player)) {
+      return;
+    }
     _cancelAutoTailSkipCompleted();
     if (player?.state.completed == true) {
       _resetHeartBeatProgress();
     }
-    return player?.play();
+    await current.play();
   }
 
-  Future<void>? onPause() {
+  Future<void> onPause() => _pause(interrupted: false);
+
+  Future<void> _pause({required bool interrupted}) async {
+    final revision = interrupted ? _focusRevision : ++_focusRevision;
     _cancelAutoTailSkipCompleted(clearConsumed: false);
     _unawaitedHeartBeat(_reportStatusHeartBeat(force: true));
-    return player?.pause();
+    await player?.pause();
+    if (!interrupted && !isClosed && revision == _focusRevision) {
+      await audioSessionHandler?.setAudioActive(_focus, false);
+    }
   }
 
   Future<void> onSeek(
@@ -524,6 +565,8 @@ class AudioController extends GetxController
     } else {
       _consumedCompletedIdentity = null;
     }
+    _focusRevision++;
+    unawaited(audioSessionHandler?.setAudioActive(_focus, false));
     _unawaitedHeartBeat(_reportCompletedHeartBeat());
     if (shutdownTimerService.isWaiting) {
       shutdownTimerService.handleWaiting();
@@ -956,12 +999,14 @@ class AudioController extends GetxController
   }
 
   Future<bool> _queryPlayUrl() async {
+    final generation = _playIndexGeneration;
     _querySponsorBlock();
     final res = await AudioGrpc.audioPlayUrl(
       itemType: itemType,
       oid: oid,
       subId: subId,
     );
+    if (isClosed || generation != _playIndexGeneration) return false;
     if (res case Success(:final response)) {
       _onPlay(response);
       return true;
@@ -1016,6 +1061,7 @@ class AudioController extends GetxController
     http_model.Volume? volume,
   }) async {
     final requestGeneration = _playIndexGeneration;
+    final focusRevision = _focusRevision;
     await _initPlayerIfNeeded();
     final currentPlayer = player;
     if (currentPlayer == null) return;
@@ -1044,17 +1090,14 @@ class AudioController extends GetxController
     if (!isCurrent()) return;
     await setVolumeCapped(
       currentPlayer,
-      PlatformUtils.isDesktop
-          ? desktopVolume.value
-          : Pref.enableAppVolume
-          ? Pref.appVolume
-          : Pref.playerVolume / 100,
+      _effectiveVolume,
       newSource: true,
     );
     if (!isCurrent()) return;
     // Start playback through the controller callback after opening. This keeps
     // the audio-service play path in sync with media replacement.
-    await onPlay();
+    if (focusRevision == _focusRevision) await onPlay();
+    if (!isCurrent()) return;
     _consumedCompletedIdentity = null;
     final stateDuration = _rawAudioDuration(currentPlayer);
     if (stateDuration > Duration.zero) {
@@ -1383,7 +1426,8 @@ class AudioController extends GetxController
           final nextIndex = parts.indexWhere((e) => e.subId == subId) + 1;
           if (nextIndex != 0 && nextIndex < parts.length) {
             _cancelAutoTailSkipCompleted(clearConsumed: false);
-            _playIndexGeneration++;
+            _focusRevision++;
+            final generation = ++_playIndexGeneration;
             _unawaitedHeartBeat(_reportStatusHeartBeat(force: true));
             final prevOid = oid;
             final prevSubId = this.subId;
@@ -1399,6 +1443,7 @@ class AudioController extends GetxController
             _start = progress > 0 ? Duration(seconds: progress) : null;
             _resetHeartBeatProgress();
             _queryPlayUrl().then((res) {
+              if (isClosed || generation != _playIndexGeneration) return;
               if (res) {
                 final currentItem = audioItem.value;
                 if (currentItem != null) {
@@ -1447,6 +1492,7 @@ class AudioController extends GetxController
     final prevStart = _start;
     final audioItem = playlist![index];
     final item = audioItem.item;
+    _focusRevision++;
     final generation = ++_playIndexGeneration;
     _cancelAutoTailSkipCompleted(clearConsumed: false);
     unawaited(() async {
@@ -1555,19 +1601,28 @@ class AudioController extends GetxController
   void onClose() {
     _audioSeekRevision++;
     _clearPendingAudioSeek();
-    shutdownTimerService
-      ..onPause = null
-      ..isPlaying = null
-      ..reset();
-    videoPlayerServiceHandler
-      ?..onPlay = null
-      ..onPause = null
-      ..onSeek = null
-      ..onSkipToNext = null
-      ..onSkipToPrevious = null
-      ..hasEpisodes = null
-      ..onVideoDetailDispose(hashCode.toString())
-      ..clearIfNeeded();
+    _focusRevision++;
+    _playIndexGeneration++;
+    unawaited(audioSessionHandler?.detachAudio(_focus));
+    if (shutdownTimerService.onPause == onPause) {
+      shutdownTimerService
+        ..onPause = null
+        ..isPlaying = null
+        ..reset();
+    }
+    final handler = videoPlayerServiceHandler;
+    if (handler != null && handler.onPlay == onPlay) {
+      handler
+        ..onPlay = null
+        ..onPause = null
+        ..isPlaying = null
+        ..onSeek = null
+        ..onSkipToNext = null
+        ..onSkipToPrevious = null
+        ..hasEpisodes = null
+        ..onVideoDetailDispose(hashCode.toString())
+        ..clearIfNeeded();
+    }
     _subscriptions?.forEach((e) => e.cancel());
     _subscriptions?.clear();
     _subscriptions = null;

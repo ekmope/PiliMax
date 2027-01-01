@@ -5,6 +5,26 @@ import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:audio_session/audio_session.dart';
 
+/// Only the currently bound independent player may receive system events.
+/// [revision] changes with every explicit play, pause or source change.
+class AudioFocusClient {
+  const AudioFocusClient({
+    required this.revision,
+    required this.isPlaying,
+    required this.pauseForInterruption,
+    required this.pause,
+    required this.play,
+    required this.duck,
+  });
+
+  final int Function() revision;
+  final bool Function() isPlaying;
+  final Future<void> Function() pauseForInterruption;
+  final Future<void> Function() pause;
+  final Future<void> Function() play;
+  final Future<void> Function(bool begin) duck;
+}
+
 class AudioSessionHandler {
   late AudioSession session;
   late final Future<void> _initialized;
@@ -26,15 +46,56 @@ class AudioSessionHandler {
     return run;
   }
 
+  AudioFocusClient? _audio;
+  ({int revision, Future<void> pause})? _interrupted;
+  bool _ducked = false;
+
+  void attachAudio(AudioFocusClient client) {
+    if (identical(_audio, client)) return;
+    _playInterrupted = false;
+    _interrupted = null;
+    _ducked = false;
+    _audio = client;
+  }
+
+  Future<void> detachAudio(AudioFocusClient client) async {
+    if (!identical(_audio, client)) return;
+    _audio = null;
+    _interrupted = null;
+    _ducked = false;
+    await _enqueue(() async {
+      await _initialized;
+      if (_audio == null &&
+          PlPlayerController.instance?.hasPlaybackIntent != true) {
+        await session.setActive(false);
+      }
+    });
+  }
+
+  Future<bool> setAudioActive(AudioFocusClient client, bool active) {
+    final revision = client.revision();
+    bool current() =>
+        identical(client, _audio) && client.revision() == revision;
+    if (current()) _interrupted = null;
+    return _enqueue(() async {
+      await _initialized;
+      if (!current()) return false;
+      final accepted = await session.setActive(active);
+      return accepted && current();
+    });
+  }
+
   Future<bool> setActive(bool active) {
     return _enqueue(() async {
       await _initialized;
+      // An old video route may finish disposing after audio has taken over.
+      if (_audio != null && !active) return true;
       return session.setActive(active);
     });
   }
 
-  AudioSessionHandler() {
-    _initialized = _initSession();
+  AudioSessionHandler({AudioSession? audioSession}) {
+    _initialized = _initSession(audioSession);
   }
 
   Future<void> _configureSession() async {
@@ -61,6 +122,7 @@ class AudioSessionHandler {
       final controller = PlPlayerController.instance;
       final shouldActivate =
           active ??
+          _audio?.isPlaying() ??
           (controller?.hasPlaybackIntent ?? false);
       await session.setActive(false);
       await _configureSession();
@@ -96,6 +158,7 @@ class AudioSessionHandler {
       final controller = PlPlayerController.instance;
       final shouldActivate =
           active ??
+          _audio?.isPlaying() ??
           (controller?.hasPlaybackIntent ?? false);
       await session.setActive(false);
       await _configureSession();
@@ -105,11 +168,61 @@ class AudioSessionHandler {
     });
   }
 
-  Future<void> _initSession() async {
-    session = await AudioSession.instance;
+  Future<void> _interruptAudio(
+    AudioFocusClient client,
+    AudioInterruptionEvent event,
+  ) async {
+    if (event.type == AudioInterruptionType.duck) {
+      if (_ducked == event.begin || (event.begin && !client.isPlaying())) {
+        return;
+      }
+      _ducked = event.begin;
+      await client.duck(event.begin);
+      return;
+    }
+    if (event.begin) {
+      if ((_interrupted?.revision == client.revision()) ||
+          !client.isPlaying()) {
+        return;
+      }
+      if (Platform.isIOS &&
+          mixWithOthers &&
+          event.type == AudioInterruptionType.pause) {
+        return;
+      }
+      if (Platform.isAndroid && event.type == AudioInterruptionType.unknown) {
+        // Permanent focus loss has no matching resume permission.
+        _interrupted = null;
+        await client.pause();
+        return;
+      }
+      final pending = (
+        revision: client.revision(),
+        pause: client.pauseForInterruption(),
+      );
+      _interrupted = pending;
+      await pending.pause;
+      return;
+    }
+    final pending = _interrupted;
+    if (pending == null) return;
+    await pending.pause;
+    if (!identical(client, _audio) || _interrupted != pending) return;
+    _interrupted = null;
+    if (client.revision() == pending.revision && !client.isPlaying()) {
+      await client.play();
+    }
+  }
+
+  Future<void> _initSession(AudioSession? provided) async {
+    session = provided ?? await AudioSession.instance;
     await _configureSession();
 
     session.interruptionEventStream.listen((event) {
+      if (_audio case final client?) {
+        unawaited(_interruptAudio(client, event));
+        return;
+      }
       final player = PlPlayerController.instance;
       if (event.begin) {
         if (player == null || !player.hasPlaybackIntent) return;
@@ -155,11 +268,14 @@ class AudioSessionHandler {
 
     // 耳机拔出暂停
     session.becomingNoisyEventStream.listen((_) {
-      PlPlayerController.pauseIfExists();
-      // final player = PlPlayerController.getInstance();
-      // if (player.playerStatus.playing) {
-      //   player.pause();
-      // }
+      _playInterrupted = false;
+      if (_audio case final client?) {
+        final wasInterrupted = _interrupted != null;
+        _interrupted = null;
+        if (client.isPlaying() || wasInterrupted) unawaited(client.pause());
+      } else {
+        unawaited(PlPlayerController.pauseIfExists());
+      }
     });
   }
 }

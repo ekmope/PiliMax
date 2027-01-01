@@ -1271,8 +1271,9 @@ class LiveRoomController extends GetxController {
           final player = plPlayerController;
           if (!enableFSSC ||
               player.isNativePip.value ||
-              (Platform.isAndroid && AndroidHelper.isPipMode))
+              (Platform.isAndroid && AndroidHelper.isPipMode)) {
             return;
+          }
           if (player.showDanmaku &&
               (player.isFullScreen.value || player.isDesktopPip)) {
             fsSC.value = item.copyWith(

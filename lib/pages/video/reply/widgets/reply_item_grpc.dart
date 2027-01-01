@@ -1332,7 +1332,7 @@ class ReplyItemGrpc extends StatelessWidget {
                 autoWrapReportDialog(
                   context,
                   ReportOptions.commentReport,
-                  mid: () => author.toInt(),
+                  mid: author.toInt,
                   onRemove: onDelete,
                   withContent: ReportOptions.withContentReply,
                   contentRequired: ReportOptions.contentRequiredReply,

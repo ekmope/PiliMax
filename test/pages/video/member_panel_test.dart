@@ -34,8 +34,6 @@ class FakeIntro implements UgcIntroController {
 class ExistingMember extends HorizontalMemberPageController {
   ExistingMember() : super(mid: 10, currAid: '666');
   @override
-  void onInit() {}
-  @override
   Future<void> getUserInfo() async {}
   @override
   Future<void> queryData([bool isRefresh = true]) async {}
@@ -69,9 +67,7 @@ void main() {
   setUp(() {
     Get.testMode = true;
   });
-  tearDown(() {
-    Get.reset();
-  });
+  tearDown(Get.reset);
   testWidgets(
     'reopening the panel and updating an existing page use the current author and aid',
     (tester) async {

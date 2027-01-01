@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:get/get.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/theme_utils.dart';
@@ -71,8 +70,9 @@ void main() {
     'a late exit never cancels the new room, including a return to the original room',
     (tester) async {
       final a = heart(), b = heart();
-      a.sync(roomId: 12, upId: 101, source: 1);
-      a.sync(roomId: 12, upId: 101, source: 1);
+      a
+        ..sync(roomId: 12, upId: 101, source: 1)
+        ..sync(roomId: 12, upId: 101, source: 1);
       await tester.pump(const Duration(seconds: 60));
       room = 15;
       b.sync(roomId: 15, upId: 102, source: 1);
@@ -103,9 +103,10 @@ void main() {
       final h = heart();
       void start() => h.sync(roomId: 12, upId: 101, source: source);
       Future<void> cycle() => tester.pump(const Duration(seconds: 61));
-      h.sync(roomId: 12, upId: null, source: source);
-      h.sync(roomId: 12, upId: 0, source: source);
-      h.sync(roomId: 12, upId: 101, source: null);
+      h
+        ..sync(roomId: 12, upId: null, source: source)
+        ..sync(roomId: 12, upId: 0, source: source)
+        ..sync(roomId: 12, upId: 101, source: null);
       expect(beats, isEmpty);
       start();
       playing = false;
@@ -144,8 +145,9 @@ void main() {
           ..scrollController = ScrollController();
         expect(c.enableFSSC, enabled);
         final p = c.plPlayerController;
-        p.showDanmaku = true;
-        p.isDesktopPip = false;
+        p
+          ..showDanmaku = true
+          ..isDesktopPip = false;
         p.isFullScreen.value = false;
         void publish(int id) {
           final t = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -174,12 +176,13 @@ void main() {
         expect(c.fsSC.value?.id, enabled ? 101 : null);
         publish(102);
         expect(c.fsSC.value?.id, enabled ? 102 : null);
-        if (enabled)
+        if (enabled) {
           expect(
             c.fsSC.value!.endTime -
                 DateTime.now().millisecondsSinceEpoch ~/ 1000,
             inInclusiveRange(9, 10),
           );
+        }
         c.fsSC.value = null;
         p.isFullScreen.value = false;
         publish(103);
@@ -204,8 +207,9 @@ void main() {
           101,
           100,
         ]);
-        p.isDesktopPip = false;
-        p.showDanmaku = true;
+        p
+          ..isDesktopPip = false
+          ..showDanmaku = true;
         c.onClose();
       },
     );

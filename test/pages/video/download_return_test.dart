@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:PiliMax/common/widgets/route_aware_mixin.dart';
 import 'package:PiliMax/models/common/video/video_type.dart';
 import 'package:PiliMax/models_new/video/video_detail/data.dart';
+import 'package:PiliMax/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliMax/models_new/video/video_detail/page.dart';
 import 'package:PiliMax/pages/download/view.dart';
 import 'package:PiliMax/pages/video/controller.dart';
@@ -20,34 +21,32 @@ import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
 
-class OfflineDB extends DownloadService {
+class OfflineDB extends GetxService implements DownloadService {
   @override
-  void onInit() {
-    waitForInitialization = Future.value();
-  }
+  Future<void> waitForInitialization = Future.value();
+  @override
+  final downloadList = <BiliDownloadEntryInfo>[];
+  @override
+  final waitDownloadQueue = RxList<BiliDownloadEntryInfo>();
+  @override
+  final flagNotifier = SetNotifier();
+  @override
+  final completedEntryNotifier = <ValueChanged<BiliDownloadEntryInfo>>{};
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
-class FolderDB extends DownloadCollectionService {
+class StaticIntro extends GetxController implements UgcIntroController {
   @override
-  void onInit() {
-    waitForInitialization = Future.value();
-  }
-}
-
-class StaticIntro extends UgcIntroController {
+  final videoDetail = VideoDetailData(
+    title: 'original',
+    aid: 123,
+    bvid: 'BVtest',
+    cid: 444,
+    pages: [Part(page: 1, part: 'part1', cid: 444, duration: 200)],
+  ).obs;
   @override
-  void onInit() {
-    videoDetail.value = VideoDetailData(
-      title: 'original',
-      aid: 123,
-      bvid: 'BVtest',
-      cid: 444,
-      pages: [Part(page: 1, part: 'part1', cid: 444, duration: 200)],
-    );
-  }
-
-  @override
-  void onClose() {}
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
 class Original extends VideoDetailController {
@@ -129,9 +128,10 @@ void main() {
       unawaited(nav.push(pageA));
       await tester.pumpAndSettle();
       routeObserver.subscribe(monitor, pageA);
-      Get.put<DownloadService>(OfflineDB());
-      Get.put<DownloadCollectionService>(FolderDB());
-      Get.put<UgcIntroController>(StaticIntro(), tag: ownerA.tag);
+      Get
+        ..put<DownloadService>(OfflineDB())
+        ..put<DownloadCollectionService>(DownloadCollectionService())
+        ..put<UgcIntroController>(StaticIntro(), tag: ownerA.tag);
       final a = Original()
         ..heroTag = ownerA.tag
         ..isFileSource = false
@@ -155,8 +155,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(monitor.popped, 1);
       expect(PlPlayerController.playOwner, ownerA);
-      monitor.popped = 0;
-      monitor.pushed = 0;
+      monitor
+        ..popped = 0
+        ..pushed = 0;
       final normal = a.onDownload(tester.element(find.text('A')));
       await tester.pumpAndSettle();
       expect(find.text('查看缓存'), findsOneWidget);
@@ -164,8 +165,9 @@ void main() {
       await tester.pumpAndSettle();
       await normal;
       expect(a.starts, 1);
-      a.starts = 0;
-      a.playedTime = const Duration(seconds: 42);
+      a
+        ..starts = 0
+        ..playedTime = const Duration(seconds: 42);
       final launch = a.onDownload(tester.element(find.text('A')));
       await tester.pumpAndSettle();
       expect(find.text('查看缓存'), findsOneWidget);
@@ -245,8 +247,9 @@ void main() {
       await roundTrip(() {});
       expect(a.starts, 0);
       for (final playing in [true, false]) {
-        a.starts = 0;
-        a.ownsSource = true;
+        a
+          ..starts = 0
+          ..ownsSource = true;
         a.plPlayerController.playerStatus.value = playing
             ? PlayerStatus.playing
             : PlayerStatus.paused;

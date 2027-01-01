@@ -41,7 +41,7 @@ Map<String, int> replyRouteArguments({
   int? rootRpId,
   int? secondRpId,
 }) => {
-  if (rpid != null) 'rpid': rpid,
-  if (rootRpId != null) rootRpIdKey: rootRpId,
-  if (secondRpId != null) secondRpIdKey: secondRpId,
+  'rpid': ?rpid,
+  rootRpIdKey: ?rootRpId,
+  secondRpIdKey: ?secondRpId,
 };

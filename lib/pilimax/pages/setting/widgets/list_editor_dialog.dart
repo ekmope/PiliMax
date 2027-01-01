@@ -96,9 +96,7 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
     return [...values, if (pending.isNotEmpty) pending];
   }
 
-  void _onChanged(String _) => setState(() {
-    _validate();
-  });
+  void _onChanged(String _) => setState(_validate);
 
   void _addItem() {
     final value = _addController.text.trim();
@@ -115,9 +113,7 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
   void _removeItem(int index) {
     final removed = _controllers.removeAt(index);
     _matches?.remove(removed);
-    setState(() {
-      _validate();
-    });
+    setState(_validate);
     WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
   }
 

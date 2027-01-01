@@ -65,6 +65,7 @@ abstract final class LivePacketParser {
           errorOffset: offset,
         );
 
+    if (data.isEmpty) return malformed(LivePacketParseError.truncatedHeader);
     while (offset < data.length) {
       final remaining = data.length - offset;
       if (remaining < LivePacketHeader.wireSize) {

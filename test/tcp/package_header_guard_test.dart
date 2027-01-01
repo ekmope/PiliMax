@@ -46,7 +46,18 @@ void main() {
           LivePacketParseError.truncatedHeader,
           reason: 'len=$len',
         );
+        expect(result.errorOffset, 0);
+        expect(result.packets, isEmpty);
       }
+    });
+
+    test('保留截断前的有效帧和错误位置', () {
+      final result = LivePacketParser.parse(
+        Uint8List.fromList([...headerBytes(), 1, 2, 3]),
+      );
+      expect(result.error, LivePacketParseError.truncatedHeader);
+      expect(result.packets.single.body, isEmpty);
+      expect(result.errorOffset, LivePacketHeader.wireSize);
     });
 
     test('headerSize < 16 返回错误', () {

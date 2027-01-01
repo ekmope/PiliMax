@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:PiliMax/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliMax/pages/danmaku/controller.dart';
 import 'package:PiliMax/pages/danmaku/danmaku_model.dart';
+import 'package:PiliMax/pages/danmaku/viewport.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_status.dart';
 import 'package:PiliMax/plugin/pl_player/utils/danmaku_options.dart';
@@ -249,7 +250,7 @@ class _PlDanmakuState extends State<PlDanmaku> {
             ? playerController.danmakuOpacity.value
             : 0,
         duration: const Duration(milliseconds: 100),
-        child: DanmakuScreen<DanmakuExtra>(
+        child: DanmakuViewport<DanmakuExtra>(
           createdController: (e) {
             if (kDebugMode) {
               debugPrint(

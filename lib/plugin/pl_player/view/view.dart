@@ -38,6 +38,7 @@ import 'package:PiliMax/models_new/video/video_detail/episode.dart'
     show ShowEpisodes;
 import 'package:PiliMax/pages/common/common_intro_controller.dart';
 import 'package:PiliMax/pages/danmaku/danmaku_model.dart';
+import 'package:PiliMax/pages/danmaku/viewport.dart';
 import 'package:PiliMax/pages/live_room/widgets/bottom_control.dart'
     as live_bottom;
 import 'package:PiliMax/pages/video/controller.dart';
@@ -1362,8 +1363,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   void _onTapDown(TapDownDetails details) {
     final ctr = plPlayerController.danmakuController;
     if (ctr != null) {
-      final pos = details.localPosition;
-      final res = ctr.findSingleDanmaku(pos);
+      final pos = details.localPosition.translate(0, -DanmakuViewport.topInset);
+      final res = pos.dy < 0 ? null : ctr.findSingleDanmaku(pos);
       if (res != null) {
         final (dy, item) = res;
         if (item != _suspendedDm) {
@@ -1373,7 +1374,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             return;
           }
           _suspendedDm = item..suspend = true;
-          this.dy = dy;
+          this.dy = dy + DanmakuViewport.topInset;
         }
       } else {
         _suspendedDm?.suspend = false;
@@ -1750,7 +1751,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         _videoWidget,
         if (widget.danmuWidget case final danmaku?)
           Positioned.fill(
-            top: 4,
+            top: DanmakuViewport.topInset,
             child: ClipRect(child: danmaku),
           ),
         Positioned.fill(

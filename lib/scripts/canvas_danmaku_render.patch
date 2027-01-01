@@ -1,0 +1,42 @@
+diff --git a/lib/base_danmaku_painter.dart b/lib/base_danmaku_painter.dart
+--- a/lib/base_danmaku_painter.dart
++++ b/lib/base_danmaku_painter.dart
+@@ -12,5 +12,5 @@
+   final int tick;
+
+-  static final Paint _paint = Paint();
++  static final Paint _paint = Paint()..filterQuality = FilterQuality.low;
+
+   const BaseDanmakuPainter({
+diff --git a/lib/danmaku_screen.dart b/lib/danmaku_screen.dart
+--- a/lib/danmaku_screen.dart
++++ b/lib/danmaku_screen.dart
+@@ -172,4 +172,5 @@
+     bool scroll = false,
+   }) {
++    if (_trackCount <= 0 || _viewWidth <= 0) return false;
+     bool added = false;
+
+@@ -492,5 +493,11 @@
+     /// 为字幕留出余量
+     if (_option.safeArea && _option.area == 1.0) {
+-      newTrackCount--;
++      newTrackCount = max(0, newTrackCount - 1);
++    }
++    for (var i = newTrackCount; i < _trackCount; i++) {
++      _staticDanmakuItems[i]?.dispose();
++      for (final item in _scrollDanmakuItems[i]) {
++        item.dispose();
++      }
+     }
+     if (newTrackCount != _trackCount) {
+diff --git a/lib/special_danmaku_painter.dart b/lib/special_danmaku_painter.dart
+--- a/lib/special_danmaku_painter.dart
++++ b/lib/special_danmaku_painter.dart
+@@ -23,5 +23,5 @@
+   });
+
+-  static final _paint = Paint();
++  static final _paint = Paint()..filterQuality = FilterQuality.low;
+
+   void paintDanmaku(ui.Canvas canvas, ui.Size size, DanmakuItem item) {

@@ -18,6 +18,7 @@ import 'package:PiliMax/models/common/live/live_contribution_rank_type.dart';
 import 'package:PiliMax/models_new/live/live_room_info_h5/data.dart';
 import 'package:PiliMax/models_new/live/live_superchat/item.dart';
 import 'package:PiliMax/pages/danmaku/danmaku_model.dart';
+import 'package:PiliMax/pages/danmaku/viewport.dart';
 import 'package:PiliMax/pages/live_room/contribution_rank/controller.dart';
 import 'package:PiliMax/pages/live_room/contribution_rank/view.dart';
 import 'package:PiliMax/pages/live_room/controller.dart';
@@ -56,7 +57,6 @@ import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/utils/theme_utils.dart';
 import 'package:PiliMax/utils/utils.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
-import 'package:canvas_danmaku/danmaku_screen.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart' hide PageView;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -1556,7 +1556,7 @@ class _LiveDanmakuState extends State<LiveDanmaku> {
             ? plPlayerController.danmakuOpacity.value
             : 0,
         duration: const Duration(milliseconds: 100),
-        child: DanmakuScreen<DanmakuExtra>(
+        child: DanmakuViewport<DanmakuExtra>(
           createdController: (e) {
             widget.liveRoomController.danmakuController =
                 plPlayerController.danmakuController = e;

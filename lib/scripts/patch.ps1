@@ -74,6 +74,9 @@ $MediaKitSecondarySubtitlePatch = "lib/scripts/media_kit_secondary_subtitle.patc
 # lifecycle and Windows fullscreen restore fixes from the upstream video plugin.
 $MediaKitNativeRenderFixesPatch = "lib/scripts/media_kit_native_render_fixes.patch"
 
+# Keep the mask-region fork and adapt scaled rendering and small viewports.
+$CanvasDanmakuRenderPatch = "lib/scripts/canvas_danmaku_render.patch"
+
 # Export the nested scroll position type without replacing PiliMax's fork.
 $NestedScrollPositionAliasPatch = "lib/scripts/nested_scroll_position_alias.patch"
 
@@ -657,6 +660,12 @@ try {
     $MediaKitVideoPackage = $PackageConfig.packages |
         Where-Object { $_.name -eq "media_kit_video" } |
         Select-Object -First 1
+    $CanvasPackage = $PackageConfig.packages |
+        Where-Object { $_.name -eq "canvas_danmaku" } |
+        Select-Object -First 1
+    if ($null -eq $CanvasPackage) { throw "canvas_danmaku is missing from package_config.json" }
+    $CanvasRoot = ([System.Uri]$CanvasPackage.rootUri).LocalPath
+    if (-not (Test-Path $CanvasRoot)) { throw "canvas_danmaku directory is missing" }
     $NestedScrollPackage = $PackageConfig.packages |
         Where-Object { $_.name -eq "extended_nested_scroll_view" } |
         Select-Object -First 1
@@ -910,6 +919,11 @@ if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $GetxLifecycleP
     exit 1
 }
 if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $GetxPredictiveBackPatch) -Description "$GetxPredictiveBackPatch to get")) {
+    exit 1
+}
+
+Set-Location $CanvasRoot
+if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $CanvasDanmakuRenderPatch) -Description "$CanvasDanmakuRenderPatch to canvas_danmaku")) {
     exit 1
 }
 

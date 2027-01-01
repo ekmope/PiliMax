@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:PiliMax/common/skeleton/video_card_h.dart';
 import 'package:PiliMax/common/style.dart';
+import 'package:PiliMax/pilimax/common/widgets/video_card/video_card_h_layout_metrics.dart';
 import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
 import 'package:PiliMax/pilimax/forks/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliMax/common/widgets/video_popup_menu.dart';
@@ -26,7 +27,8 @@ HotVideoItemModel _makeVideoItem({
     'bvid': 'BV1test00001',
     'pic': '',
     'title': title,
-    'pubdate': DateTime.now()
+    'pubdate':
+        DateTime.now()
             .subtract(const Duration(hours: 3))
             .millisecondsSinceEpoch ~/
         1000,
@@ -63,106 +65,109 @@ void main() {
     }
   });
 
-  test('calcRelatedVideoColumns preserves thresholds and protects tall covers', () {
-    // 默认字号：600dp 进入双栏
-    expect(
-      calcRelatedVideoColumns(
-        width: 0,
-        smallCardWidth: 240,
-        textScale: 1.0,
-        mainAxisExtent: 110,
-      ),
-      1,
-    );
-    expect(
-      calcRelatedVideoColumns(
-        width: 599,
-        smallCardWidth: 240,
-        textScale: 1.0,
-        mainAxisExtent: 110,
-      ),
-      1,
-    );
-    expect(
-      calcRelatedVideoColumns(
-        width: 600,
-        smallCardWidth: 240,
-        textScale: 1.0,
-        mainAxisExtent: 110,
-      ),
-      2,
-    );
-    expect(
-      calcRelatedVideoColumns(
-        width: 601,
-        smallCardWidth: 240,
-        textScale: 1.0,
-        mainAxisExtent: 110,
-      ),
-      2,
-    );
+  test(
+    'calcRelatedVideoColumns preserves thresholds and protects tall covers',
+    () {
+      // 默认字号：600dp 进入双栏
+      expect(
+        calcRelatedVideoColumns(
+          width: 0,
+          smallCardWidth: 240,
+          textScale: 1.0,
+          mainAxisExtent: 110,
+        ),
+        1,
+      );
+      expect(
+        calcRelatedVideoColumns(
+          width: 599,
+          smallCardWidth: 240,
+          textScale: 1.0,
+          mainAxisExtent: 110,
+        ),
+        1,
+      );
+      expect(
+        calcRelatedVideoColumns(
+          width: 600,
+          smallCardWidth: 240,
+          textScale: 1.0,
+          mainAxisExtent: 110,
+        ),
+        2,
+      );
+      expect(
+        calcRelatedVideoColumns(
+          width: 601,
+          smallCardWidth: 240,
+          textScale: 1.0,
+          mainAxisExtent: 110,
+        ),
+        2,
+      );
 
-    // 1.5x 正常字体：维持 900dp 双栏门槛
-    expect(
-      calcRelatedVideoColumns(
-        width: 899,
-        smallCardWidth: 240,
-        textScale: 1.5,
-        mainAxisExtent: 123,
-      ),
-      1,
-    );
-    expect(
-      calcRelatedVideoColumns(
-        width: 900,
-        smallCardWidth: 240,
-        textScale: 1.5,
-        mainAxisExtent: 123,
-      ),
-      2,
-    );
+      // 1.5x 正常字体：维持 900dp 双栏门槛
+      expect(
+        calcRelatedVideoColumns(
+          width: 899,
+          smallCardWidth: 240,
+          textScale: 1.5,
+          mainAxisExtent: 123,
+        ),
+        1,
+      );
+      expect(
+        calcRelatedVideoColumns(
+          width: 900,
+          smallCardWidth: 240,
+          textScale: 1.5,
+          mainAxisExtent: 123,
+        ),
+        2,
+      );
 
-    // 三列门槛与自定义列宽偏好
-    expect(
-      calcRelatedVideoColumns(
-        width: 961,
-        smallCardWidth: 240,
-        textScale: 1.0,
-        mainAxisExtent: 110,
-      ),
-      3,
-    );
-    expect(
-      calcRelatedVideoColumns(
-        width: 750,
-        smallCardWidth: 400,
-        textScale: 1.0,
-        mainAxisExtent: 110,
-      ),
-      1,
-    );
+      // 三列门槛与自定义列宽偏好
+      expect(
+        calcRelatedVideoColumns(
+          width: 961,
+          smallCardWidth: 240,
+          textScale: 1.0,
+          mainAxisExtent: 110,
+        ),
+        3,
+      );
+      expect(
+        calcRelatedVideoColumns(
+          width: 750,
+          smallCardWidth: 400,
+          textScale: 1.0,
+          mainAxisExtent: 110,
+        ),
+        1,
+      );
 
-    // 异常高字体把封面拉大时，同步抬高单卡最小宽度以防封面挤干文字区
-    // coverWidth = (190 - 10) * 1.6 = 288, minCardWidth = 288 + 34 + 106 * 1.5 = 481 -> 双栏需 >= 962
-    expect(
-      calcRelatedVideoColumns(
-        width: 960,
-        smallCardWidth: 240,
-        textScale: 1.5,
-        mainAxisExtent: 190,
-      ),
-      1,
-    );
-    expect(
-      calcRelatedVideoColumns(
-        width: 962,
-        smallCardWidth: 240,
-        textScale: 1.5,
-        mainAxisExtent: 190,
-      ),
-      2,
-    );
-  });
+      // 异常高字体把封面拉大时，同步抬高单卡最小宽度以防封面挤干文字区
+      // coverWidth = (190 - 10) * 1.6 = 288, minCardWidth = 288 + 34 + 106 * 1.5 = 481 -> 双栏需 >= 962
+      expect(
+        calcRelatedVideoColumns(
+          width: 960,
+          smallCardWidth: 240,
+          textScale: 1.5,
+          mainAxisExtent: 190,
+        ),
+        1,
+      );
+      expect(
+        calcRelatedVideoColumns(
+          width: 962,
+          smallCardWidth: 240,
+          textScale: 1.5,
+          mainAxisExtent: 190,
+        ),
+        2,
+      );
+    },
+  );
 
   testWidgets('adaptive VideoCardH aligns cover and metadata across text scales', (
     tester,
@@ -171,7 +176,9 @@ void main() {
     final measuredExtents = <double, double>{};
 
     for (final scale in [0.85, 1.0, 1.2, 1.4, 1.6, 2.0]) {
-      final widths = scale <= 1.6 ? [280.0, 420.0, 600.0] : [360.0, 420.0, 600.0];
+      final widths = scale <= 1.6
+          ? [280.0, 420.0, 600.0]
+          : [360.0, 420.0, 600.0];
       for (final cardWidth in widths) {
         late double extent;
 
@@ -213,14 +220,27 @@ void main() {
 
         measuredExtents[scale] = extent;
 
-        final coverFinder = find.byType(AspectRatio);
+        final coverFinder = find.byType(NetworkImgLayer);
         expect(coverFinder, findsOneWidget);
         final coverRect = tester.getRect(coverFinder);
-        expect(
-          coverRect.height,
-          closeTo(extent - 10, 0.5),
-          reason: 'cover height should fill card content height (scale=$scale)',
-        );
+        final card = tester.getRect(find.byType(VideoCardH));
+        final contentBottom = card.bottom - 5;
+        expect(coverRect.left, closeTo(card.left + 12, 0.01));
+        expect(coverRect.top, closeTo(card.top + 5, 0.01));
+        expect(coverRect.bottom, lessThanOrEqualTo(contentBottom + .01));
+        // Use the entire height unless the cover would crowd out the text.
+        if (coverRect.bottom < contentBottom - .01) {
+          final roomForText = card.right - 12 - (coverRect.right + 10);
+          expect(
+            roomForText,
+            closeTo(cardWidth == 280 ? 86 : (cardWidth - 34) / 3, .01),
+          );
+        } else {
+          expect(coverRect.height, closeTo(extent - 10, 0.5));
+        }
+        if (scale <= 1 || cardWidth == 280) {
+          expect(coverRect.size, const Size(160, 100));
+        }
         expect(
           coverRect.width / coverRect.height,
           closeTo(Style.aspectRatio, 0.01),
@@ -230,6 +250,8 @@ void main() {
         final titleFinder = find.text(item.title);
         expect(titleFinder, findsOneWidget);
         final titleRect = tester.getRect(titleFinder);
+        expect(titleRect.left, closeTo(coverRect.right + 10, .01));
+        expect(titleRect.right, lessThanOrEqualTo(card.right - 12 + .01));
         expect(
           titleRect.top,
           greaterThanOrEqualTo(coverRect.top - 0.5),
@@ -245,44 +267,52 @@ void main() {
         expect(
           lineTops.length,
           2,
-          reason: 'long title must render 2 lines without clipping (scale=$scale width=$cardWidth)',
+          reason:
+              'long title must render 2 lines without clipping (scale=$scale width=$cardWidth)',
         );
         expect(
           titleBoxes.last.bottom,
           lessThanOrEqualTo(titleParagraph.size.height + 0.5),
-          reason: 'second title line must fit inside expanded box (scale=$scale width=$cardWidth)',
+          reason:
+              'second title line must fit inside expanded box (scale=$scale width=$cardWidth)',
         );
 
         final ownerFinder = find.textContaining(item.owner.name!);
         expect(ownerFinder, findsOneWidget);
         final ownerRect = tester.getRect(ownerFinder);
         expect(
+          ownerRect.top,
+          greaterThanOrEqualTo(titleRect.top + titleBoxes.last.bottom - .5),
+        );
+        expect(ownerRect.width, greaterThanOrEqualTo(40));
+        expect(
           ownerRect.bottom,
-          lessThanOrEqualTo(coverRect.bottom + 0.5),
-          reason: 'UP name must not drop below cover bottom (scale=$scale)',
+          lessThanOrEqualTo(contentBottom + 0.5),
+          reason: 'UP name must fit inside the content (scale=$scale)',
         );
 
         final menuRect = tester.getRect(find.byType(VideoPopupMenu));
         expect(
           ownerRect.right,
           lessThanOrEqualTo(menuRect.left + 0.5),
-          reason: 'UP name must not overlap popup menu (scale=$scale width=$cardWidth)',
+          reason:
+              'UP name must not overlap popup menu (scale=$scale width=$cardWidth)',
         );
 
         final playFinder = find.text('2.1万');
-        if (playFinder.evaluate().isNotEmpty) {
-          final playRect = tester.getRect(playFinder);
-          expect(
-            playRect.bottom,
-            lessThanOrEqualTo(coverRect.bottom + 0.5),
-            reason: 'play count must not drop below cover bottom (scale=$scale)',
-          );
-          expect(
-            playRect.right,
-            lessThanOrEqualTo(menuRect.left + 0.5),
-            reason: 'play count must not overlap popup menu (scale=$scale width=$cardWidth)',
-          );
-        }
+        expect(playFinder, findsOneWidget);
+        final playRect = tester.getRect(playFinder);
+        expect(
+          playRect.bottom,
+          lessThanOrEqualTo(contentBottom + 0.5),
+          reason: 'play count must fit inside the content (scale=$scale)',
+        );
+        expect(
+          playRect.right,
+          lessThanOrEqualTo(menuRect.left + 0.5),
+          reason:
+              'play count must not overlap popup menu (scale=$scale width=$cardWidth)',
+        );
       }
     }
 
@@ -295,135 +325,188 @@ void main() {
     expect(measuredExtents[2.0]!, greaterThanOrEqualTo(measuredExtents[1.6]!));
   });
 
-  testWidgets('lineHeightScaleFactorOverride keeps 2-line title unclipped and aligned', (
-    tester,
-  ) async {
-    final item = _makeVideoItem();
-    late double baseExtent;
-    late double overriddenExtent;
+  testWidgets(
+    'lineHeightScaleFactorOverride keeps 2-line title unclipped and aligned',
+    (
+      tester,
+    ) async {
+      final item = _makeVideoItem();
+      late double baseExtent;
+      late double overriddenExtent;
 
-    Future<void> pumpCard({
-      required double width,
-      double? lineHeightOverride,
-      required void Function(double) onExtent,
-    }) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(useMaterial3: true),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(1.6))
-                .applyTextStyleOverrides(
-                  lineHeightScaleFactorOverride: lineHeightOverride,
-                  letterSpacingOverride: null,
-                  wordSpacingOverride: null,
-                  paragraphSpacingOverride: null,
-                ),
-            child: child!,
-          ),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) {
-                final extent = measureRelatedVideoMainAxisExtent(context);
-                onExtent(extent);
-                return Align(
-                  alignment: Alignment.topLeft,
-                  child: SizedBox(
-                    width: width,
-                    height: extent,
-                    child: VideoCardH(
-                      videoItem: item,
-                      adaptive: true,
+      Future<void> pumpCard({
+        required double width,
+        double? lineHeightOverride,
+        required void Function(double) onExtent,
+      }) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(useMaterial3: true),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.6))
+                  .applyTextStyleOverrides(
+                    lineHeightScaleFactorOverride: lineHeightOverride,
+                    letterSpacingOverride: null,
+                    wordSpacingOverride: null,
+                    paragraphSpacingOverride: null,
+                  ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  final extent = measureRelatedVideoMainAxisExtent(context);
+                  onExtent(extent);
+                  return Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: width,
+                      height: extent,
+                      child: VideoCardH(
+                        videoItem: item,
+                        adaptive: true,
+                      ),
                     ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      }
+
+      await pumpCard(width: 420, onExtent: (v) => baseExtent = v);
+      expect(tester.takeException(), isNull);
+
+      for (final width in [420.0, 600.0]) {
+        await pumpCard(
+          width: width,
+          lineHeightOverride: 1.8,
+          onExtent: (v) => overriddenExtent = v,
+        );
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'lineHeightOverride=1.8 width=$width should not overflow',
+        );
+        expect(overriddenExtent, greaterThan(baseExtent));
+
+        final coverRect = tester.getRect(find.byType(NetworkImgLayer));
+        expect(coverRect.height, closeTo(overriddenExtent - 10, 0.5));
+
+        final titleFinder = find.text(item.title);
+        final titleParagraph = tester.renderObject<RenderParagraph>(
+          titleFinder,
+        );
+        final titleBoxes = titleParagraph.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: item.title.length),
+        );
+        expect(
+          titleBoxes.map((b) => b.top.round()).toSet().length,
+          2,
+          reason:
+              'title must still render 2 lines under lineHeightOverride=1.8',
+        );
+        expect(
+          titleBoxes.last.bottom,
+          lessThanOrEqualTo(titleParagraph.size.height + 0.5),
+        );
+
+        final ownerRect = tester.getRect(find.textContaining(item.owner.name!));
+        expect(ownerRect.bottom, lessThanOrEqualTo(coverRect.bottom + 0.5));
+        final playRect = tester.getRect(find.text('2.1万'));
+        expect(playRect.bottom, lessThanOrEqualTo(coverRect.bottom + 0.5));
+      }
+    },
+  );
+
+  testWidgets(
+    'VideoCardHSkeleton matches cover height without overflow in narrow widths',
+    (
+      tester,
+    ) async {
+      for (final width in [180.0, 220.0, 280.0, 300.0, 420.0]) {
+        late double extent;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(useMaterial3: true),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(1.6),
+              ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  extent = measureRelatedVideoMainAxisExtent(context);
+                  return Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: width,
+                      height: extent,
+                      child: const VideoCardHSkeleton(),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'skeleton width=$width at 1.6x should not overflow',
+        );
+        final placeholder = find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).borderRadius ==
+                  VideoCardHLayoutMetrics.thumbnailBorderRadius,
+        );
+        final coverRect = tester.getRect(placeholder);
+        expect(coverRect.left, 12);
+        expect(coverRect.top, 5);
+        expect(coverRect.bottom, lessThanOrEqualTo(extent - 5 + .01));
+        expect(coverRect.width / coverRect.height, closeTo(1.6, .01));
+        expect(coverRect.right, lessThanOrEqualTo(width - 12 - 10 - 86 + .01));
+        if (width >= 420) expect(coverRect.height, closeTo(extent - 10, .5));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(useMaterial3: true),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.6)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: width,
+                  height: extent,
+                  child: VideoCardH(
+                    videoItem: _makeVideoItem(),
+                    adaptive: true,
                   ),
-                );
-              },
+                ),
+              ),
             ),
           ),
-        ),
-      );
-    }
-
-    await pumpCard(width: 420, onExtent: (v) => baseExtent = v);
-    expect(tester.takeException(), isNull);
-
-    for (final width in [420.0, 600.0]) {
-      await pumpCard(
-        width: width,
-        lineHeightOverride: 1.8,
-        onExtent: (v) => overriddenExtent = v,
-      );
-      expect(
-        tester.takeException(),
-        isNull,
-        reason: 'lineHeightOverride=1.8 width=$width should not overflow',
-      );
-      expect(overriddenExtent, greaterThan(baseExtent));
-
-      final coverRect = tester.getRect(find.byType(AspectRatio));
-      expect(coverRect.height, closeTo(overriddenExtent - 10, 0.5));
-
-      final titleFinder = find.text(item.title);
-      final titleParagraph = tester.renderObject<RenderParagraph>(titleFinder);
-      final titleBoxes = titleParagraph.getBoxesForSelection(
-        TextSelection(baseOffset: 0, extentOffset: item.title.length),
-      );
-      expect(
-        titleBoxes.map((b) => b.top.round()).toSet().length,
-        2,
-        reason: 'title must still render 2 lines under lineHeightOverride=1.8',
-      );
-      expect(
-        titleBoxes.last.bottom,
-        lessThanOrEqualTo(titleParagraph.size.height + 0.5),
-      );
-
-      final ownerRect = tester.getRect(find.textContaining(item.owner.name!));
-      expect(ownerRect.bottom, lessThanOrEqualTo(coverRect.bottom + 0.5));
-      final playRect = tester.getRect(find.text('2.1万'));
-      expect(playRect.bottom, lessThanOrEqualTo(coverRect.bottom + 0.5));
-    }
-  });
-
-  testWidgets('VideoCardHSkeleton matches cover height without overflow in narrow widths', (
-    tester,
-  ) async {
-    for (final width in [280.0, 300.0, 420.0]) {
-      late double extent;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(useMaterial3: true),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: const TextScaler.linear(1.6),
-            ),
-            child: child!,
-          ),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) {
-                extent = measureRelatedVideoMainAxisExtent(context);
-                return Align(
-                  alignment: Alignment.topLeft,
-                  child: SizedBox(
-                    width: width,
-                    height: extent,
-                    child: const VideoCardHSkeleton(),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      );
-
-      expect(
-        tester.takeException(),
-        isNull,
-        reason: 'skeleton width=$width at 1.6x should not overflow',
-      );
-      final coverRect = tester.getRect(find.byType(AspectRatio));
-      expect(coverRect.height, closeTo(extent - 10, 0.5));
-    }
-  });
+        );
+        expect(tester.takeException(), isNull);
+        final image = tester.getRect(find.byType(NetworkImgLayer));
+        expect(image, coverRect);
+        final owner = tester.getRect(find.textContaining('测试UP主名称'));
+        final menu = tester.getRect(find.byType(VideoPopupMenu));
+        expect(owner.left, closeTo(image.right + 10, .01));
+        expect(owner.width, greaterThanOrEqualTo(40));
+        expect(owner.right, lessThanOrEqualTo(menu.left));
+        expect(owner.bottom, lessThanOrEqualTo(extent - 5 + .01));
+      }
+    },
+  );
 }

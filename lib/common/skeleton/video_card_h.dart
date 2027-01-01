@@ -11,47 +11,34 @@ class VideoCardHSkeleton extends StatelessWidget {
     return Skeleton(
       child: SizedBox(
         height: VideoCardHLayoutMetrics.itemHeight,
-        child: Padding(
-          padding: VideoCardHLayoutMetrics.contentPadding,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: VideoCardHLayoutMetrics.thumbnailWidth,
-                height: VideoCardHLayoutMetrics.thumbnailHeight,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
+        child: VideoCardHRow(
+          cover: DecoratedBox(
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: VideoCardHLayoutMetrics.thumbnailBorderRadius,
+            ),
+          ),
+          details: (_) => Padding(
+            padding: const .fromLTRB(0, 4, 6, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: Container(
                     color: color,
-                    borderRadius: VideoCardHLayoutMetrics.thumbnailBorderRadius,
+                    width: 40,
+                    height: 13,
                   ),
                 ),
-              ),
-              const SizedBox(width: VideoCardHLayoutMetrics.contentGap),
-              Expanded(
-                child: Padding(
-                  padding: const .fromLTRB(0, 4, 6, 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Flexible(
-                        child: Container(
-                          color: color,
-                          width: 40,
-                          height: 13,
-                        ),
-                      ),
-                      Flexible(
-                        child: Container(
-                          color: color,
-                          width: 40,
-                          height: 13,
-                        ),
-                      ),
-                    ],
+                Flexible(
+                  child: Container(
+                    color: color,
+                    width: 40,
+                    height: 13,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

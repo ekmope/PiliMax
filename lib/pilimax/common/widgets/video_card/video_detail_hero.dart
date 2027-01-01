@@ -1251,25 +1251,15 @@ class _VideoDetailSkeletonPainter extends CustomPainter {
         ) {
           const itemHeight = VideoDetailLayoutMetrics.relatedCardHeight;
           final itemContentTop = top + VideoCardHLayoutMetrics.verticalPadding;
-          final thumbnailWidth = math.min(
-            VideoCardHLayoutMetrics.thumbnailWidth,
-            math.max(
-              0.0,
-              rect.width - 2 * VideoCardHLayoutMetrics.horizontalPadding,
-            ),
-          );
-          final thumbnailHeight = math.min(
-            VideoCardHLayoutMetrics.thumbnailHeight,
-            math.max(
-              0.0,
-              itemHeight - 2 * VideoCardHLayoutMetrics.verticalPadding,
-            ),
+          final coverSize = VideoCardHLayoutMetrics.coverSize(
+            rect.width,
+            itemHeight,
           );
           final thumbnail = Rect.fromLTWH(
             rect.left + VideoCardHLayoutMetrics.horizontalPadding,
             itemContentTop,
-            thumbnailWidth,
-            thumbnailHeight,
+            coverSize.width,
+            coverSize.height,
           );
           canvas.drawRRect(
             RRect.fromRectAndRadius(
@@ -1287,7 +1277,7 @@ class _VideoDetailSkeletonPainter extends CustomPainter {
                 textLeft,
           );
           final textTop = itemContentTop + 4;
-          final textBottom = itemContentTop + thumbnailHeight - 4;
+          final textBottom = itemContentTop + coverSize.height - 4;
           final detailTop = math.max(textTop + 29, textBottom - 31);
           final statTop = math.max(detailTop + 18, textBottom - 13);
           _drawBar(
@@ -2121,25 +2111,12 @@ class _VideoDetailSkeletonPainter extends CustomPainter {
         break;
       }
       final tileLeft = column * tileWidth;
-      final contentWidth = math.max(0.0, tileWidth - 2 * padding);
-      final thumbnailWidth = math.min(
-        VideoCardHLayoutMetrics.thumbnailWidth,
-        math.max(
-          0.0,
-          contentWidth - VideoCardHLayoutMetrics.contentGap,
-        ),
-      );
-      final thumbnailHeight = math.min(
-        VideoCardHLayoutMetrics.thumbnailHeight,
-        thumbnailWidth /
-            (VideoCardHLayoutMetrics.thumbnailWidth /
-                VideoCardHLayoutMetrics.thumbnailHeight),
-      );
+      final cover = VideoCardHLayoutMetrics.coverSize(tileWidth, cardHeight);
       final thumbnailRect = Rect.fromLTWH(
         tileLeft + padding,
-        y + (cardHeight - thumbnailHeight) / 2,
-        thumbnailWidth,
-        thumbnailHeight,
+        y + VideoCardHLayoutMetrics.verticalPadding,
+        cover.width,
+        cover.height,
       );
       final thumbnailRRect = RRect.fromRectAndRadius(
         thumbnailRect,

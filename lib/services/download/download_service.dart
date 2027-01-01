@@ -21,7 +21,9 @@ import 'package:PiliMax/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliMax/models_new/video/video_detail/data.dart';
 import 'package:PiliMax/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliMax/models_new/video/video_detail/page.dart';
+import 'package:PiliMax/models_new/video/video_play_info/data.dart';
 import 'package:PiliMax/models_new/video/video_play_info/subtitle.dart';
+import 'package:PiliMax/pilimax/services/download/playback_files.dart';
 import 'package:PiliMax/pilimax/forks/services/download/download_manager.dart';
 import 'package:PiliMax/utils/cache_manager.dart';
 import 'package:PiliMax/utils/danmaku_utils.dart';
@@ -399,6 +401,7 @@ class DownloadService extends GetxService {
     );
     final currentTime = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final entry = BiliDownloadEntryInfo(
+      cachePlayInfo: Pref.cachePlayInfo,
       mediaType: 2,
       hasDashAudio: false,
       isCompleted: false,
@@ -473,6 +476,7 @@ class DownloadService extends GetxService {
       sortIndex: index,
     );
     final entry = BiliDownloadEntryInfo(
+      cachePlayInfo: Pref.cachePlayInfo,
       mediaType: 2,
       hasDashAudio: false,
       isCompleted: false,
@@ -530,6 +534,7 @@ class DownloadService extends GetxService {
     final preferQ = quality ?? VideoQuality.fromCode(Pref.defaultVideoQa);
     final currentTime = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final entry = BiliDownloadEntryInfo(
+      cachePlayInfo: Pref.cachePlayInfo,
       mediaType: 2,
       hasDashAudio: true,
       isCompleted: false,
@@ -803,86 +808,146 @@ class DownloadService extends GetxService {
     return danmaku.writeToBuffer();
   }
 
-  Future<void> _downloadSubtitles({
-    required BiliDownloadEntryInfo entry,
+  @protected
+  Future<LoadingState<PlayInfoData>> fetchCachePlayInfo(
+    BiliDownloadEntryInfo entry,
+  ) => VideoHttp.playInfo(
+    bvid: entry.bvid,
+    cid: entry.cid,
+    seasonId: entry.seasonId,
+    epId: entry.ep?.episodeId,
+  );
+
+  @protected
+  Future<List<Subtitle>?> fetchFallbackSubtitles(
+    BiliDownloadEntryInfo entry,
+  ) async {
+    if (Accounts.heartbeat.isLogin) return null;
+    final result = await DmGrpc.dmView(entry.avid, entry.cid);
+    return DmGrpc.dmViewToSubtitle(result.dataOrNull);
+  }
+
+  @protected
+  Future<String?> fetchVtt(Subtitle subtitle) async {
+    final url = subtitle.subtitleUrl;
+    if (url == null || url.isEmpty) return null;
+    return VideoHttp.getSubtitles(url);
+  }
+
+  Future<DownloadMetadataUpdateResult> updatePlayInfo(
+    BiliDownloadEntryInfo entry, {
+    bool Function()? cancelled,
+  }) => _updateCompletedMetadata(
+    entry,
+    () => _refreshPlayInfo(
+      entry,
+      current: () =>
+          cancelled?.call() != true && _canUpdateCompletedMetadata(entry),
+    ),
+  );
+
+  @protected
+  Future<void> cacheTaskPlayInfo(
+    BiliDownloadEntryInfo entry, {
+    required bool Function() current,
   }) async {
+    if (!entry.cachePlayInfo) return;
     try {
-      final cid = entry.pageData?.cid ?? entry.source?.cid;
-      if (cid == null) return;
-
-      final res = await VideoHttp.playInfo(
-        bvid: entry.bvid,
-        cid: cid,
-        seasonId: entry.seasonId,
-        epId: entry.ep?.episodeId,
+      await _refreshPlayInfo(
+        entry,
+        current: () => current() && _invalidatedMetadataEntries[entry] != true,
+        initial: true,
       );
-      List<Subtitle>? subtitleList;
-      if (res case Success(:final response)) {
-        subtitleList = response.subtitle?.subtitles;
-      } else {
-        return;
-      }
-      if ((subtitleList == null || subtitleList.isEmpty) &&
-          !Accounts.heartbeat.isLogin) {
-        final dmRes = await DmGrpc.dmView(entry.avid, cid);
-        if (dmRes case Success(:final response)) {
-          subtitleList = DmGrpc.dmViewToSubtitle(response);
-        }
-      }
-      if (subtitleList == null || subtitleList.isEmpty) return;
+    } catch (error, stack) {
+      // A caption service outage should never invalidate the media itself.
+      _reportHandledFailure('DownloadService.cachePlayInfo', error, stack);
+    }
+  }
 
-      final vttResults = await Future.wait(
-        subtitleList.map((sub) async {
-          if (sub.subtitleUrl?.isNotEmpty != true) return null;
-          try {
-            return await VideoHttp.getSubtitles(sub.subtitleUrl!);
-          } catch (_) {
-            return null;
-          }
-        }),
+  Future<DownloadMetadataUpdateResult> _refreshPlayInfo(
+    BiliDownloadEntryInfo entry, {
+    required bool Function() current,
+    bool initial = false,
+  }) async {
+    final account = Accounts.heartbeat;
+    final mid = account.mid;
+    bool valid() =>
+        current() &&
+        identical(Accounts.heartbeat, account) &&
+        account.mid == mid;
+    if (!valid()) return .removed;
+    final res = await fetchCachePlayInfo(entry);
+    if (!valid()) return .removed;
+    if (res is! Success<PlayInfoData>) return .failed;
+    final response = res.response;
+    final points = response.viewPoints;
+    DownloadPlaybackChapters? chapters;
+    if (points != null && points.isNotEmpty && points.first.type == 2) {
+      if (points.any(
+        (p) => p.to == null || (p.from ?? 0) < 0 || p.to! <= (p.from ?? 0),
+      )) {
+        return .failed;
+      }
+      chapters = DownloadPlaybackChapters(
+        fetchedAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        items: [
+          for (final item in points)
+            DownloadPlaybackChapter(
+              type: item.type,
+              fromMs: item.from == null ? null : item.from! * 1000,
+              toMs: item.to! * 1000,
+              content: item.content,
+              imgUrl: item.imgUrl,
+            ),
+        ],
       );
-
-      final subsDir = Directory(
-        path.join(entry.entryDirPath, PathUtils.subtitlesDirName),
-      );
-      if (!subsDir.existsSync()) {
-        await subsDir.create(recursive: true);
-      }
-
-      final successfulSubs = <Subtitle>[];
-      for (int i = 0; i < subtitleList.length; i++) {
-        final vtt = vttResults[i];
-        if (vtt == null) continue;
-        final sub = subtitleList[i];
-        try {
-          await File(
-            path.join(subsDir.path, PathUtils.subtitleVttName(sub.lan)),
-          ).writeAsString(vtt);
-          successfulSubs.add(sub);
-        } catch (_) {}
-      }
-      if (successfulSubs.isEmpty) return;
-
-      final indexJson = successfulSubs.map((sub) {
-        final lanDoc = sub.lanDoc ?? '';
-        return {
-          'lan': sub.lan,
-          'lan_doc': sub.isAi && lanDoc.endsWith('（AI）')
-              ? lanDoc.substring(0, lanDoc.length - '（AI）'.length)
-              : lanDoc,
-          'subtitle_url': sub.subtitleUrl ?? '',
-          'subtitle_url_v2': sub.subtitleUrlV2,
-          'type': sub.type ?? (sub.isAi ? 1 : 0),
-        };
-      }).toList();
-      await File(
-        path.join(subsDir.path, PathUtils.subtitleIndexName),
-      ).writeAsString(jsonEncode(indexJson));
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('_downloadSubtitles failed: $e');
+    }
+    final tracks = <Subtitle, String>{};
+    var subtitles = response.subtitle?.subtitles;
+    if (subtitles == null || subtitles.isEmpty) {
+      try {
+        subtitles = await fetchFallbackSubtitles(entry);
+      } catch (_) {
+        if (chapters == null) return .failed;
       }
     }
+    final allowPartial =
+        initial &&
+        !File(
+          path.join(
+            entry.entryDirPath,
+            PathUtils.subtitlesDirName,
+            PathUtils.subtitleIndexName,
+          ),
+        ).existsSync();
+    for (final sub in subtitles ?? const <Subtitle>[]) {
+      if (!valid()) return .removed;
+      String? text;
+      try {
+        text = await fetchVtt(sub);
+      } catch (_) {
+        if (!allowPartial) return .failed;
+      }
+      if (!DownloadPlaybackFiles.validVtt(text)) {
+        if (allowPartial) continue;
+        return .failed;
+      }
+      tracks[sub] = text!;
+    }
+    if (!valid()) return .removed;
+    if (tracks.isEmpty && chapters == null) return .unavailable;
+    return _lock.synchronized(() async {
+      if (!valid()) return DownloadMetadataUpdateResult.removed;
+      final written = await DownloadPlaybackFiles.replace(
+        root: entry.entryDirPath,
+        current: valid,
+        tracks: tracks,
+        chapters: chapters,
+      );
+      if (!written) return DownloadMetadataUpdateResult.removed;
+      if (!initial) flagNotifier.refresh();
+      return DownloadMetadataUpdateResult.updated;
+    });
   }
 
   Future<bool> _downloadCover({required BiliDownloadEntryInfo entry}) async {
@@ -908,46 +973,6 @@ class DownloadService extends GetxService {
       );
       return false;
     }
-  }
-
-  Future<DownloadPlaybackChapters?> _queryPlaybackChapters({
-    required BiliDownloadEntryInfo entry,
-    required int fetchedAt,
-  }) async {
-    try {
-      final res = await VideoHttp.playInfo(
-        bvid: entry.bvid,
-        cid: entry.cid,
-        seasonId: entry.seasonId,
-        epId: entry.ep?.episodeId,
-      );
-      if (res case Success(:final response)) {
-        final viewPoints = response.viewPoints;
-        if (viewPoints != null &&
-            viewPoints.isNotEmpty &&
-            viewPoints.first.type == 2) {
-          return DownloadPlaybackChapters(
-            fetchedAt: fetchedAt,
-            items: viewPoints
-                .map(
-                  (item) => DownloadPlaybackChapter(
-                    type: item.type,
-                    fromMs: item.from == null ? null : item.from! * 1000,
-                    toMs: item.to == null ? null : item.to! * 1000,
-                    content: item.content,
-                    imgUrl: item.imgUrl,
-                  ),
-                )
-                .toList(),
-          );
-        }
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('download playback chapters failed: $e');
-      }
-    }
-    return null;
   }
 
   Future<DownloadPlaybackSkipSegments?> _querySponsorBlockSegments({
@@ -992,34 +1017,32 @@ class DownloadService extends GetxService {
   }) async {
     try {
       final fetchedAt = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      final results = await Future.wait<Object?>([
-        _queryPlaybackChapters(entry: entry, fetchedAt: fetchedAt),
-        _querySponsorBlockSegments(entry: entry, fetchedAt: fetchedAt),
-      ]);
-      final meta = DownloadPlaybackMeta(
-        chapters: results[0] as DownloadPlaybackChapters?,
-        sponsorBlock: results[1] as DownloadPlaybackSkipSegments?,
-        clipInfo: clipInfoList?.isNotEmpty == true
-            ? DownloadPlaybackSkipSegments(
-                fetchedAt: fetchedAt,
-                items: clipInfoList!
-                    .map(DownloadPlaybackSkipSegment.fromSegmentItemModel)
-                    .toList(),
-              )
-            : null,
+      final sponsor = await _querySponsorBlockSegments(
+        entry: entry,
+        fetchedAt: fetchedAt,
       );
-      final playbackMetaFile = File(
+      if (sponsor == null && (clipInfoList == null || clipInfoList.isEmpty)) {
+        return;
+      }
+      final file = File(
         path.join(entry.entryDirPath, PathUtils.playbackMetaName),
       );
       await _lock.synchronized(() async {
         if (!isCurrent() || _invalidatedMetadataEntries[entry] == true) return;
-        if (meta.isEmpty) {
-          if (playbackMetaFile.existsSync()) {
-            await playbackMetaFile.tryDel();
-          }
-          return;
+        // A resumed job may already have chapters, even with caching now off.
+        final json = file.existsSync()
+            ? jsonDecode(await file.readAsString()) as Map<String, dynamic>
+            : <String, dynamic>{'version': 1};
+        if (sponsor != null) json['sponsor_block'] = sponsor.toJson();
+        if (clipInfoList != null && clipInfoList.isNotEmpty) {
+          json['clip_info'] = DownloadPlaybackSkipSegments(
+            fetchedAt: fetchedAt,
+            items: clipInfoList
+                .map(DownloadPlaybackSkipSegment.fromSegmentItemModel)
+                .toList(),
+          ).toJson();
         }
-        await playbackMetaFile.writeAsString(jsonEncode(meta.toJson()));
+        await file.writeAsString(jsonEncode(json));
       });
     } catch (e) {
       if (kDebugMode) {
@@ -1262,6 +1285,7 @@ class DownloadService extends GetxService {
       await Future.wait([
         mediaJsonFile.writeAsString(jsonEncode(mediaFileInfo.toJson())),
         _downloadCover(entry: entry),
+        cacheTaskPlayInfo(entry, current: () => _isCurrentTask(task)),
         _writePlaybackMeta(
           entry: entry,
           clipInfoList: downloadResult.clipInfoList,
@@ -1272,8 +1296,6 @@ class DownloadService extends GetxService {
       if (await _restoreInterruptedTaskStatus(task)) {
         return;
       }
-
-      unawaited(_downloadSubtitles(entry: entry));
 
       switch (mediaFileInfo) {
         case Type1 mediaFileInfo:

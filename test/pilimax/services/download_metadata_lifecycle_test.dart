@@ -9,6 +9,7 @@ import 'package:PiliMax/services/download/download_service.dart';
 import 'package:PiliMax/utils/path_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
+import 'download_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -19,7 +20,7 @@ void main() {
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('pilimax-metadata-');
     service = _ControlledDownloadService();
-    entry = _entry(directory.path);
+    entry = downloadFixture(directory.path);
     await Directory(entry.entryDirPath).create(recursive: true);
     await _writeEntry(entry);
     service.downloadList.add(entry);
@@ -38,7 +39,7 @@ void main() {
         removeList: true,
         refresh: false,
       );
-      final replacement = _entry(directory.path);
+      final replacement = downloadFixture(directory.path);
       await Directory(replacement.entryDirPath).create(recursive: true);
       await _writeEntry(replacement, marker: 'new generation');
       service.downloadList.add(replacement);
@@ -62,7 +63,7 @@ void main() {
       removeList: true,
       refresh: false,
     );
-    final replacement = _entry(directory.path);
+    final replacement = downloadFixture(directory.path);
     await Directory(replacement.entryDirPath).create(recursive: true);
     final file = File(
       path.join(replacement.entryDirPath, PathUtils.danmakuName),
@@ -130,7 +131,7 @@ void main() {
   );
 
   test('a stale delete callback cannot remove a replacement entry', () async {
-    final replacement = _entry(directory.path);
+    final replacement = downloadFixture(directory.path);
     service.downloadList
       ..remove(entry)
       ..add(replacement);
@@ -213,27 +214,3 @@ PlayUrlModel _playUrl() => PlayUrlModel()
     'target_i': -16,
     'target_tp': -1,
   });
-
-BiliDownloadEntryInfo _entry(String directory) =>
-    BiliDownloadEntryInfo(
-        isCompleted: true,
-        totalBytes: 100,
-        downloadedBytes: 100,
-        title: '视频',
-        cover: '',
-        typeTag: '80',
-        preferedVideoQuality: 80,
-        guessedTotalBytes: 100,
-        totalTimeMilli: 1000,
-        danmakuCount: 0,
-        avid: 1,
-        bvid: 'BV1',
-        ownerId: 42,
-        ownerName: 'UP',
-        autoFolderTitle: '我的合集',
-        autoFolderSourceKey: 'ugc-season:5',
-        autoFolderIndex: 7,
-        pageData: PageInfo(cid: 11, page: 1, hasAlias: false, tid: 0),
-      )
-      ..pageDirPath = path.join(directory, '1')
-      ..entryDirPath = path.join(directory, '1', 'c_11');

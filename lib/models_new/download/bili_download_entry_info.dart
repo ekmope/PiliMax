@@ -60,6 +60,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
   int mediaType;
   bool hasDashAudio;
   bool audioOnly;
+  final bool cachePlayInfo;
   int? audioQuality;
   String? audioQualityPithyDescription;
   bool isCompleted;
@@ -247,6 +248,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
     this.mediaType = 1,
     this.hasDashAudio = false,
     this.audioOnly = false,
+    this.cachePlayInfo = true,
     this.audioQuality,
     this.audioQualityPithyDescription,
     required this.isCompleted,
@@ -288,6 +290,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
         mediaType: json['media_type'] as int,
         hasDashAudio: json['has_dash_audio'] as bool,
         audioOnly: json['audio_only'] == true,
+        cachePlayInfo: json['cache_play_info'] != false,
         audioQuality: json['audio_quality'] as int?,
         audioQualityPithyDescription:
             json['audio_quality_pithy_description'] as String?,
@@ -340,6 +343,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
     'media_type': mediaType,
     'has_dash_audio': hasDashAudio,
     'audio_only': audioOnly,
+    'cache_play_info': cachePlayInfo,
     'audio_quality': ?audioQuality,
     'audio_quality_pithy_description': ?audioQualityPithyDescription,
     'is_completed': isCompleted,

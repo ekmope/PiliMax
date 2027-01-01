@@ -72,6 +72,12 @@ List<SettingsModel> get extraSettings => [
     onTap: _showDownloadTaskCountDialog,
   ),
   const SwitchModel(
+    title: '缓存字幕/分段',
+    subtitle: '仅影响新任务，已缓存的视频可单独更新',
+    leading: Icon(Icons.subtitles_outlined),
+    setKey: SettingBoxKey.cachePlayInfo,
+  ),
+  const SwitchModel(
     title: '禁止移动流量下载',
     leading: Icon(Icons.signal_cellular_off_outlined),
     setKey: SettingBoxKey.disableMobileDownload,

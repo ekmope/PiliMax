@@ -24,6 +24,8 @@ import 'package:PiliMax/utils/duration_utils.dart';
 import 'package:PiliMax/utils/extension/num_ext.dart';
 import 'package:PiliMax/utils/id_utils.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
+import 'package:PiliMax/pilimax/forks/utils/storage.dart';
+import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/utils/utils.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -188,6 +190,19 @@ class _DownloadPanelState extends State<DownloadPanel> {
                 ),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: '缓存字幕/分段',
+            isSelected: Pref.cachePlayInfo,
+            icon: const Icon(Icons.subtitles_off_outlined),
+            selectedIcon: const Icon(Icons.subtitles_outlined),
+            onPressed: () async {
+              await GStorage.setting.put(
+                SettingBoxKey.cachePlayInfo,
+                !Pref.cachePlayInfo,
+              );
+              if (mounted) setState(() {});
+            },
           ),
           IconButton(
             tooltip: '只缓存音频',

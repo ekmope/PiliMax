@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' show min;
 
 import 'package:PiliMax/build_config.dart';
+import 'package:PiliMax/pilimax/services/download/playback_files.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/pair.dart';
 import 'package:PiliMax/common/widgets/progress_bar/segment_progress_bar.dart';
@@ -2526,37 +2527,19 @@ class VideoDetailController extends GetxController
     // Local playback must not inherit mpv's secondary-sid from the last video.
     await setSecondarySubtitle(0);
     if (!isCurrentContext()) return;
-    final indexFile = File(
-      path.join(
-        entry.entryDirPath,
-        PathUtils.subtitlesDirName,
-        PathUtils.subtitleIndexName,
-      ),
-    );
-    if (!indexFile.existsSync()) return;
-
-    List<Subtitle> loaded;
+    final validSubs = <Subtitle>[];
     try {
-      final jsonList = (jsonDecode(await indexFile.readAsString()) as List)
-          .cast<Map<String, dynamic>>();
+      final loaded = await DownloadPlaybackFiles.readSubtitles(
+        entry.entryDirPath,
+      );
       if (!isCurrentContext()) return;
-      loaded = jsonList.map(Subtitle.fromJson).toList();
+      for (final track in loaded) {
+        vttSubtitles[validSubs.length] = (isData: false, id: track.file);
+        validSubs.add(track.subtitle);
+      }
     } catch (e) {
       if (kDebugMode) debugPrint('_loadFileSubtitles parse failed: $e');
       return;
-    }
-
-    final validSubs = <Subtitle>[];
-    for (final sub in loaded) {
-      final vttPath = path.join(
-        entry.entryDirPath,
-        PathUtils.subtitlesDirName,
-        PathUtils.subtitleVttName(sub.lan),
-      );
-      if (File(vttPath).existsSync()) {
-        vttSubtitles[validSubs.length] = (isData: false, id: vttPath);
-        validSubs.add(sub);
-      }
     }
     if (validSubs.isEmpty) return;
     if (!isCurrentContext()) return;

@@ -218,6 +218,7 @@ abstract final class SettingBoxKey {
       enableTwoFingerDoubleTapDm = 'enableTwoFingerDoubleTapDm',
       setSystemBrightness = 'setSystemBrightness',
       downloadTaskCount = 'downloadTaskCount',
+      cachePlayInfo = 'cachePlayInfo',
       enableAppVolume = 'enableAppVolume',
       appVolume = 'appVolume',
       enableVolumeBoost = 'enableVolumeBoost',

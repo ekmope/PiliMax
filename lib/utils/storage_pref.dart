@@ -105,6 +105,7 @@ abstract final class Pref {
         SettingBoxKey.disableAudioCDN: () => disableAudioCDN,
         SettingBoxKey.disableLikeMsg: () => disableLikeMsg,
         SettingBoxKey.disableMobileDownload: () => disableMobileDownload,
+        SettingBoxKey.cachePlayInfo: () => cachePlayInfo,
         SettingBoxKey.dynamicsShowAllFollowedUp: () =>
             dynamicsShowAllFollowedUp,
         SettingBoxKey.dynamicsCategoryTabBar: () => dynamicsCategoryTabBar,
@@ -1970,6 +1971,9 @@ abstract final class Pref {
 
   static bool get enableVolumeBoost =>
       _setting.get(SettingBoxKey.enableVolumeBoost, defaultValue: false);
+
+  static bool get cachePlayInfo =>
+      _setting.get(SettingBoxKey.cachePlayInfo, defaultValue: true);
 
   static int get downloadTaskCount {
     final value = _setting.get(

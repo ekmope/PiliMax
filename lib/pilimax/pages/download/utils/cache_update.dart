@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 enum _DownloadUpdateAction {
   danmaku('更新弹幕'),
+  playInfo('更新字幕/分段'),
   segments('更新空降片段'),
   volume('更新音量均衡'),
   season('更新合集信息');
@@ -68,6 +69,13 @@ Future<void> showDownloadUpdateMenu({
               const CircularProgressIndicator(),
               const SizedBox(height: 16),
               Text('${label(action)} ($current/${items.length})'),
+              TextButton(
+                onPressed: () {
+                  cancelled = true;
+                  SmartDialog.dismiss(status: SmartStatus.loading);
+                },
+                child: const Text('取消'),
+              ),
             ],
           ),
         ),
@@ -86,6 +94,11 @@ Future<void> showDownloadUpdateMenu({
             await downloadService.downloadDanmaku(entry: entry, isUpdate: true)
                 ? DownloadMetadataUpdateResult.updated
                 : DownloadMetadataUpdateResult.failed,
+          _DownloadUpdateAction.playInfo =>
+            await downloadService.updatePlayInfo(
+              entry,
+              cancelled: () => cancelled,
+            ),
           _DownloadUpdateAction.segments =>
             await downloadService.updateSegments(entry),
           _DownloadUpdateAction.volume => await downloadService.updateVolume(
@@ -97,6 +110,7 @@ Future<void> showDownloadUpdateMenu({
       } catch (_) {
         result = DownloadMetadataUpdateResult.failed;
       }
+      if (cancelled && result == DownloadMetadataUpdateResult.removed) break;
       switch (result) {
         case DownloadMetadataUpdateResult.updated:
           succeeded++;
@@ -109,7 +123,7 @@ Future<void> showDownloadUpdateMenu({
       progress.value++;
     }
   } finally {
-    await SmartDialog.dismiss(status: SmartStatus.loading);
+    if (!cancelled) await SmartDialog.dismiss(status: SmartStatus.loading);
     progress.dispose();
   }
   final skipped = items.length - succeeded - unavailable - failed;

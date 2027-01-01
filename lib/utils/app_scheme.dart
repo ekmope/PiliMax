@@ -175,6 +175,7 @@ abstract final class PiliScheme {
       }
       uri = Uri.parse(url);
       normalizedHost = uri.host.toLowerCase();
+      if (!validCommentIds(uri)) return false;
     } catch (_) {
       return false;
     }
@@ -199,6 +200,7 @@ abstract final class PiliScheme {
     }
 
     try {
+      final (rootRpId, secondRpId) = parseCommentId(uri.queryParameters);
       final result = await SearchHttp.ab2cWithDimension(
         aid: ids.av,
         bvid: ids.bv,
@@ -218,6 +220,9 @@ abstract final class PiliScheme {
         off: off,
         dimension: result!.dimension,
         title: result.title,
+        rpid: rootRpId,
+        rootRpId: rootRpId,
+        secondRpId: secondRpId,
         canInstallRoute: canNavigate,
         onNavigationResult: (success) {
           if (!installed.isCompleted) {
@@ -261,6 +266,7 @@ abstract final class PiliScheme {
 
     switch (scheme) {
       case 'bilibili':
+        if (!validCommentIds(uri)) return false;
         switch (host) {
           case 'root':
             Get.key.currentState!.popUntil(
@@ -670,11 +676,14 @@ abstract final class PiliScheme {
       return false;
     }
 
+    if (!validCommentIds(uri)) return false;
+
     // redirect
     if (redirect) {
       String? redirectUrl = await UrlUtils.parseRedirectUrl(uri.toString());
       if (redirectUrl != null) {
         uri = Uri.parse(redirectUrl);
+        if (!validCommentIds(uri)) return false;
         host = uri.host;
       }
       if (!host.contains(bilibili)) {

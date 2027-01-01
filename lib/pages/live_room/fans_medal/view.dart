@@ -287,13 +287,32 @@ class FansMedalTile extends StatelessWidget {
     required this.item,
     required this.acting,
     required this.onTap,
+    this.onOpenAnchor,
   });
 
+  final ValueChanged<int>? onOpenAnchor;
   final FansMedalItem item;
   final bool acting;
   final VoidCallback onTap;
 
   bool get _isWearing => item.medal?.wearingStatus == 1;
+
+  Widget _anchorLink(Widget child) {
+    final open = onOpenAnchor;
+    if (open == null) return child;
+    final target = item.medal?.targetId;
+    final mid = target != null && target > 0 ? target : item.uinfoMedal?.ruid;
+    final valid = mid != null && mid > 0;
+    // In management, a missing profile must never turn a tap into a wear action.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: !valid,
+      onTap: () {
+        if (valid) open(mid);
+      },
+      child: child,
+    );
+  }
 
   String? get _supportingText {
     final medal = item.medal;
@@ -338,11 +357,13 @@ class FansMedalTile extends StatelessWidget {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(right: 12),
-                    child: NetworkImgLayer(
-                      src: item.anchorAvatar ?? '',
-                      width: 40,
-                      height: 40,
-                      type: ImageType.avatar,
+                    child: _anchorLink(
+                      NetworkImgLayer(
+                        src: item.anchorAvatar ?? '',
+                        width: 40,
+                        height: 40,
+                        type: ImageType.avatar,
+                      ),
                     ),
                   ),
                   Expanded(
@@ -367,13 +388,15 @@ class FansMedalTile extends StatelessWidget {
                             _buildMedalChip(),
                             const SizedBox(width: 8),
                             Flexible(
-                              child: Text(
-                                item.anchorName ?? '',
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  color: foregroundColor,
+                              child: _anchorLink(
+                                Text(
+                                  item.anchorName ?? '',
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    color: foregroundColor,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],

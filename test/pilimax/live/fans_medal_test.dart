@@ -1,6 +1,11 @@
 import 'dart:async';
 
+import 'package:PiliMax/common/widgets/image/network_img_layer.dart';
 import 'package:PiliMax/http/loading_state.dart';
+import 'package:PiliMax/models_new/live/live_fans_medal/item.dart';
+import 'package:PiliMax/pages/live_room/fans_medal/view.dart';
+import 'package:PiliMax/pages/member/widget/medal_widget.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:PiliMax/models_new/live/live_fans_medal/config.dart';
 import 'package:PiliMax/models_new/live/live_fans_medal/user_medal.dart';
 import 'package:PiliMax/models_new/live/live_medal_wall/uinfo_medal.dart';
@@ -8,6 +13,59 @@ import 'package:PiliMax/pilimax/live/fans_medal_actions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('management profile taps never change the worn medal', (
+    tester,
+  ) async {
+    final opened = <int>[];
+    var toggles = 0;
+    Future<void> mount(
+      int? target,
+      int? fallback, {
+      bool inRoom = false,
+      bool busy = false,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: FansMedalTile(
+              item: FansMedalItem.fromJson({
+                'medal': {'target_id': target, 'medal_name': '测试', 'level': 5},
+                'anchor_info': {'nick_name': '主播'},
+                'uinfo_medal': {'ruid': fallback},
+              }),
+              acting: busy,
+              onTap: () => toggles++,
+              onOpenAnchor: inRoom ? null : opened.add,
+            ),
+          ),
+        ),
+      );
+    }
+
+    await mount(123, 456);
+    await tester.tap(find.text('主播'));
+    await tester.tap(find.byType(NetworkImgLayer));
+    expect(opened, [123, 123]);
+    expect(toggles, 0);
+    await tester.tap(find.byType(MedalWidget));
+    expect(toggles, 1);
+    await mount(0, 456, busy: true);
+    await tester.tap(find.text('主播'));
+    await tester.tap(find.byType(MedalWidget));
+    expect(opened, [123, 123, 456]);
+    expect(toggles, 1);
+    await mount(null, -1);
+    await tester.tap(find.text('主播'));
+    await tester.tap(find.byType(NetworkImgLayer));
+    expect(opened, hasLength(3));
+    expect(toggles, 1);
+    await mount(123, 456, inRoom: true);
+    await tester.tap(find.text('主播'));
+    expect(opened, hasLength(3));
+    expect(toggles, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   test('keeps unavailable display settings unknown', () {
     final missing = FansMedalConfig.fromJson({});
     expect(missing.closeSpaceMedal, isNull);

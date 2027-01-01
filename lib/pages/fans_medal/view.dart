@@ -120,6 +120,9 @@ class _FansMedalPageState extends State<FansMedalPage> {
                 item: item,
                 acting: acting || loading,
                 onTap: () => _controller.toggle(item),
+                onOpenAnchor: (mid) {
+                  if (_controller.isCurrent) Get.toNamed('/member?mid=$mid');
+                },
               ),
             );
           },

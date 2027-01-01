@@ -520,7 +520,7 @@ packages:
     description:
       path: "."
       ref: dev
-      resolved-ref: b8ee6a9e101f2982b7e18d2b93f947de7e69432f
+      resolved-ref: "6337e02221c3e018cc95e5aa8abbf29e38999c61"
       url: "https://github.com/bggRGjQaUbCoE/extended_nested_scroll_view.git"
     source: git
     version: "6.2.1"
@@ -1404,10 +1404,10 @@ packages:
     dependency: transitive
     description:
       name: nativeapi_flutter
-      sha256: "6d2ffc61d0ccd02dd8f569954e1558ecd3287296baa39eb599fdb287e898fa34"
+      sha256: "7144f7e50ca3f887d90a0a7645e83cbe6581af7b5ab40b0e3e79663063f14ea8"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.3"
+    version: "0.6.4"
   nested:
     dependency: transitive
     description:

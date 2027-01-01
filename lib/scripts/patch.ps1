@@ -77,8 +77,8 @@ $MediaKitNativeRenderFixesPatch = "lib/scripts/media_kit_native_render_fixes.pat
 # Export the nested scroll position type without replacing PiliMax's fork.
 $NestedScrollPositionAliasPatch = "lib/scripts/nested_scroll_position_alias.patch"
 
-# nativeapi 0.6.4 adds drag lifecycle events while nativeapi_flutter 0.6.3
-# still has an exhaustive switch for the older event set.
+# Keep the fallback for older nativeapi_flutter checkouts. 0.6.4 already
+# handles all three additional drop target events.
 $NativeApiFlutterDropRegionPatch = "lib/scripts/nativeapi_flutter_drop_region.patch"
 
 # WebView 1.5 uses std::filesystem; do not raise every plugin's C++ standard.
@@ -926,7 +926,8 @@ if (-not (Test-MediaKitNativeRenderFixesApplied -RepositoryRoot $MediaKitRepoRoo
 }
 Push-Location $NestedScrollRoot
 try {
-    if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $NestedScrollPositionAliasPatch) -Description "$NestedScrollPositionAliasPatch to extended_nested_scroll_view")) {
+    if (-not (Test-NestedScrollPositionAliasApplied -PackageRoot $NestedScrollRoot) -and
+        -not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $NestedScrollPositionAliasPatch) -Description "$NestedScrollPositionAliasPatch to extended_nested_scroll_view")) {
         exit 1
     }
     if (-not (Test-NestedScrollPositionAliasApplied -PackageRoot $NestedScrollRoot)) {
@@ -938,7 +939,8 @@ try {
 }
 
 Set-Location $NativeApiFlutterRoot
-if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $NativeApiFlutterDropRegionPatch) -Description "$NativeApiFlutterDropRegionPatch to nativeapi_flutter")) {
+if (-not (Test-NativeApiFlutterDropRegionApplied -PackageRoot $NativeApiFlutterRoot) -and
+    -not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $NativeApiFlutterDropRegionPatch) -Description "$NativeApiFlutterDropRegionPatch to nativeapi_flutter")) {
     exit 1
 }
 if (-not (Test-NativeApiFlutterDropRegionApplied -PackageRoot $NativeApiFlutterRoot)) {

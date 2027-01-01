@@ -5,6 +5,8 @@ import 'package:PiliMax/pilimax/utils/custom_font_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 
+import '../../test/support/temp_directory.dart';
+
 const _libraryPathKey = 'fontLibraryPaths';
 const _libraryNameKey = 'fontLibraryNames';
 const _selectionKey = 'fontFamily';
@@ -41,7 +43,7 @@ void main() {
 
   tearDown(() async {
     if (tempDir.existsSync()) {
-      await tempDir.delete(recursive: true);
+      await deleteTestDirectory(tempDir);
     }
   });
 

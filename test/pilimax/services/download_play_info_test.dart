@@ -20,6 +20,7 @@ import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/utils/path_utils.dart';
 
+import '../../support/temp_directory.dart';
 import 'download_fixture.dart';
 
 class _Downloads extends DownloadService {
@@ -82,7 +83,7 @@ void main() {
   });
   tearDownAll(() async {
     await Hive.close();
-    await hive.delete(recursive: true);
+    await deleteTestDirectory(hive);
   });
   setUp(() async {
     root = await Directory.systemTemp.createTemp('pilimax-playinfo-');
@@ -100,7 +101,7 @@ void main() {
     );
   });
   tearDown(() async {
-    await root.delete(recursive: true);
+    await deleteTestDirectory(root);
   });
   Future<String> firstText() async {
     final files = await DownloadPlaybackFiles.readSubtitles(entry.entryDirPath);

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:PiliMax/pilimax/utils/upload_image_validator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/temp_directory.dart';
+
 void main() {
   late Directory tempDir;
 
@@ -10,23 +12,7 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('upload-image-test-');
   });
 
-  tearDown(() async {
-    // Windows can return ERROR_DIR_NOT_EMPTY while a deleted file is still
-    // pending removal. Retry only that transient directory cleanup failure.
-    for (var attempt = 0; ; attempt++) {
-      try {
-        await tempDir.delete(recursive: true);
-        return;
-      } on FileSystemException catch (error) {
-        if (!Platform.isWindows ||
-            error.osError?.errorCode != 145 ||
-            attempt >= 4) {
-          rethrow;
-        }
-        await Future<void>.delayed(Duration(milliseconds: 25 << attempt));
-      }
-    }
-  });
+  tearDown(() => deleteTestDirectory(tempDir));
 
   test('detects image type from header instead of extension', () async {
     final file = File('${tempDir.path}/image.bin');

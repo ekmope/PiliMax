@@ -347,6 +347,9 @@ abstract final class ImageUtils {
   static String thumbnailUrl(String? src, [int maxQuality = 1]) {
     if (src == null) return '';
 
+    // CDN query parameters can be signed. Never append a quality suffix
+    // inside a query string or fragment, or rewrite its protected path.
+    if (src.contains('?') || src.contains('#')) return src.http2https;
     maxQuality = math.max(maxQuality, GlobalData().imgQuality);
     if (maxQuality != 100) {
       bool hasMatch = false;

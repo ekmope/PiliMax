@@ -115,11 +115,23 @@ void main() {
     expect(image.imageUrl, '$cover@672w_378h_1c_10q.webp');
   });
 
-  testWidgets('maximum picture quality keeps its quality setting', (
+  testWidgets('preserves query parameters and fragments at all qualities', (
+    tester,
+  ) async {
+    for (final suffix in ['?x=1&name=a%2Bb', '#frame', '@300w.webp?x=1']) {
+      final url = '$cover$suffix';
+      for (final quality in [10, 100]) {
+        final image = await mount(tester, src: url, quality: quality);
+        expect(image.imageUrl, url);
+      }
+    }
+  });
+
+  testWidgets('maximum picture quality keeps the original cover URL', (
     tester,
   ) async {
     GlobalData().imgQuality = 100;
     final image = await mount(tester);
-    expect(image.imageUrl, '$cover@320h_100q.webp');
+    expect(image.imageUrl, cover);
   });
 }

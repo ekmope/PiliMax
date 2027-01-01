@@ -335,6 +335,30 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('accepts a reflow with a substantially visible media clip', (
+      tester,
+    ) async {
+      const tag = 'return-visible-media-clip';
+      final key = GlobalKey<_TransitionRegistryHarnessState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: _TransitionRegistryHarness(key: key, tag: tag),
+        ),
+      );
+      final token = VideoTransitionRegistry.claim(
+        tag: tag,
+        contentKey: 'video-visible-media',
+      )!;
+      addTearDown(token.dispose);
+      key.currentState!.recreateSource(
+        layout: VideoTransitionSourceLayout.horizontalRow,
+        mediaClipHeight: 60,
+      );
+      await tester.pump();
+      final target = VideoTransitionRegistry.resolveReturn(token);
+      expect(target?.mediaVisibleRect?.height, 60);
+    });
+
     testWidgets('rejects a recreated source that is no longer visible', (
       tester,
     ) async {
@@ -636,7 +660,11 @@ void main() {
       );
       expect(
         standardLandscape.playerRect,
-        const Rect.fromLTWH(0, 0, 777.6, 437.4),
+        isA<Rect>()
+            .having((v) => v.left, 'x', closeTo(0, 0.0001))
+            .having((v) => v.top, 'y', closeTo(0, 0.0001))
+            .having((v) => v.width, 'w', closeTo(777.6, 0.0001))
+            .having((v) => v.height, 'h', closeTo(437.4, 0.0001)),
       );
       expect(
         expandedLandscape.pageLayout,

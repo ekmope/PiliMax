@@ -234,6 +234,9 @@ class VideoPaneResizerState extends State<VideoPaneResizer> {
           PointerDeviceKind.mouse, PointerDeviceKind.touch,
           PointerDeviceKind.stylus, PointerDeviceKind.invertedStylus,
         },
+        onTap: () {
+          if (!_interrupted) unawaited(showRatioDialog());
+        },
         onHorizontalDragDown: (_) {
           if (!_saving) setState(() => _pressed = true);
         },
@@ -256,7 +259,13 @@ class VideoPaneResizerState extends State<VideoPaneResizer> {
         },
         onHorizontalDragEnd: (_) => _finishDrag(),
         onHorizontalDragCancel: () {
-          if (!_saving) setState(_cancelEditing);
+          // A tap winning the arena also cancels the drag recognizer.
+          // Only an actual drag owns an edit here.
+          if (_dragging) {
+            cancelEditing();
+          } else if (_pressed) {
+            setState(() => _pressed = false);
+          }
         },
         child: child,
       ),

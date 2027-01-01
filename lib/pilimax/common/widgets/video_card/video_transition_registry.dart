@@ -633,7 +633,11 @@ abstract final class VideoTransitionRegistry {
           !_isDisplayedIndexedStackChild(parent, child)) {
         return null;
       }
-      final clip = parent.describeApproximatePaintClip(child);
+      // CustomClipper's approximate bounds default to the entire box.
+      // For a rectangular clip we can use the exact painted source area.
+      final clip = parent is RenderClipRect && parent.clipBehavior != Clip.none
+          ? parent.clipper?.getClip(parent.size) ?? (Offset.zero & parent.size)
+          : parent.describeApproximatePaintClip(child);
       if (clip != null) {
         final globalClip = MatrixUtils.transformRect(
           parent.getTransformTo(null),

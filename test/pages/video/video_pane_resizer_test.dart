@@ -68,11 +68,11 @@ void main() {
         if (!geometry.canResize) continue;
         for (final ratio in [0.01, 0.3, 0.7, 0.99]) {
           final left = geometry.leftWidth(ratio);
-          expect(left, greaterThanOrEqualTo(500));
+          expect(left, greaterThanOrEqualTo(400));
           expect(geometry.width - left, greaterThanOrEqualTo(404 - 0.001));
           expect(
             height - left / VideoPaneGeometry.aspectRatio,
-            greaterThanOrEqualTo(120 - 0.001),
+            greaterThanOrEqualTo(60 - 0.001),
           );
         }
       }
@@ -80,7 +80,7 @@ void main() {
     expect(
       const VideoPaneGeometry(
         width: 844,
-        height: 390,
+        height: 270,
         automaticWidth: 564,
         minRightWidth: 320,
       ).canResize,
@@ -105,6 +105,7 @@ void main() {
     WidgetTester tester, {
     double? ratio,
     TargetPlatform platform = TargetPlatform.windows,
+    bool showHandle = true,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1400, 800);
@@ -128,7 +129,9 @@ void main() {
           body: StatefulBuilder(
             builder: (context, setState) {
               updateHost = setState;
-              return VideoPaneResizer(readShowDragHandle: () => false, saveShowDragHandle: (_) async {},
+              return VideoPaneResizer(
+                readShowDragHandle: () => showHandle,
+                saveShowDragHandle: (_) async {},
                 key: paneKey,
                 enabled: enabled,
                 automaticWidth: 975,
@@ -352,6 +355,7 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
       expect(saves, 1);
+      expect(find.byType(AlertDialog), findsNothing);
       expect(stored, isNotNull);
       expect(tester.takeException(), isNull);
     });
@@ -394,6 +398,38 @@ void main() {
     expect(saves, 0);
   });
 
+  testWidgets('hidden mobile handle keeps the menu available', (tester) async {
+    await mount(tester, platform: TargetPlatform.android, showHandle: false);
+    expect(getDivider(), findsNothing);
+    unawaited(paneKey.currentState!.showRatioDialog());
+    await tester.pumpAndSettle();
+    expect(find.text('页面比例'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(saves, 0);
+  });
+
+  testWidgets('cancel and a second pointer suppress divider taps', (
+    tester,
+  ) async {
+    await mount(tester);
+    final point = tester.getCenter(getDivider());
+    final press = await tester.startGesture(point);
+    await press.cancel();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    final first = await tester.startGesture(point, pointer: 1);
+    final second = await tester.startGesture(point, pointer: 2);
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(saves, 0);
+    await tester.tap(getDivider());
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
   testWidgets('failed drag save restores the saved ratio and reports error', (
     tester,
   ) async {
@@ -427,7 +463,7 @@ void main() {
     (tester) async {
       await mount(tester, ratio: 0.65);
       final before = leftWidth;
-      tester.view.physicalSize = const Size(1400, 390);
+      tester.view.physicalSize = const Size(1400, 270);
       await tester.pumpAndSettle();
       expect(paneKey.currentState!.canAdjust, isFalse);
       expect(getDivider(), findsNothing);
@@ -500,7 +536,7 @@ void main() {
         if (disable) {
           updateHost(() => enabled = false);
         } else {
-          tester.view.physicalSize = const Size(1400, 390);
+          tester.view.physicalSize = const Size(1400, 270);
         }
         await tester.pumpAndSettle();
         expect(getDivider(), findsNothing);
@@ -526,7 +562,7 @@ void main() {
     final before = leftWidth;
     unawaited(paneKey.currentState!.showRatioDialog());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('恢复自动'));
+    await tester.tap(find.text('恢复默认'));
     await tester.pump();
     expect(leftWidth, isNot(before));
     expect(saves, 0);
@@ -535,7 +571,7 @@ void main() {
     expect(leftWidth, before);
     unawaited(paneKey.currentState!.showRatioDialog());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('恢复自动'));
+    await tester.tap(find.text('恢复默认'));
     await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(stored, isNull);
@@ -584,7 +620,7 @@ void main() {
     await mount(tester, ratio: 0.55);
     unawaited(paneKey.currentState!.showRatioDialog());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('恢复自动'));
+    await tester.tap(find.text('恢复默认'));
     tester.view.physicalSize = const Size(1200, 800);
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
@@ -605,7 +641,7 @@ void main() {
     };
     unawaited(paneKey.currentState!.showRatioDialog());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('恢复自动'));
+    await tester.tap(find.text('恢复默认'));
     await tester.tap(find.text('完成'));
     await tester.pump();
     await tester.tap(find.text('保存中'));

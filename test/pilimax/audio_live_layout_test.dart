@@ -63,14 +63,17 @@ void main() {
 
     await tester.pumpWidget(buildLayout(width: 150, paddingLeft: 10));
     expect(tester.getSize(find.byKey(superChatKey)).width, 150);
-    expect(tester.getTopLeft(find.byKey(superChatKey)).dx, 35);
+    double relativeInset() =>
+        tester.getTopLeft(find.byKey(superChatKey)).dx -
+        tester.getTopLeft(find.byType(LivePlayerLayout)).dx;
+    expect(relativeInset(), 35);
 
     await tester.pumpWidget(buildLayout(width: 220, paddingLeft: 30));
     expect(tester.getSize(find.byKey(superChatKey)).width, 220);
-    expect(tester.getTopLeft(find.byKey(superChatKey)).dx, 55);
+    expect(relativeInset(), 55);
 
     await tester.pumpWidget(buildLayout(width: 220, paddingLeft: 45));
-    expect(tester.getTopLeft(find.byKey(superChatKey)).dx, 70);
+    expect(relativeInset(), 70);
   });
 
   testWidgets('live fullscreen layout omits hidden chat from semantics', (

@@ -1,5 +1,6 @@
 import 'package:PiliMax/models/dynamics/article_content_model.dart';
 import 'package:PiliMax/pages/article/widgets/opus_content.dart';
+import 'package:PiliMax/utils/theme_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -55,6 +56,11 @@ Future<TextSpan> _renderAndFind(
 }
 
 void main() {
+  setUpAll(() {
+    ThemeUtils.themeMode = ThemeMode.light;
+    ThemeUtils.lightTheme = ThemeData.light();
+    ThemeUtils.darkTheme = ThemeData.dark();
+  });
   for (final brightness in Brightness.values) {
     testWidgets('uses the $brightness Opus word color', (tester) async {
       final span = await _renderAndFind(

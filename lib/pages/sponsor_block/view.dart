@@ -8,7 +8,6 @@ import 'package:PiliMax/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliMax/models_new/sponsor_block/user_info.dart';
 import 'package:PiliMax/pages/setting/slide_color_picker.dart';
 import 'package:PiliMax/pages/sponsor_block/widgets/server_select_dialog.dart';
-import 'package:PiliMax/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliMax/utils/filtering_text.dart';
 import 'package:PiliMax/utils/page_utils.dart';
 import 'package:PiliMax/utils/sponsor_block_server_store.dart';

@@ -1,4 +1,4 @@
-import 'dart:ui' show SemanticsAction;
+import 'dart:ui' show SemanticsAction, SemanticsRole;
 
 import 'package:PiliMax/common/widgets/flutter/chat_list_view.dart';
 import 'package:PiliMax/pilimax/common/widgets/flutter/page/page_view.dart'
@@ -351,8 +351,8 @@ void main() {
     expect(
       tester.getSemantics(find.text('One')),
       matchesSemantics(
-        label: 'One',
-        isButton: true,
+        label: 'Tab 1 of 2\nOne',
+        role: SemanticsRole.tab,
         isSelected: true,
         hasSelectedState: true,
         isFocusable: true,
@@ -366,8 +366,8 @@ void main() {
     expect(
       tester.getSemantics(find.text('Two')),
       matchesSemantics(
-        label: 'Two',
-        isButton: true,
+        label: 'Tab 2 of 2\nTwo',
+        role: SemanticsRole.tab,
         isSelected: true,
         hasSelectedState: true,
         isFocusable: true,

@@ -111,8 +111,6 @@ void main() {
   testWidgets('a glass fade updates semantics when it becomes visible', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     final animation = AnimationController(vsync: tester);
     addTearDown(animation.dispose);
     await tester.pumpWidget(
@@ -128,7 +126,7 @@ void main() {
         ),
       ]),
     );
-    final content = find.bySemanticsLabel('Glass content');
+    final content = find.semantics.byLabel('Glass content');
     expect(content, findsNothing);
 
     animation.value = 1;

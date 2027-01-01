@@ -21,15 +21,22 @@ void main() {
         isDisposed: () => false,
       );
       await Future.wait([boost.setVolume(1.5), boost.setVolume(2)]);
-      expect(commands.first[1], 'add');
+      expect(commands, hasLength(2));
+      expect(commands.first, [
+        'af',
+        'add',
+        '@${VolumeBoost.label}:lavfi=[alimiter=level_in=3.375000:limit=1:level=0]',
+      ]);
       expect(commands.last, [
         'af-command',
         VolumeBoost.label,
         'level_in',
         '8.000000',
+        'alimiter',
       ]);
       expect(volumes, [100, 100]);
       await boost.setVolume(0.5);
+      expect(commands, hasLength(3));
       expect(commands.last, ['af', 'remove', '@${VolumeBoost.label}']);
       expect(volumes.last, 50);
     },

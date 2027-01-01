@@ -8,6 +8,7 @@ void main() {
     'header publishes render constraints through resize and fullscreen',
     (tester) async {
       VideoBoxConstraints? received;
+      var actual = 0.0;
       var minimum = 0.0;
       var maximum = 0.0;
       Widget page(bool vertical, bool fullscreen, double ratio) =>
@@ -20,7 +21,8 @@ void main() {
                   isVertical: vertical,
                   isFullScreen: fullscreen,
                   padding: EdgeInsets.zero,
-                  callback: (min, max) {
+                  callback: (height, min, max) {
+                    actual = height;
                     minimum = min;
                     maximum = max;
                   },
@@ -39,8 +41,10 @@ void main() {
           );
       await tester.pumpWidget(page(false, false, 16 / 9));
       expect(received!.videoHeight, minimum);
+      expect(actual, minimum);
       await tester.pumpWidget(page(true, false, 9 / 16));
       expect(received!.videoHeight, maximum);
+      expect(actual, maximum);
       expect(maximum, greaterThanOrEqualTo(minimum));
       await tester.pumpWidget(page(false, true, 16 / 9));
       expect(received!.videoHeight, 600);

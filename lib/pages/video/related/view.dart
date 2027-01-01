@@ -1,5 +1,4 @@
 import 'dart:math' show max, min;
-import 'dart:math' as math;
 
 import 'package:PiliMax/common/skeleton/video_card_h.dart';
 import 'package:PiliMax/common/sliver_single_child_delegate.dart';
@@ -9,7 +8,6 @@ import 'package:PiliMax/pilimax/forks/common/widgets/video_card/video_card_h.dar
 import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/models/model_hot_video_item.dart';
 import 'package:PiliMax/pilimax/forks/pages/video/related/controller.dart';
-import 'package:PiliMax/pages/video/related/grid_layout.dart';
 import 'package:PiliMax/utils/extension/get_ext.dart';
 import 'package:PiliMax/utils/grid.dart';
 import 'package:material_ui/material_ui.dart';

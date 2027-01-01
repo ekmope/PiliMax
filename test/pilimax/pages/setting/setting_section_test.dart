@@ -498,9 +498,14 @@ void main() {
       colorScheme: colorScheme,
       isDynamic: false,
     );
+    final reference = ThemeData(colorScheme: colorScheme, useMaterial3: true);
     expect(
       baseTheme.textTheme.titleSmall?.fontWeight,
-      isNot(baseTheme.textTheme.bodyMedium?.fontWeight),
+      reference.textTheme.titleSmall?.fontWeight,
+    );
+    expect(
+      baseTheme.textTheme.bodyMedium?.fontWeight,
+      reference.textTheme.bodyMedium?.fontWeight,
     );
 
     await settingBox.put(SettingBoxKey.appFont, 'TestFontFamily');

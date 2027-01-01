@@ -9,7 +9,6 @@ import 'package:PiliMax/pages/setting/widgets/searchable_picker.dart';
 import 'package:PiliMax/utils/extension/box_ext.dart';
 import 'package:PiliMax/utils/extension/get_ext.dart';
 import 'package:PiliMax/utils/extension/num_ext.dart';
-import 'package:PiliMax/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliMax/utils/font_utils.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_key.dart';

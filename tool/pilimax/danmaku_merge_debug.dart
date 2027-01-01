@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:PiliMax/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliMax/pilimax/utils/danmaku_merge/clusterer.dart';
 import 'package:PiliMax/pilimax/utils/danmaku_merge/models.dart';
-import 'package:PiliMax/pilimax/utils/danmaku_merge/normalizer.dart';
 import 'package:PiliMax/pilimax/utils/danmaku_merge/pinyin_encoder.dart';
 import 'package:PiliMax/pilimax/utils/danmaku_merge/similarity_matcher.dart';
 
@@ -26,7 +25,7 @@ Future<void> main(List<String> args) async {
         exitCode = 1;
         return;
       }
-      await _compare(args[1], args[2]);
+      _compare(args[1], args[2]);
       return;
     case 'merge':
       if (args.length < 2) {
@@ -44,51 +43,22 @@ Future<void> main(List<String> args) async {
   }
 }
 
-Future<void> _compare(String left, String right) async {
+void _compare(String left, String right) {
   final config = _defaultConfig();
   final encoder = DanmakuPinyinEncoder.fromFileSystem();
-  final matcher = DanmakuSimilarityMatcher(
-    config: config,
-    pinyinEncoder: encoder,
-  );
-
-  final leftNormalized = DanmakuNormalizer.normalize(left);
-  final rightNormalized = DanmakuNormalizer.normalize(right);
-  final leftTokens = leftNormalized.runes.toList(growable: false);
-  final rightTokens = rightNormalized.runes.toList(growable: false);
-
-  final result = await matcher.match(
-    DanmakuMergeCandidate(
-      element: _fakeElem(content: left, progress: 0),
-      segmentIndex: 0,
-      normalizedText: leftNormalized,
-      charTokens: leftTokens,
-      gramTokens: DanmakuSimilarityMatcher.buildGramTokens(leftNormalized),
-    ),
-    DanmakuMergeCandidate(
-      element: _fakeElem(content: right, progress: 0),
-      segmentIndex: 0,
-      normalizedText: rightNormalized,
-      charTokens: rightTokens,
-      gramTokens: DanmakuSimilarityMatcher.buildGramTokens(rightNormalized),
-    ),
-  );
-
-  final charDistance = matcher.charDistance(leftTokens, rightTokens);
-  final pinyinDistance = await matcher.pinyinDistance(
-    leftNormalized,
-    rightNormalized,
-  );
-  final cosineSimilarity = matcher.cosineSimilarity(
-    DanmakuSimilarityMatcher.buildGramTokens(leftNormalized),
-    DanmakuSimilarityMatcher.buildGramTokens(rightNormalized),
-  );
+  final matcher = DanmakuSimilarityMatcher(config: config);
+  final source = DanmakuClusterer.prepareText(left, encoder);
+  final target = DanmakuClusterer.prepareText(right, encoder);
+  final result = matcher.matchPrepared(source, target);
+  final charDistance = matcher.charDistance(source, target);
+  final pinyinDistance = matcher.pinyinDistance(source, target);
+  final cosineSimilarity = matcher.cosineSimilarity(source, target);
 
   final buffer = StringBuffer()
     ..writeln('left.raw       : $left')
     ..writeln('right.raw      : $right')
-    ..writeln('left.normalized: $leftNormalized')
-    ..writeln('right.normalized: $rightNormalized')
+    ..writeln('left.normalized: ${source.normalizedText}')
+    ..writeln('right.normalized: ${target.normalizedText}')
     ..writeln('charDistance   : $charDistance')
     ..writeln('pinyinDistance : $pinyinDistance')
     ..writeln('cosineSimilarity: $cosineSimilarity')
@@ -111,7 +81,7 @@ Future<void> _mergeFile(String inputPath) async {
     config: _defaultConfig(),
     pinyinEncoder: DanmakuPinyinEncoder.fromFileSystem(),
   );
-  final merged = await clusterer.mergeSegment(
+  final merged = clusterer.mergeSegment(
     segmentIndex: 0,
     currentSegment: elements,
     nextSegmentPrefix: const <DanmakuElem>[],
@@ -204,13 +174,13 @@ void _printUsage() {
   stdout
     ..writeln('用法:')
     ..writeln(
-      '  flutter pub run tool/danmaku_merge_debug.dart compare "句子A" "句子B"',
+      '  flutter pub run tool/pilimax/danmaku_merge_debug.dart compare "句子A" "句子B"',
     )
     ..writeln(
-      '  flutter pub run tool/danmaku_merge_debug.dart merge path/to/danmaku.pb',
+      '  flutter pub run tool/pilimax/danmaku_merge_debug.dart merge path/to/danmaku.pb',
     )
     ..writeln(
-      '  flutter pub run tool/danmaku_merge_debug.dart merge path/to/danmaku.json',
+      '  flutter pub run tool/pilimax/danmaku_merge_debug.dart merge path/to/danmaku.json',
     )
     ..writeln()
     ..writeln('JSON 文件格式示例:')

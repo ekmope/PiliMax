@@ -24,7 +24,6 @@ import 'package:PiliMax/models_new/video/video_detail/section.dart';
 import 'package:PiliMax/models_new/video/video_detail/staff.dart';
 import 'package:PiliMax/models_new/video/video_detail/stat_detail.dart';
 import 'package:PiliMax/models_new/video/video_detail/ugc_season.dart';
-import 'package:PiliMax/pilimax/pages/ai_chat/controller.dart';
 import 'package:PiliMax/pages/common/common_intro_controller.dart';
 import 'package:PiliMax/pages/dynamics_repost/view.dart';
 import 'package:PiliMax/pilimax/forks/pages/video/related/controller.dart';

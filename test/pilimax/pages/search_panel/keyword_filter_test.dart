@@ -20,6 +20,7 @@ import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/pilimax/pages/setting/widgets/list_editor_dialog.dart';
 import 'package:PiliMax/utils/global_data.dart';
 import 'package:PiliMax/utils/recommend_filter.dart';
+import 'package:PiliMax/utils/theme_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
@@ -139,6 +140,9 @@ void main() {
   late Map<int, String> previousRemarks;
 
   setUpAll(() async {
+    ThemeUtils.themeMode = ThemeMode.light;
+    ThemeUtils.lightTheme = ThemeData.light();
+    ThemeUtils.darkTheme = ThemeData.dark();
     hiveDirectory = await Directory.systemTemp.createTemp(
       'pilimax-search-tag-test-',
     );

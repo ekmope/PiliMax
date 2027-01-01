@@ -1,12 +1,11 @@
 import 'dart:ui' show SemanticsAction, Tristate;
 
-import 'package:PiliMax/pilimax/forks/common/widgets/floating_navigation_bar.dart';
 import 'package:PiliMax/common/widgets/flutter/list_tile.dart' as custom;
 import 'package:PiliMax/common/widgets/flutter/text/text.dart' as custom;
 import 'package:PiliMax/common/widgets/flutter/vertical_slider.dart';
-import 'package:flutter/material.dart';
+import 'package:PiliMax/pilimax/forks/common/widgets/floating_navigation_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' as mui;
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('extended ListTile gestures respect child gesture ownership', (
@@ -128,8 +127,8 @@ void main() {
 
     try {
       await tester.pumpWidget(
-        mui.MaterialApp(
-          home: mui.Material(
+        MaterialApp(
+          home: Material(
             child: StatefulBuilder(
               builder: (context, setState) => Align(
                 alignment: Alignment.bottomCenter,
@@ -143,7 +142,7 @@ void main() {
                   indicatorColor: Colors.blue,
                   indicatorShape: const RoundedRectangleBorder(),
                   labelBehavior:
-                      mui.NavigationDestinationLabelBehavior.alwaysShow,
+                      NavigationDestinationLabelBehavior.alwaysShow,
                   labelPadding: const EdgeInsets.only(top: 3),
                   onDestinationSelected: (index) {
                     setState(() => selectedIndex = index);
@@ -173,10 +172,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final navigationFinder = find.byType(mui.NavigationBar);
+      final navigationFinder = find.byType(NavigationBar);
       expect(navigationFinder, findsOneWidget);
       expect(tester.getSize(navigationFinder).height, 64);
-      final navigation = tester.widget<mui.NavigationBar>(navigationFinder);
+      final navigation = tester.widget<NavigationBar>(navigationFinder);
       expect(navigation.elevation, 7);
       expect(navigation.backgroundColor, Colors.transparent);
       expect(navigation.surfaceTintColor, Colors.green);
@@ -192,7 +191,7 @@ void main() {
       );
       expect(
         navigation.labelBehavior,
-        mui.NavigationDestinationLabelBehavior.alwaysShow,
+        NavigationDestinationLabelBehavior.alwaysShow,
       );
       final homeSemantics = tester
           .getSemantics(find.text('Home'))
@@ -208,11 +207,11 @@ void main() {
       expect(decoration.borderRadius, isNotNull);
       expect(decoration.border, isNotNull);
       expect(decoration.boxShadow!.single.color, Colors.red);
-      final navigationMaterial = tester.widget<mui.Material>(
+      final navigationMaterial = tester.widget<Material>(
         find
             .descendant(
               of: navigationFinder,
-              matching: find.byType(mui.Material),
+              matching: find.byType(Material),
             )
             .first,
       );
@@ -245,7 +244,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      mui.MaterialApp(
+      MaterialApp(
         home: Align(
           alignment: Alignment.bottomCenter,
           child: FloatingNavigationBar(
@@ -264,10 +263,10 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(
-      tester.getSize(find.byType(mui.NavigationBar)).width,
+      tester.getSize(find.byType(NavigationBar)).width,
       lessThanOrEqualTo(320),
     );
-    final bar = tester.getRect(find.byType(mui.NavigationBar));
+    final bar = tester.getRect(find.byType(NavigationBar));
     expect(bar.center.dx, 160);
     expect(bar.left, greaterThanOrEqualTo(0));
     expect(bar.right, lessThanOrEqualTo(320));

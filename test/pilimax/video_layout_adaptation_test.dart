@@ -7,6 +7,8 @@ void main() {
   testWidgets('video sheet layout updates its width after a resize', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     const childKey = ValueKey('video-sheet-child');
 
     Widget buildLayout({required double maxWidth}) {
@@ -52,6 +54,7 @@ void main() {
                 key: childKey,
                 width: 120,
                 height: 80,
+                child: ColoredBox(color: Color(0xFF112233)),
               ),
             ),
           ),

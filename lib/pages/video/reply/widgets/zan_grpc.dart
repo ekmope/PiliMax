@@ -4,6 +4,7 @@ import 'package:PiliMax/http/reply.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:PiliMax/utils/feed_back.dart';
 import 'package:PiliMax/utils/num_utils.dart';
+import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -16,6 +17,9 @@ class ZanButtonGrpc extends StatelessWidget {
   });
 
   final ReplyInfo replyItem;
+  static final swapButtons = ValueNotifier<bool>(Pref.swapReplyLikeDislike);
+  // 同一条评论可能在列表、楼中楼或重建后的控件中出现。
+  static final _processing = <($fixnum.Int64, $fixnum.Int64)>{};
 
   Future<void> onHateReply(
     BuildContext context, {
@@ -32,9 +36,9 @@ class ZanButtonGrpc extends StatelessWidget {
       oid: oid,
       rpid: rpid,
     );
-    // SmartDialog.dismiss();
+    if (replyItem.oid.toInt() != oid || replyItem.id.toInt() != rpid) return;
     if (res.isSuccess) {
-      SmartDialog.showToast(isDislike ? '取消踩' : '点踩成功');
+      if (context.mounted) SmartDialog.showToast(isDislike ? '取消踩' : '点踩成功');
       if (isDislike) {
         replyItem.replyControl.action = $fixnum.Int64.ZERO;
       } else {
@@ -44,7 +48,7 @@ class ZanButtonGrpc extends StatelessWidget {
       if (context.mounted) {
         (context as Element).markNeedsBuild();
       }
-    } else {
+    } else if (context.mounted) {
       res.toast();
     }
   }
@@ -66,8 +70,9 @@ class ZanButtonGrpc extends StatelessWidget {
       rpid: rpid,
       action: action,
     );
+    if (replyItem.oid.toInt() != oid || replyItem.id.toInt() != rpid) return;
     if (res.isSuccess) {
-      SmartDialog.showToast(isLike ? '取消赞' : '点赞成功');
+      if (context.mounted) SmartDialog.showToast(isLike ? '取消赞' : '点赞成功');
       if (isLike) {
         replyItem
           ..like -= $fixnum.Int64.ONE
@@ -80,7 +85,7 @@ class ZanButtonGrpc extends StatelessWidget {
       if (context.mounted) {
         (context as Element).markNeedsBuild();
       }
-    } else {
+    } else if (context.mounted) {
       res.toast();
     }
   }
@@ -93,7 +98,6 @@ class ZanButtonGrpc extends StatelessWidget {
   Widget build(BuildContext context) {
     final isLogin = Accounts.main.isLogin;
     final ThemeData theme = Theme.of(context);
-    late bool isProcessing = false;
     final action = replyItem.replyControl.action;
     final isLike = action == $fixnum.Int64.ONE;
     final isDislike = action == $fixnum.Int64.TWO;
@@ -114,67 +118,68 @@ class ZanButtonGrpc extends StatelessWidget {
       })
       onLikeOrDislike,
     ) async {
-      if (isProcessing) return;
-      isProcessing = true;
-      await onLikeOrDislike(context, isLike: isLike, isDislike: isDislike);
-      isProcessing = false;
+      final key = (replyItem.oid, replyItem.id);
+      if (!_processing.add(key)) return;
+      try {
+        await onLikeOrDislike(context, isLike: isLike, isDislike: isDislike);
+      } finally {
+        _processing.remove(key);
+      }
     }
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 32,
-          child: TextButton(
-            style: const ButtonStyle(
-              visualDensity: .compact,
-              tapTargetSize: .shrinkWrap,
-              padding: WidgetStatePropertyAll(.zero),
-              minimumSize: WidgetStatePropertyAll(.square(40)),
-            ),
-            onPressed: isLogin
-                ? () => wrapProcessing(onHateReply)
-                : _toastNotLogin,
-            child: Icon(
-              isDislike
-                  ? FontAwesomeIcons.solidThumbsDown
-                  : FontAwesomeIcons.thumbsDown,
+    final dislike = SizedBox(
+      height: 32,
+      child: TextButton(
+        style: const ButtonStyle(
+          visualDensity: .compact,
+          tapTargetSize: .shrinkWrap,
+          padding: WidgetStatePropertyAll(.zero),
+          minimumSize: WidgetStatePropertyAll(.square(40)),
+        ),
+        onPressed: isLogin ? () => wrapProcessing(onHateReply) : _toastNotLogin,
+        child: Icon(
+          isDislike
+              ? FontAwesomeIcons.solidThumbsDown
+              : FontAwesomeIcons.thumbsDown,
+          size: 16,
+          color: isDislike ? primary : outline,
+          semanticLabel: isDislike ? '已踩' : '点踩',
+        ),
+      ),
+    );
+    final like = SizedBox(
+      height: 32,
+      child: TextButton(
+        style: style,
+        onPressed: isLogin ? () => wrapProcessing(onLikeReply) : _toastNotLogin,
+        child: Row(
+          spacing: 4,
+          children: [
+            Icon(
+              isLike
+                  ? FontAwesomeIcons.solidThumbsUp
+                  : FontAwesomeIcons.thumbsUp,
               size: 16,
-              color: isDislike ? primary : outline,
-              semanticLabel: isDislike ? '已踩' : '点踩',
+              color: isLike ? primary : outline,
+              semanticLabel: isLike ? '已赞' : '点赞',
             ),
-          ),
-        ),
-        SizedBox(
-          height: 32,
-          child: TextButton(
-            style: style,
-            onPressed: isLogin
-                ? () => wrapProcessing(onLikeReply)
-                : _toastNotLogin,
-            child: Row(
-              spacing: 4,
-              children: [
-                Icon(
-                  isLike
-                      ? FontAwesomeIcons.solidThumbsUp
-                      : FontAwesomeIcons.thumbsUp,
-                  size: 16,
-                  color: isLike ? primary : outline,
-                  semanticLabel: isLike ? '已赞' : '点赞',
-                ),
-                Text(
-                  NumUtils.numFormat(replyItem.like.toInt()),
-                  style: TextStyle(
-                    color: isLike ? primary : outline,
-                    fontSize: theme.textTheme.labelSmall!.fontSize,
-                  ),
-                ),
-              ],
+            Text(
+              NumUtils.numFormat(replyItem.like.toInt()),
+              style: TextStyle(
+                color: isLike ? primary : outline,
+                fontSize: theme.textTheme.labelSmall!.fontSize,
+              ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
+    );
+    return ValueListenableBuilder<bool>(
+      valueListenable: swapButtons,
+      builder: (context, swap, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: swap ? [like, dislike] : [dislike, like],
+      ),
     );
   }
 }

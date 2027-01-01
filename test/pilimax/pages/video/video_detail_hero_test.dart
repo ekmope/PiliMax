@@ -15,7 +15,7 @@ import 'package:PiliMax/pilimax/pages/video/video_detail_entry_overlay.dart';
 import 'package:PiliMax/pilimax/pages/video/video_detail_fullscreen_exit_settle.dart';
 import 'package:PiliMax/pilimax/pages/video/video_layout_metrics.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 

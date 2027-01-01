@@ -1,14 +1,6 @@
 name: Build
 
 on:
-    # pull_request:
-    #     types:
-    #         - opened
-    #         - synchronize
-    #         - reopened
-    #         - ready_for_review
-    #     paths-ignore:
-    #         - "**.md"
     workflow_dispatch:
         inputs:
             build_android:
@@ -47,18 +39,28 @@ on:
                 default: ""
                 type: string
 
+permissions:
+    contents: read
+
 jobs:
+    checks:
+        uses: ./.github/workflows/checks.yml
+        with:
+            checked_in_android: ${{ inputs.build_android }}
+
     android:
-        if: ${{ (github.event_name == 'pull_request' && github.repository == 'ekmope/PiliMax') || github.event.inputs.build_android == 'true' }}
+        if: ${{ inputs.build_android }}
         name: Release Android
         runs-on: ubuntu-latest
-        permissions: write-all
+        permissions:
+            contents: write
 
         steps:
             - name: 代码迁出
               uses: actions/checkout@v7
               with:
                   fetch-depth: 0
+                  persist-credentials: false
 
             - name: 构建Java环境
               uses: actions/setup-java@v5
@@ -85,19 +87,12 @@ jobs:
                   flutter-version-file: pubspec.yaml
                   cache: true
 
-            - name: Validate setting defaults
-              run: dart tool/pilimax/check_setting_bool_defaults.dart
-
-            - name: Audit fork references
-              run: dart tool/pilimax/check_fork_references.dart
-
-            - name: Fetch upstream ref
+            # Keep the two blocking checks in front of Android packaging.
+            # Longer advisory tests run independently of the release artifact.
+            - name: Validate setting readers and production fork routes
               run: |
-                  git remote add upstream https://github.com/bggRGjQaUbCoE/PiliPlus.git 2>/dev/null || true
-                  git fetch --no-tags upstream main || true
-
-            - name: Verify upstream sync
-              run: dart tool/pilimax/check_upstream_sync.dart --warn-only
+                  dart tool/pilimax/check_setting_bool_defaults.dart
+                  dart tool/pilimax/check_fork_references.dart
 
             - name: Apply Patch
               shell: pwsh
@@ -170,11 +165,6 @@ jobs:
               if: ${{ github.event_name == 'workflow_dispatch' }}
               run: flutter build apk --release --split-per-abi --dart-define-from-file=pili_release.json --no-pub
 
-            - name: Flutter Build Dev Apk
-              if: ${{ github.event_name == 'pull_request' }}
-              run: |
-                  flutter build apk --release --split-per-abi --android-project-arg dev=1 --dart-define=pilimax.localDiagnostics=false --no-pub
-
             - name: Rename
               run: |
                   for file in build/app/outputs/flutter-apk/app-*-release.apk; do
@@ -184,11 +174,11 @@ jobs:
               shell: bash
 
             - name: Release
-              if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag != '' }}
+              if: ${{ inputs.tag != '' }}
               uses: softprops/action-gh-release@v3
               with:
-                  tag_name: ${{ github.event.inputs.tag }}
-                  name: ${{ github.event.inputs.tag }}
+                  tag_name: ${{ inputs.tag }}
+                  name: ${{ inputs.tag }}
                   target_commitish: ${{ github.sha }}
                   files: PiliMax_android_*.apk
 
@@ -214,29 +204,37 @@ jobs:
                   path: PiliMax_android_*_x86_64.apk
 
     ios:
-        if: ${{ (github.event_name == 'pull_request' && github.repository == 'ekmope/PiliMax') || github.event.inputs.build_ios == 'true' }}
+        if: ${{ inputs.build_ios }}
         uses: ./.github/workflows/ios.yml
-        permissions: write-all
+        permissions:
+            contents: write
         with:
-            tag: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
+            tag: ${{ inputs.tag }}
+            checked_by_caller: true
 
     mac:
-        if: ${{ github.event.inputs.build_mac == 'true' }}
+        if: ${{ inputs.build_mac }}
         uses: ./.github/workflows/mac.yml
-        permissions: write-all
+        permissions:
+            contents: write
         with:
-            tag: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
+            tag: ${{ inputs.tag }}
+            checked_by_caller: true
 
     win_x64:
-        if: ${{ (github.event_name == 'pull_request' && github.repository == 'ekmope/PiliMax') || github.event.inputs.build_win_x64 == 'true' }}
+        if: ${{ inputs.build_win_x64 }}
         uses: ./.github/workflows/win_x64.yml
-        permissions: write-all
+        permissions:
+            contents: write
         with:
-            tag: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
+            tag: ${{ inputs.tag }}
+            checked_by_caller: true
 
     linux_x64:
-        if: ${{ github.event.inputs.build_linux_x64 == 'true' }}
+        if: ${{ inputs.build_linux_x64 }}
         uses: ./.github/workflows/linux_x64.yml
-        permissions: write-all
+        permissions:
+            contents: write
         with:
-            tag: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
+            tag: ${{ inputs.tag }}
+            checked_by_caller: true

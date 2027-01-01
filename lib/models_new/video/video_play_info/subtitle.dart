@@ -1,4 +1,5 @@
 import 'package:PiliMax/utils/path_utils.dart';
+import 'package:PiliMax/utils/subtitle_utils.dart';
 import 'package:path/path.dart' as path;
 
 class Subtitle implements Comparable<Subtitle> {
@@ -7,6 +8,13 @@ class Subtitle implements Comparable<Subtitle> {
   String? lanDoc;
   String? subtitleUrl;
   String? subtitleUrlV2;
+  Iterable<String> get remoteUrls sync* {
+    final primary = SubtitleUtils.normalizeUrl(subtitleUrl);
+    if (primary != null) yield primary;
+    final fallback = SubtitleUtils.normalizeUrl(subtitleUrlV2);
+    if (fallback != null && fallback != primary) yield fallback;
+  }
+
   int? type;
   bool isAi = false;
 

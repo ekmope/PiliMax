@@ -3,6 +3,108 @@ import 'package:PiliMax/utils/storage_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('旧版无元数据或版本 1 可用，未知版本与错误格式在落盘前拒绝', () {
+    for (final version in [1, 2]) {
+      final payload = SettingsTransferService.normalize({
+        '_meta': {'schemaVersion': version},
+        'setting': {SettingBoxKey.saveReply: false},
+      });
+      expect(payload.setting[SettingBoxKey.saveReply], isFalse);
+    }
+    for (final meta in [
+      {'schemaVersion': 0},
+      {'schemaVersion': 3},
+      {'schemaVersion': '2'},
+      {'format': 'unrelated'},
+      true,
+    ]) {
+      expect(
+        () => SettingsTransferService.normalize({'_meta': meta, 'setting': {}}),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('普通备份双向隔离本机路径、授权、服务地址和凭据', () {
+    final values = {
+      for (final key in {
+        ...SettingsTransferService.sensitiveSettingKeys,
+        ...SettingsTransferService.deviceSettingKeys,
+      })
+        key: 'local-only',
+      SettingBoxKey.badCertificateCallback: true,
+      SettingBoxKey.saveReply: false,
+    };
+    final exported = SettingsTransferService.buildExportMap(
+      setting: values,
+      video: {},
+      localCache: {'unrecognized': 'local-only'},
+    );
+    expect(exported['setting'], {SettingBoxKey.saveReply: false});
+    expect(exported['localCache'], isEmpty);
+    final imported = SettingsTransferService.normalize({'setting': values});
+    expect(imported.setting, {SettingBoxKey.saveReply: false});
+    expect(
+      imported.report.skippedSensitiveKeys,
+      contains(SettingBoxKey.aiApiKey),
+    );
+    expect(
+      imported.report.skippedDeviceKeys,
+      containsAll([
+        SettingBoxKey.webdavUri,
+        SettingBoxKey.webdavUsername,
+        SettingBoxKey.aiApiUrl,
+        SettingBoxKey.badCertificateCallback,
+        SettingBoxKey.customFontPath,
+        SettingBoxKey.downloadPath,
+        SettingBoxKey.appFont,
+        SettingBoxKey.customCDNUrl,
+        SettingBoxKey.enableDocProvider,
+      ]),
+    );
+    expect(imported.report.message(), isNot(contains('local-only')));
+  });
+
+  test('无效枚举、错误类型、非法名单不覆盖有效设置，解码别名有序去重', () {
+    final payload = SettingsTransferService.normalize({
+      'setting': {
+        SettingBoxKey.msgBadgeMode: 99,
+        SettingBoxKey.CDNService: 'obsolete',
+        SettingBoxKey.btmProgressBehavior: -1,
+        SettingBoxKey.subtitlePreferenceV2: 1.5,
+        SettingBoxKey.saveReply: 'yes',
+        SettingBoxKey.preferCodecs: ['avc1', 'AVC', 'HEVC'],
+        SettingBoxKey.preferCodecsCellular: ['AVC', 'unknown'],
+      },
+      'video': {
+        VideoBoxKey.playRepeat: -1,
+        VideoBoxKey.speedsList: [1, 1.5],
+      },
+      'localCache': {
+        LocalCacheKey.blackMids: [1, 'bad'],
+      },
+    });
+    expect(payload.setting, {
+      SettingBoxKey.preferCodecs: ['AVC', 'HEVC'],
+    });
+    expect(payload.video, {
+      VideoBoxKey.speedsList: [1.0, 1.5],
+    });
+    expect(payload.localCache, isEmpty);
+    expect(payload.report.skippedInvalidKeys, hasLength(8));
+    expect(payload.report.summary, contains('8 项'));
+    final next = SettingsTransferService.normalize({
+      'settings': {
+        'defaultDecode': 'hev1',
+        'secondDecode': 'hvc1',
+      },
+    });
+    expect(next.setting, {
+      SettingBoxKey.preferCodecs: ['HEVC'],
+    });
+    expect(next.report.skippedInvalidKeys, isEmpty);
+  });
+
   test('normalizes the upstream two-section export', () {
     final payload = SettingsTransferService.normalize({
       'setting': {SettingBoxKey.mainTabBarView: true},

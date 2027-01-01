@@ -1,122 +1,179 @@
+import 'dart:convert';
 import 'dart:io';
 
-/// Detects drift between the recorded upstream snapshot and the current
-/// upstream ref for every tracked path. Run after each upstream fetch/merge:
-///
-///   dart tool/pilimax/check_upstream_sync.dart
-///
-/// The mapping lives in `tool/pilimax/fork_map.tsv`:
-///   # snapshot=`<commit>`
-///   fork     \t upstream-path \t fork-path
-///   modified \t upstream-path \t -
-///   deleted  \t upstream-path \t -
-///
-/// Override the compared ref with `PILIMAX_UPSTREAM=some/ref`.
+/// Offline drift audit. No fetch, merge, checkout or deletion is performed.
+const _kinds = {'fork', 'modified', 'deleted', 'moved', 'local', 'retired'};
+
+Future<String?> _commit(String ref) async {
+  final result = await Process.run('git', [
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    '--end-of-options',
+    '$ref^{commit}',
+  ]);
+  if (result.exitCode != 0) return null;
+  return (result.stdout as String).trim();
+}
+
+Future<Map<String, String>> _diff(String snapshot, [String? tip]) async {
+  // Compare both sides of renames as delete + add, keeping path bytes intact.
+  final result = await Process.run('git', [
+    '--no-optional-locks',
+    'diff',
+    '--name-status',
+    '--no-renames',
+    '-z',
+    snapshot,
+    ?tip,
+    '--',
+  ], stdoutEncoding: utf8);
+  if (result.exitCode != 0) {
+    throw StateError('git diff failed: ${result.stderr}');
+  }
+  final parts = (result.stdout as String).split('\x00');
+  final changes = {
+    for (var i = 0; i + 1 < parts.length; i += 2) parts[i + 1]: parts[i],
+  };
+  if (tip == null) {
+    // git diff does not include new files until they are staged.
+    final untracked = await Process.run('git', [
+      '--no-optional-locks',
+      'ls-files',
+      '--others',
+      '--exclude-standard',
+      '-z',
+    ], stdoutEncoding: utf8);
+    if (untracked.exitCode != 0) throw StateError('git ls-files failed');
+    for (final path in (untracked.stdout as String).split('\x00')) {
+      if (path.isNotEmpty) changes.putIfAbsent(path, () => 'A');
+    }
+  }
+  return changes;
+}
+
+void _status(String line, {bool warning = false}) {
+  stdout.writeln(line);
+  if (Platform.environment['GITHUB_STEP_SUMMARY'] case final path?
+      when path.isNotEmpty) {
+    File(path).writeAsStringSync('- $line\n', mode: FileMode.append);
+    if (warning) stdout.writeln('::warning::$line');
+  }
+}
+
 Future<void> main(List<String> args) async {
   final warnOnly = args.contains('--warn-only');
   final upstreamRef =
       Platform.environment['PILIMAX_UPSTREAM'] ?? 'upstream/main';
   final mapFile = File('tool/pilimax/fork_map.tsv');
-  if (!mapFile.existsSync()) {
-    stderr.writeln('fork map not found: ${mapFile.path}');
-    exit(1);
-  }
-
+  final rows = <String, (String, String)>{};
   String? snapshot;
-  final rows = <List<String>>[];
-  for (final raw in mapFile.readAsLinesSync()) {
-    final line = raw.trim();
-    if (line.isEmpty) {
-      continue;
+  for (final line in mapFile.readAsLinesSync()) {
+    if (line.startsWith('# snapshot=')) {
+      if (snapshot != null) throw const FormatException('Duplicate snapshot');
+      snapshot = line.substring('# snapshot='.length).trim();
     }
-    if (line.startsWith('#')) {
-      if (line.startsWith('# snapshot=')) {
-        snapshot = line.substring('# snapshot='.length).trim();
-      }
-      continue;
-    }
+    if (line.trim().isEmpty || line.startsWith('#')) continue;
     final columns = line.split('\t');
-    if (columns.length < 2) {
-      stderr.writeln('malformed fork map line: $line');
-      exit(1);
+    if (columns.length != 3 ||
+        !_kinds.contains(columns[0]) ||
+        columns[1].isEmpty ||
+        rows.containsKey(columns[1])) {
+      throw FormatException('Invalid or duplicate map entry: $line');
     }
-    rows.add(columns);
+    rows[columns[1]] = (columns.first, columns.last);
   }
-  if (snapshot == null || snapshot.isEmpty) {
-    stderr.writeln('fork map is missing the # snapshot header');
-    exit(1);
+  if (snapshot == null ||
+      !RegExp(r'^[0-9a-f]{40}$').hasMatch(snapshot) ||
+      rows.isEmpty) {
+    throw const FormatException('Missing snapshot or map entries');
+  }
+  if (await _commit(snapshot) == null) {
+    _status('SKIPPED missing snapshot $snapshot', warning: true);
+    if (!warnOnly) exitCode = 1;
+    return;
   }
 
-  final changedResult = await Process.run(
-    'git',
-    ['diff', '--name-only', snapshot, upstreamRef],
-  );
-  if (changedResult.exitCode != 0) {
-    if (warnOnly) {
+  final local = await _diff(snapshot);
+  var missing = 0;
+  final additions = <String>{};
+  for (final entry in local.entries) {
+    final path = entry.key;
+    if (entry.value == 'A') {
+      additions.add(path);
+      continue;
+    }
+    final kind = rows[path]?.$1;
+    final expected = entry.value == 'D'
+        ? const {'deleted', 'moved'}
+        : const {'fork', 'modified'};
+    if (!expected.contains(kind)) {
+      stdout.writeln('UNCOVERED ${entry.value} $path');
+      missing++;
+    }
+  }
+  var adapted = 0;
+  for (final entry in rows.entries) {
+    final path = entry.key;
+    final (kind, target) = entry.value;
+    if (kind == 'fork' && local[path] == 'M') {
+      adapted++;
       stdout.writeln(
-        'upstream ref $upstreamRef is unavailable on this checkout; '
-        'skipping the drift check.',
+        'ADAPTED-ANCHOR $path (compare with the snapshot for exact upstream content)',
       );
-      exit(0);
     }
-    stderr.writeln(
-      'cannot diff $snapshot..$upstreamRef: ${changedResult.stderr}',
-    );
-    exit(1);
-  }
-  final changed = (changedResult.stdout as String)
-      .split('\n')
-      .map((line) => line.trim())
-      .where((line) => line.isNotEmpty)
-      .toSet();
-
-  final hits = rows.where((row) => changed.contains(row[1])).toList();
-  if (hits.isEmpty) {
-    stdout.writeln(
-      'All ${rows.length} tracked paths are in sync with $upstreamRef.',
-    );
-    exit(0);
-  }
-
-  for (final row in hits) {
-    final kind = row[0];
-    final path = row[1];
-    final target = row.length > 2 ? row[2] : '-';
-    switch (kind) {
-      case 'fork':
-        stdout.writeln(
-          'FORK-DRIFT $path -> $target: upstream changed the original; '
-          'port the change into the fork.',
-        );
-      case 'modified':
-        stdout.writeln(
-          'MODIFIED-DRIFT $path: upstream changed a file modified in place; '
-          'merge the change manually.',
-        );
-      case 'deleted':
-        stdout.writeln(
-          'DELETED-DRIFT $path: upstream changed a file we deleted; '
-          'keep the deletion with `git rm`.',
-        );
-      default:
-        stdout.writeln('DRIFT($kind) $path -> $target');
+    final valid = switch (kind) {
+      'modified' => local[path] == 'M' || local[path] == 'T',
+      'deleted' => local[path] == 'D',
+      'moved' => local[path] == 'D' && File(target).existsSync(),
+      'fork' => File(path).existsSync() && File(target).existsSync(),
+      'local' => additions.contains(path),
+      'retired' => !File(path).existsSync(),
+      _ => false,
+    };
+    if (!valid) {
+      missing++;
+      stdout.writeln('REVIEW-MAPPING $kind $path -> $target');
     }
-    final history = await Process.run(
-      'git',
-      ['log', '--oneline', '-n', '5', '$snapshot..$upstreamRef', '--', path],
-    );
-    final historyText = (history.stdout as String).trimRight();
-    if (historyText.isNotEmpty) {
-      stdout.writeln(historyText);
-    }
-    stdout.writeln('');
   }
-
-  stderr.writeln(
-    '${hits.length} tracked paths have drifted since $snapshot; review above.',
+  _status(
+    'LOCAL ${rows.length} map entries, $adapted adapted comparison files, '
+    '${additions.length} local additions, $missing coverage issues. Baseline $snapshot',
+    warning: missing > 0,
   );
-  if (!warnOnly) {
-    exit(1);
+  if (missing > 0 && !warnOnly) exitCode = 1;
+
+  final upstream = await _commit(upstreamRef);
+  if (upstream == null) {
+    _status(
+      'SKIPPED upstream comparison, missing ref $upstreamRef',
+      warning: true,
+    );
+    if (!warnOnly) exitCode = 1;
+    return;
   }
-  stdout.writeln('Drift reported in warn-only mode; continuing.');
+  final changed = await _diff(snapshot, upstream);
+  var hits = 0;
+  for (final path in changed.keys) {
+    // Upstream may independently introduce a path currently owned by this fork.
+    final row = rows[path];
+    if (row == null && !local.containsKey(path)) continue;
+    final (kind, target) =
+        row ?? (additions.contains(path) ? 'local' : 'unmapped', '-');
+    stdout.writeln(
+      '${kind.toUpperCase()}-DRIFT $path -> $target (review manually)',
+    );
+    hits++;
+  }
+  final status = hits > 0
+      ? 'DRIFT'
+      : missing > 0
+      ? 'LOCAL-ISSUES'
+      : 'CHECKED';
+  _status(
+    '$status $snapshot..$upstream ($upstreamRef), ${changed.length} upstream paths changed, '
+    '$hits overlapping paths, ${warnOnly ? "warn-only" : "strict"}.',
+    warning: hits > 0 || missing > 0,
+  );
+  if (hits > 0 && !warnOnly) exitCode = 1;
 }

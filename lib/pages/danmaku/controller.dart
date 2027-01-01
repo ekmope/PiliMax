@@ -1,8 +1,8 @@
 import 'package:PiliMax/pages/danmaku/filter_snapshot.dart';
 import 'package:PiliMax/plugin/pl_player/utils/danmaku_options.dart';
+
 import 'dart:async' show StreamSubscription, unawaited;
 import 'dart:collection';
-import 'dart:typed_data';
 import 'dart:io' show File;
 import 'dart:math' show log;
 

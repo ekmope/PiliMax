@@ -41,6 +41,27 @@ void main() {
       );
     });
 
+    test('reserves the wider measured cover and metadata area', () {
+      expect(
+        relatedVideoColumnCount(
+          width: 650,
+          preferredSmallCardWidth: 240,
+          textScale: 1,
+          coverAndTextWidth: 330,
+        ),
+        1,
+      );
+      expect(
+        relatedVideoColumnCount(
+          width: 660,
+          preferredSmallCardWidth: 240,
+          textScale: 1,
+          coverAndTextWidth: 330,
+        ),
+        2,
+      );
+    });
+
     test('uses one column for invalid or undersized constraints', () {
       expect(
         relatedVideoColumnCount(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:PiliMax/build_config.dart';
@@ -25,13 +26,15 @@ abstract final class SponsorBlock {
   static const _segmentConnectTimeout = Duration(seconds: 3);
   static const _segmentReceiveTimeout = Duration(seconds: 6);
   static const _maxConcurrentSegmentRequests = 2;
+  static const _maxCachedSegments = 256;
+  static const _maxRefreshRecords = 512;
 
   static final _segmentCache =
       <(String, String, int), _SponsorBlockCacheEntry>{};
   static final _inFlight =
       <(String, String, int), Future<LoadingState<List<SegmentItemModel>>>>{};
   static final _lastForcedRefresh = <(String, String, int), DateTime>{};
-  static final _segmentRequestWaiters = <Completer<void>>[];
+  static final _segmentRequestWaiters = Queue<Completer<void>>();
   static int _activeSegmentRequests = 0;
 
   static String get blockServer =>
@@ -98,16 +101,6 @@ abstract final class SponsorBlock {
 
   static String _api(String url) => '$blockServer/api/$url';
 
-  static Future<LoadingState<List<SegmentItemModel>>> getSkipSegments({
-    required String bvid,
-    required int cid,
-    bool forceRefresh = false,
-  }) => getSkipSegmentsCached(
-    bvid: bvid,
-    cid: cid,
-    forceRefresh: forceRefresh,
-  );
-
   static Future<LoadingState<List<SegmentItemModel>>> getSkipSegmentsCached({
     required String bvid,
     required int cid,
@@ -115,52 +108,75 @@ abstract final class SponsorBlock {
   }) async {
     final key = (blockServer, bvid, cid);
     final now = DateTime.now();
+    if (_segmentCache[key]?.isExpired(now) == true) _segmentCache.remove(key);
     final cached = _segmentCache[key];
     final forcedAt = _lastForcedRefresh[key];
     final forcedRecently =
         forcedAt != null && now.difference(forcedAt) < _forcedRefreshCooldown;
 
-    if (!forceRefresh && cached != null && !cached.isExpired(now)) {
-      return cached.result;
-    }
+    if (!forceRefresh && cached != null) return cached.result;
+    final pending = _inFlight[key];
+    if (pending != null) return pending;
     if (forceRefresh && forcedRecently) {
       return cached?.result ??
           const Error('SponsorBlock 请求冷却中，请稍后重试', code: 429);
     }
 
-    final pending = _inFlight[key];
-    if (pending != null) return pending;
-
-    final useForcedRefresh = forceRefresh && !forcedRecently;
-    if (useForcedRefresh) {
+    if (forceRefresh) {
+      // 只淘汰已经结束的冷却记录，避免容量压力使用户绕过服务端限流。
+      _lastForcedRefresh.removeWhere(
+        (_, time) => now.difference(time) >= _forcedRefreshCooldown,
+      );
+      if (_lastForcedRefresh.length >= _maxRefreshRecords) {
+        return cached?.result ??
+            const Error('SponsorBlock 刷新过于频繁，请稍后重试', code: 429);
+      }
       _lastForcedRefresh[key] = now;
     }
-    final request = _fetchSkipSegments(
-      bvid: bvid,
-      cid: cid,
-      forceRefresh: useForcedRefresh,
-    );
+    // 排队和重试都使用入队时的服务地址。所有等待方共用失效检查后的结果。
+    late final Future<LoadingState<List<SegmentItemModel>>> request;
+    request =
+        _fetchSkipSegments(
+          server: key.$1,
+          bvid: bvid,
+          cid: cid,
+          forceRefresh: forceRefresh,
+        ).then<LoadingState<List<SegmentItemModel>>>((result) {
+          if (!identical(_inFlight[key], request)) {
+            return const Error('SponsorBlock 查询已失效，请重新获取', code: -3);
+          }
+          final ttl = switch (result) {
+            Success<List<SegmentItemModel>>(:final response)
+                when response.isEmpty =>
+              _emptyCacheTtl,
+            Success<List<SegmentItemModel>>() => _segmentCacheTtl,
+            Error(:final code) when code == 404 => _emptyCacheTtl,
+            Error(:final code) when code == 429 => _forcedRefreshCooldown,
+            Error() => _errorCacheTtl,
+            _ => null,
+          };
+          if (ttl != null) {
+            final fetchedAt = DateTime.now();
+            _segmentCache.remove(key);
+            if (_segmentCache.length >= _maxCachedSegments) {
+              _segmentCache.removeWhere(
+                (_, entry) => entry.isExpired(fetchedAt),
+              );
+              if (_segmentCache.length >= _maxCachedSegments) {
+                _segmentCache.remove(_segmentCache.keys.first);
+              }
+            }
+            _segmentCache[key] = _SponsorBlockCacheEntry(
+              result,
+              fetchedAt,
+              ttl,
+            );
+          }
+          return result;
+        });
     _inFlight[key] = request;
     try {
-      final result = await request;
-      final ttl = switch (result) {
-        Success<List<SegmentItemModel>>(:final response)
-            when response.isEmpty =>
-          _emptyCacheTtl,
-        Success<List<SegmentItemModel>>() => _segmentCacheTtl,
-        Error(:final code) when code == 404 => _emptyCacheTtl,
-        Error(:final code) when code == 429 => _forcedRefreshCooldown,
-        Error() => _errorCacheTtl,
-        _ => null,
-      };
-      if (ttl != null) {
-        _segmentCache[key] = _SponsorBlockCacheEntry(
-          result,
-          DateTime.now(),
-          ttl,
-        );
-      }
-      return result;
+      return await request;
     } finally {
       if (identical(_inFlight[key], request)) {
         _inFlight.remove(key);
@@ -169,12 +185,14 @@ abstract final class SponsorBlock {
   }
 
   static Future<LoadingState<List<SegmentItemModel>>> _fetchSkipSegments({
+    required String server,
     required String bvid,
     required int cid,
     required bool forceRefresh,
   }) async {
     final result = await _withSegmentRequestSlot(
       () => _fetchSkipSegmentsOnce(
+        server: server,
         bvid: bvid,
         cid: cid,
         forceRefresh: forceRefresh,
@@ -185,6 +203,7 @@ abstract final class SponsorBlock {
       await Future<void>.delayed(const Duration(seconds: 2));
       return _withSegmentRequestSlot(
         () => _fetchSkipSegmentsOnce(
+          server: server,
           bvid: bvid,
           cid: cid,
           forceRefresh: false,
@@ -201,19 +220,23 @@ abstract final class SponsorBlock {
       final waiter = Completer<void>();
       _segmentRequestWaiters.add(waiter);
       await waiter.future;
+    } else {
+      _activeSegmentRequests++;
     }
-    _activeSegmentRequests++;
     try {
       return await action();
     } finally {
-      _activeSegmentRequests--;
       if (_segmentRequestWaiters.isNotEmpty) {
-        _segmentRequestWaiters.removeAt(0).complete();
+        // 直接移交名额，避免新请求在等待者恢复前抢占。
+        _segmentRequestWaiters.removeFirst().complete();
+      } else {
+        _activeSegmentRequests--;
       }
     }
   }
 
   static Future<LoadingState<List<SegmentItemModel>>> _fetchSkipSegmentsOnce({
+    required String server,
     required String bvid,
     required int cid,
     required bool forceRefresh,
@@ -239,7 +262,7 @@ abstract final class SponsorBlock {
     Response res;
     try {
       res = await Request().get(
-        _api(SponsorBlockApi.skipSegments),
+        '$server/api/${SponsorBlockApi.skipSegments}',
         queryParameters: {'videoID': bvid, 'cid': cid},
         options: requestOptions,
       );
@@ -284,10 +307,15 @@ abstract final class SponsorBlock {
   static void invalidateSegments({String? bvid, int? cid}) {
     if (bvid == null || cid == null) {
       _segmentCache.clear();
+      _inFlight.clear();
       _lastForcedRefresh.clear();
       return;
     }
-    final key = (blockServer, bvid, cid);
+    _invalidateSegmentKey((blockServer, bvid, cid));
+  }
+
+  static void _invalidateSegmentKey((String, String, int) key) {
+    _inFlight.remove(key);
     _segmentCache.remove(key);
     _lastForcedRefresh.remove(key);
   }
@@ -376,8 +404,9 @@ abstract final class SponsorBlock {
     required double videoDuration,
     required List<PostSegmentModel> segments,
   }) async {
+    final server = blockServer;
     final res = await Request().post(
-      _api(SponsorBlockApi.skipSegments),
+      '$server/api/${SponsorBlockApi.skipSegments}',
       data: {
         'videoID': bvid,
         'cid': cid.toString(),
@@ -401,7 +430,7 @@ abstract final class SponsorBlock {
 
     if (res.statusCode == 200) {
       if (res.data case final List list) {
-        invalidateSegments(bvid: bvid, cid: cid);
+        _invalidateSegmentKey((server, bvid, cid));
         return Success(list.map((i) => SegmentItemModel.fromJson(i)).toList());
       }
     }

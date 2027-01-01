@@ -7,9 +7,8 @@ import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliMax/utils/config_archive.dart';
 import 'package:PiliMax/utils/date_utils.dart';
-import 'package:PiliMax/utils/extension/file_ext.dart';
+import 'package:PiliMax/pilimax/services/settings_transfer_service.dart';
 import 'package:PiliMax/utils/extension/theme_ext.dart';
-import 'package:PiliMax/utils/platform_utils.dart';
 import 'package:PiliMax/utils/storage_utils.dart';
 import 'package:PiliMax/utils/utils.dart';
 import 'package:archive/archive.dart';
@@ -24,6 +23,37 @@ import 'package:re_highlight/languages/json.dart';
 import 'package:re_highlight/re_highlight.dart';
 import 'package:re_highlight/styles/base16/github.dart';
 import 'package:re_highlight/styles/github-dark.dart';
+
+Future<String> _applyImport<T>(
+  FutureOr<void> Function(T) onImport,
+  T json,
+) async {
+  if (onImport is Future<SettingsImportReport> Function(T)) {
+    return (await onImport(json)).message();
+  }
+  await onImport(json);
+  return '导入成功';
+}
+
+Future<bool> _confirmPrivateExport(BuildContext context, String detail) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('确认导出私人数据？'),
+        content: Text(detail),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('继续导出'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 void exportToClipBoard({
   required ValueGetter<String> onExport,
@@ -108,8 +138,7 @@ Future<void> importFromClipBoard<T>(
     }
     if (executeImport ?? false) {
       try {
-        await onImport(json);
-        SmartDialog.showToast('导入成功');
+        SmartDialog.showToast(await _applyImport<T>(onImport, json));
       } catch (e) {
         SmartDialog.showToast('导入失败：$e');
       }
@@ -137,8 +166,7 @@ Future<void> importFromLocalFile<T>({
       return;
     }
     try {
-      await onImport(json);
-      SmartDialog.showToast('导入成功');
+      SmartDialog.showToast(await _applyImport<T>(onImport, json));
     } catch (e) {
       SmartDialog.showToast('导入失败：$e');
     }
@@ -192,9 +220,9 @@ void importFromInput<T>(
           onPressed: () async {
             if (key.currentState?.validate() == true) {
               try {
-                await onImport(json);
-                Get.back();
-                SmartDialog.showToast('导入成功');
+                final message = await _applyImport<T>(onImport, json);
+                if (context.mounted) Navigator.pop(context);
+                SmartDialog.showToast(message);
                 return;
               } catch (e) {
                 forceErrorText = '导入失败：$e';
@@ -210,44 +238,60 @@ void importFromInput<T>(
   );
 }
 
-Future<void> _exportAllDataToArchive() async {
+Future<void> _exportAllDataToArchive(
+  BuildContext context, {
+  required bool includeAccount,
+}) async {
+  if (!context.mounted ||
+      !await _confirmPrivateExport(
+        context,
+        includeAccount
+            ? '压缩包未加密，含可恢复登录状态的账号信息、历史评论和搜索记录。获得文件的人可能登录你的账号。请仅保存在可信位置。'
+            : '压缩包不含登录信息，但含历史评论、搜索记录和黑名单。文件未加密，请妥善保管。',
+      )) {
+    return;
+  }
+
   final name =
-      'pilimax_data_'
-      '${DateFormatUtils.only0_9.format(DateTime.now())}.zip';
-  if (PlatformUtils.isDesktop) {
-    final path = await FilePicker.saveFile(
-      fileName: name,
-      bytes: Uint8List(0),
-    );
-    if (path == null) {
-      SmartDialog.showToast("取消保存");
-      return;
-    }
+      'pilimax_data_${DateFormatUtils.only0_9.format(DateTime.now())}.zip';
+  Directory? scratch;
+  try {
+    // 文件选择器会立即写入传入的数据。先在私有临时目录生成并关闭完整归档。
+    scratch = await Directory.systemTemp.createTemp('pilimax-export-');
+    final file = File.fromUri(scratch.uri.resolve(name));
+    final out = OutputFileStream(file.path);
     try {
-      final out = OutputFileStream(path.toFilePath());
-      ConfigArchive.export(out);
+      ConfigArchive.export(out, includeAccount: includeAccount);
+    } finally {
       await out.close();
-    } catch (e) {
-      SmartDialog.showToast('导出失败：$e');
-      File.fromUri(path).tryDel();
-      return;
     }
-  } else {
-    final out = OutputMemoryStream();
-    try {
-      ConfigArchive.export(out);
-    } catch (e) {
-      out.closeSync();
-      SmartDialog.showToast('导出失败：$e');
-      return;
-    }
-    final path = await FilePicker.saveFile(
-      fileName: name,
-      bytes: out.getBytes(),
+    final path = FilePicker.supportsSaveFileFromStream
+        ? await FilePicker.saveFileFromStream(
+            fileName: name,
+            mimeType: 'application/zip',
+            data: file.openRead().map(
+              (chunk) => chunk is Uint8List ? chunk : Uint8List.fromList(chunk),
+            ),
+          )
+        : await FilePicker.saveFile(
+            fileName: name,
+            mimeType: 'application/zip',
+            bytes: await file.readAsBytes(),
+          );
+    SmartDialog.showToast(path == null ? '取消保存' : '导出成功');
+  } catch (error) {
+    SmartDialog.showToast(
+      error is UnsupportedError
+          ? '导出失败，数据包过大或设备不支持'
+          : '导出失败（${error.runtimeType}）',
     );
-    out.closeSync();
-    if (path == null) {
-      SmartDialog.showToast("取消保存");
+  } finally {
+    if (scratch != null) {
+      try {
+        await scratch.delete(recursive: true);
+      } on FileSystemException {
+        SmartDialog.showToast('导出临时文件未能清除，请清理应用缓存');
+      }
     }
   }
 }
@@ -261,6 +305,10 @@ Future<void> _importAllDataFromArchive(BuildContext context) async {
 
   final Uint8List bytes;
   try {
+    if ((await result.length() ?? 0) > ConfigArchive.maxTotalBytes) {
+      SmartDialog.showToast('数据包过大，不能超过 64 MiB');
+      return;
+    }
     bytes = await result.readAsBytes();
   } catch (e) {
     SmartDialog.showToast('导入失败：$e');
@@ -287,7 +335,9 @@ Future<void> _importAllDataFromArchive(BuildContext context) async {
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('导入所有数据？'),
-      content: const Text('将用压缩包内的设置、账号信息、历史评论、搜索记录、黑名单、自定义字体覆盖当前数据，此操作不可撤销。'),
+      content: const Text(
+        '设置、账号和历史评论按项合并，同名项可能被替换。黑名单和搜索记录会按文件内容替换，字体单独恢复。某项失败不会撤销已完成的部分。请仅导入可信备份。',
+      ),
       actions: actions,
     ),
   );
@@ -311,7 +361,23 @@ Future<void> _importAllDataFromArchive(BuildContext context) async {
       },
     );
     if (res != null) {
-      SmartDialog.showToast(res.isEmpty ? '导入成功' : '导入成功，但$res');
+      if (res.isEmpty) {
+        SmartDialog.showToast('导入成功');
+      } else if (context.mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('导入结果'),
+            content: SingleChildScrollView(child: Text(res.trim())),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('知道了'),
+              ),
+            ],
+          ),
+        );
+      }
     }
   } catch (e) {
     SmartDialog.showToast('导入失败：$e');
@@ -328,13 +394,20 @@ Future<void> showDataImportExportDialog(BuildContext context) {
         clipBehavior: .hardEdge,
         title: const Text('导入/导出所有数据'),
         children: [
-          DialogOption(
-            child: const Text('导出到压缩包', style: style),
-            onPressed: () {
-              Get.back();
-              _exportAllDataToArchive();
-            },
-          ),
+          for (final includeAccount in [false, true])
+            DialogOption(
+              child: Text(
+                includeAccount ? '导出压缩包（含登录信息）' : '导出压缩包（不含登录信息）',
+                style: style,
+              ),
+              onPressed: () {
+                Get.back();
+                _exportAllDataToArchive(
+                  pageContext,
+                  includeAccount: includeAccount,
+                );
+              },
+            ),
           DialogOption(
             child: const Text('从压缩包导入', style: style),
             onPressed: () {
@@ -349,13 +422,14 @@ Future<void> showDataImportExportDialog(BuildContext context) {
 }
 
 Future<void> showImportExportDialog<T>(
-  BuildContext context, {
+  BuildContext pageContext, {
   required String title,
   required ValueGetter<String> onExport,
   required FutureOr<void> Function(T json) onImport,
   required ValueGetter<String> localFileName,
+  bool containsLogin = false,
 }) => showDialog(
-  context: context,
+  context: pageContext,
   builder: (context) {
     const style = TextStyle(fontSize: 15);
     return SimpleDialog(
@@ -364,15 +438,31 @@ Future<void> showImportExportDialog<T>(
       children: [
         DialogOption(
           child: const Text('导出至剪贴板', style: style),
-          onPressed: () {
-            Get.back();
+          onPressed: () async {
+            if (containsLogin &&
+                !await _confirmPrivateExport(
+                  context,
+                  '剪贴板中的内容可恢复你的登录状态，其他应用或同步设备可能读取。请勿分享，并在使用后清空。',
+                )) {
+              return;
+            }
+            if (!context.mounted) return;
+            Navigator.pop(context);
             exportToClipBoard(onExport: onExport);
           },
         ),
         DialogOption(
           child: const Text('导出文件至本地', style: style),
-          onPressed: () {
-            Get.back();
+          onPressed: () async {
+            if (containsLogin &&
+                !await _confirmPrivateExport(
+                  context,
+                  '导出的文件未加密，可恢复你的登录状态。请勿分享或保存到公共目录。',
+                )) {
+              return;
+            }
+            if (!context.mounted) return;
+            Navigator.pop(context);
             exportToLocalFile(onExport: onExport, localFileName: localFileName);
           },
         ),
@@ -384,7 +474,7 @@ Future<void> showImportExportDialog<T>(
           child: const Text('输入', style: style),
           onPressed: () {
             Get.back();
-            importFromInput<T>(context, title: title, onImport: onImport);
+            importFromInput<T>(pageContext, title: title, onImport: onImport);
           },
         ),
         DialogOption(
@@ -392,7 +482,7 @@ Future<void> showImportExportDialog<T>(
           onPressed: () {
             Get.back();
             importFromClipBoard<T>(
-              context,
+              pageContext,
               title: title,
               onExport: onExport,
               onImport: onImport,

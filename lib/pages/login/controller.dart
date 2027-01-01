@@ -138,10 +138,15 @@ class LoginPageController extends GetxController
     _isVerifyingCaptcha = true;
     var succeeded = false;
     final isV4 = recaptchaType == 'geetest4';
+    final originalToken = captchaData.token;
     try {
       captchaData
         ..validate = null
         ..seccode = null
+        ..lotNumber = null
+        ..captchaOutput = null
+        ..passToken = null
+        ..genTime = null
         ..geetest = null;
       LoginCaptcha session = (
         gt: geeGt,
@@ -174,59 +179,15 @@ class LoginPageController extends GetxController
         isV4: isV4,
       );
       if (res == null || isClosed) return;
-      if (isV4) {
-        final lotNumber = res['lot_number'];
-        final captchaOutput = res['captcha_output'];
-        final passToken = res['pass_token'];
-        final genTime = res['gen_time'];
-        if (lotNumber is! String ||
-            lotNumber.isEmpty ||
-            captchaOutput is! String ||
-            captchaOutput.isEmpty ||
-            passToken is! String ||
-            passToken.isEmpty ||
-            genTime is! String ||
-            genTime.isEmpty) {
-          SmartDialog.showToast('验证结果不完整，请重试');
-          return;
-        }
-        captchaData
-          ..validate = null
-          ..seccode = null
-          ..token = session.token
-          ..lotNumber = lotNumber
-          ..captchaOutput = captchaOutput
-          ..passToken = passToken
-          ..genTime = genTime
-          ..geetest = GeetestData(
-            challenge: session.challenge,
-            gt: session.gt,
-          );
-      } else {
-        final v3Challenge = res['geetest_challenge'];
-        final v3Validate = res['geetest_validate'];
-        final v3Seccode = res['geetest_seccode'];
-        if (v3Validate is! String ||
-            v3Validate.isEmpty ||
-            v3Seccode is! String ||
-            v3Seccode.isEmpty) {
-          SmartDialog.showToast('验证结果不完整，请重试');
-          return;
-        }
-        captchaData
-          ..lotNumber = null
-          ..captchaOutput = null
-          ..passToken = null
-          ..genTime = null
-          ..token = session.token
-          ..validate = v3Validate
-          ..seccode = v3Seccode
-          ..geetest = GeetestData(
-            challenge: v3Challenge is String && v3Challenge.isNotEmpty
-                ? v3Challenge
-                : session.challenge,
-            gt: session.gt,
-          );
+      if (!applyLoginCaptchaResult(
+        captchaData,
+        session,
+        res,
+        isV4: isV4,
+        originalToken: originalToken,
+      )) {
+        SmartDialog.showToast('验证结果不完整或已过期，请重试');
+        return;
       }
       succeeded = true;
       SmartDialog.showToast('验证成功');
@@ -625,8 +586,8 @@ class LoginPageController extends GetxController
               ),
               TextButton(
                 onPressed: () async {
-                  final String? code = textFieldController.text;
-                  if (code == null || code.isEmpty) {
+                  final code = textFieldController.text;
+                  if (code.isEmpty) {
                     SmartDialog.showToast("请输入短信验证码");
                     return;
                   }

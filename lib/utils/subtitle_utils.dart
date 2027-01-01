@@ -12,14 +12,34 @@ enum SubtitleFormat implements EnumWithLabel {
 }
 
 abstract final class SubtitleUtils {
-  static String _vttTimecode(num seconds) {
-    final h = (seconds ~/ 3600).toString().padLeft(2, '0');
-    seconds %= 3600;
-    final m = (seconds ~/ 60).toString().padLeft(2, '0');
-    seconds %= 60;
-    final String sms = seconds.toStringAsFixed(3).padLeft(6, '0');
-    return '$h:$m:$sms';
+  static String? normalizeUrl(String? raw) {
+    if (raw == null) return null;
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasPort && uri.port != 443) ||
+        !const ['', 'http', 'https'].contains(uri.scheme)) {
+      return null;
+    }
+    return uri.replace(scheme: 'https').toString();
   }
+
+  static String _timecode(num seconds, String separator) {
+    if (!seconds.isFinite || seconds < 0) {
+      throw const FormatException('字幕时间无效');
+    }
+    // 在分解时分秒之前舍入，避免 59.9996 秒产生 60 秒或 1000 毫秒。
+    final total = (seconds * 1000).round();
+    final h = (total ~/ 3600000).toString().padLeft(2, '0');
+    final m = (total ~/ 60000 % 60).toString().padLeft(2, '0');
+    final s = (total ~/ 1000 % 60).toString().padLeft(2, '0');
+    final ms = (total % 1000).toString().padLeft(3, '0');
+    return '$h:$m:$s$separator$ms';
+  }
+
+  static String _vttTimecode(num seconds) => _timecode(seconds, '.');
 
   static String json2Vtt(List list) {
     final sb = StringBuffer('WEBVTT\n\n')
@@ -33,15 +53,7 @@ abstract final class SubtitleUtils {
     return sb.toString();
   }
 
-  static String _srtTimecode(num seconds) {
-    final h = (seconds ~/ 3600).toString().padLeft(2, '0');
-    seconds %= 3600;
-    final m = (seconds ~/ 60).toString().padLeft(2, '0');
-    seconds %= 60;
-    final s = seconds.toInt();
-    final ms = ((seconds - s) * 1000).round().toString().padLeft(3, '0');
-    return '$h:$m:${s.toString().padLeft(2, '0')},$ms';
-  }
+  static String _srtTimecode(num seconds) => _timecode(seconds, ',');
 
   static String json2Srt(List list) {
     final sb = StringBuffer()

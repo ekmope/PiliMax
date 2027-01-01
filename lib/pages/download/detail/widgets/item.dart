@@ -27,6 +27,7 @@ import 'package:PiliMax/utils/image_utils.dart';
 import 'package:PiliMax/utils/page_utils.dart';
 import 'package:PiliMax/utils/path_utils.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
+import 'package:PiliMax/utils/storage_utils.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -59,6 +60,7 @@ class DetailItem extends StatelessWidget {
 
   final BiliDownloadEntryInfo entry;
   final ChangeNotifier? progress;
+  static final _exporting = <String>{};
   final DownloadService downloadService;
   final VoidCallback? onDelete;
   final Future<void> Function(BuildContext context)? onDeleteRequested;
@@ -647,29 +649,8 @@ class DetailItem extends StatelessWidget {
                       '打开本地文件夹',
                       style: TextStyle(fontSize: 13),
                     ),
-                    onTap: () async {
-                      try {
-                        final String executable;
-                        if (Platform.isWindows) {
-                          executable = 'explorer';
-                        } else if (Platform.isMacOS) {
-                          executable = 'open';
-                        } else if (Platform.isLinux) {
-                          executable = 'xdg-open';
-                        } else {
-                          throw UnimplementedError();
-                        }
-                        if (Platform.isLinux) {
-                          await Process.start(executable, [
-                            entry.entryDirPath,
-                          ], mode: ProcessStartMode.detached);
-                        } else {
-                          await Process.run(executable, [entry.entryDirPath]);
-                        }
-                      } catch (e) {
-                        SmartDialog.showToast(e.toString());
-                      }
-                    },
+                    onTap: () =>
+                        StorageUtils.openDownloadDirectory(entry.entryDirPath),
                   ),
                 if (entry.ownerId case final mid?)
                   PopupMenuItem(
@@ -688,24 +669,38 @@ class DetailItem extends StatelessWidget {
                       if (!await ImageUtils.checkPermissionDependOnSdkInt()) {
                         return;
                       }
-                      final title = entry.showTitle;
-                      SmartDialog.show(
-                        tag: 'export',
-                        clickMaskDismiss: false,
-                        builder: (_) => _ExportDialog(title: title),
-                        maskColor: Colors.black.withValues(alpha: 0.35),
-                      );
+                      final task = entry.entryDirPath;
+                      if (!_exporting.add(task)) {
+                        SmartDialog.showToast('该视频正在导出');
+                        return;
+                      }
+                      final tag = 'export:$task';
+                      final progress = ValueNotifier<double>(0);
                       try {
+                        SmartDialog.show(
+                          tag: tag,
+                          clickMaskDismiss: false,
+                          builder: (_) => _ExportDialog(
+                            title: entry.showTitle,
+                            progressNotifier: progress,
+                          ),
+                          maskColor: Colors.black.withValues(alpha: 0.35),
+                        );
                         final dest = await DownloadService.exportEntry(entry, (
-                          progress,
+                          value,
                         ) {
-                          _ExportDialog.progressNotifier.value = progress;
+                          progress.value = value;
                         });
                         SmartDialog.showToast('已导出到 $dest');
                       } catch (e) {
                         SmartDialog.showToast('导出失败: $e');
                       } finally {
-                        SmartDialog.dismiss(tag: 'export');
+                        try {
+                          await SmartDialog.dismiss(tag: tag);
+                        } finally {
+                          _exporting.remove(task);
+                          progress.dispose();
+                        }
                       }
                     },
                   ),
@@ -750,12 +745,9 @@ class DetailItem extends StatelessWidget {
 }
 
 class _ExportDialog extends StatelessWidget {
-  _ExportDialog({required this.title}) {
-    progressNotifier.value = 0;
-  }
+  const _ExportDialog({required this.title, required this.progressNotifier});
 
-  static final progressNotifier = ValueNotifier<double>(0);
-
+  final ValueNotifier<double> progressNotifier;
   final String title;
 
   @override

@@ -1338,19 +1338,16 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       final pipVideoController = plPlayerController!.videoController;
       final pipSourceGeneration = plPlayerController!.activeSourceGeneration;
 
-      // 重新创建 TabController，因为旧的 vsync (State) 已经失效
-      final List<String> initialTabs = [
-        videoDetailController.isFileSource ? '离线视频' : '简介',
-        if (videoDetailController.showReply) '评论',
-      ];
-      videoDetailController.tabCtr = TabController(
-        vsync: videoDetailController,
-        length: initialTabs.length,
-        initialIndex: videoDetailController.tabCtr.index.clamp(
-          0,
-          initialTabs.length - 1,
-        ),
-      );
+      // vsync 属于视频会话。沿用仍有效的控制器，由 buildTabBar 处理标签数变化。
+      final oldTabCtr = videoDetailController.tabCtr;
+      if (oldTabCtr.animation == null) {
+        final length = videoDetailController.showReply ? 2 : 1;
+        videoDetailController.tabCtr = TabController(
+          vsync: videoDetailController,
+          length: length,
+          initialIndex: oldTabCtr.index.clamp(0, length - 1),
+        );
+      }
 
       _bindPlayerListeners();
 
@@ -1411,10 +1408,6 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
         } else if (!videoDetailController.isUgc &&
             !videoDetailController.isFileSource &&
             savedIntroController is PgcIntroController) {
-          savedIntroController.videoDetail.refresh();
-          savedIntroController.update();
-        } else if (videoDetailController.isFileSource &&
-            savedIntroController is LocalIntroController) {
           savedIntroController.videoDetail.refresh();
           savedIntroController.update();
         }

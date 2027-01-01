@@ -1,4 +1,4 @@
-import 'dart:math' show max, min;
+import 'dart:math' show max;
 
 import 'package:PiliMax/common/skeleton/video_card_h.dart';
 import 'package:PiliMax/common/sliver_single_child_delegate.dart';
@@ -7,6 +7,7 @@ import 'package:PiliMax/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliMax/pilimax/forks/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/models/model_hot_video_item.dart';
+import 'package:PiliMax/pages/video/related/grid_layout.dart';
 import 'package:PiliMax/pilimax/forks/pages/video/related/controller.dart';
 import 'package:PiliMax/utils/extension/get_ext.dart';
 import 'package:PiliMax/utils/grid.dart';
@@ -17,9 +18,8 @@ const _kBaseMainAxisExtent = 110.0;
 const _kCardVerticalPadding = 10.0;
 const _kMinTitleMetadataGap = 6.0;
 const _kCoverTextGap = 10.0;
-const _kBaseMinCardWidth = 300.0;
 const _kBaseMinTextWidth =
-    _kBaseMinCardWidth -
+    relatedMinCardWidth -
     Style.safeSpace * 2 -
     (_kBaseMainAxisExtent - _kCardVerticalPadding) * Style.aspectRatio -
     _kCoverTextGap;
@@ -100,19 +100,15 @@ int calcRelatedVideoColumns({
 }) {
   final coverWidth =
       (mainAxisExtent - _kCardVerticalPadding) * Style.aspectRatio;
-  final minCardWidth = max(
-    _kBaseMinCardWidth * textScale,
-    coverWidth +
+  return relatedVideoColumnCount(
+    width: width,
+    preferredSmallCardWidth: smallCardWidth,
+    textScale: textScale,
+    coverAndTextWidth:
+        coverWidth +
         Style.safeSpace * 2 +
         _kCoverTextGap +
         _kBaseMinTextWidth * textScale,
-  );
-  return max(
-    1,
-    min(
-      (width / (smallCardWidth * 2)).ceil(),
-      (width / minCardWidth).floor(),
-    ),
   );
 }
 

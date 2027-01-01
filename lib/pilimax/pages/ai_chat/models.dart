@@ -102,3 +102,16 @@ class ChatMessage {
   /// 是否已有可展示的思考内容（只有标签或空白时视为没有思考）
   bool get hasReasoning => reasoningContent.trim().isNotEmpty;
 }
+
+String formatAiDuration(int? seconds) {
+  if (seconds == null || seconds <= 0) return '';
+  final h = seconds ~/ 3600;
+  final m = (seconds % 3600) ~/ 60;
+  final s = seconds % 60;
+  if (h > 0) {
+    return '${h.toString().padLeft(2, '0')}:'
+        '${m.toString().padLeft(2, '0')}:'
+        '${s.toString().padLeft(2, '0')}';
+  }
+  return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+}

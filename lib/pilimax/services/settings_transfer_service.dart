@@ -1,3 +1,16 @@
+import 'package:PiliMax/models/common/dynamic/dynamic_badge_mode.dart';
+import 'package:PiliMax/models/common/dynamic/dynamics_type.dart';
+import 'package:PiliMax/models/common/dynamic/up_panel_position.dart';
+import 'package:PiliMax/models/common/msg/msg_unread_type.dart';
+import 'package:PiliMax/models/common/reply/reply_sort_type.dart';
+import 'package:PiliMax/models/common/sponsor_block/skip_type.dart';
+import 'package:PiliMax/models/common/video/cdn_type.dart';
+import 'package:PiliMax/models/common/video/subtitle_pref_type.dart';
+import 'package:PiliMax/pilimax/models/common/rcmd_mode.dart';
+import 'package:PiliMax/pilimax/services/codec_preferences.dart';
+import 'package:PiliMax/plugin/pl_player/models/bottom_progress_behavior.dart';
+import 'package:PiliMax/plugin/pl_player/models/fullscreen_mode.dart';
+import 'package:PiliMax/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:PiliMax/pilimax/common/widgets/glass_style.dart';
 
@@ -8,7 +21,29 @@ final class SettingsImportReport {
   final Set<String> skippedUnknownLocalCacheKeys = <String>{};
   final Set<String> skippedInvalidFilterKeys = <String>{};
 
+  final Set<String> skippedDeviceKeys = <String>{};
+  final Set<String> skippedInvalidKeys = <String>{};
+
   SettingsImportReport({this.source});
+
+  String get summary {
+    final local = skippedSensitiveKeys.length + skippedDeviceKeys.length;
+    return [
+      if (migratedKeys.isNotEmpty) '迁移 ${migratedKeys.length} 项',
+      if (local > 0) '保留本机设置 $local 项',
+      if (skippedUnknownLocalCacheKeys.isNotEmpty)
+        '跳过未知缓存 ${skippedUnknownLocalCacheKeys.length} 项',
+      if (skippedInvalidFilterKeys.isNotEmpty)
+        '跳过无效过滤规则 ${skippedInvalidFilterKeys.length} 项',
+      if (skippedInvalidKeys.isNotEmpty)
+        '跳过无效设置 ${skippedInvalidKeys.length} 项',
+    ].join('，');
+  }
+
+  String message([String action = '导入']) {
+    final detail = summary;
+    return detail.isEmpty ? '$action成功' : '$action完成，$detail';
+  }
 }
 
 final class SettingsTransferPayload {
@@ -40,7 +75,54 @@ abstract final class SettingsTransferService {
   static const sensitiveSettingKeys = <String>{
     SettingBoxKey.aiApiKey,
     SettingBoxKey.webdavPassword,
+    SettingBoxKey.blockUserID,
+    SettingBoxKey.buvid,
   };
+
+  // 连接地址、授权决定和本机文件路径不能与其他设备的凭据或目录混用。
+  static const deviceSettingKeys = <String>{
+    SettingBoxKey.aiApiUrl,
+    SettingBoxKey.aiModelListCache,
+    SettingBoxKey.aiModelListCacheTime,
+    SettingBoxKey.webdavUri,
+    SettingBoxKey.webdavUsername,
+    SettingBoxKey.webdavDirectory,
+    SettingBoxKey.blockServer,
+    SettingBoxKey.badCertificateCallback,
+    SettingBoxKey.enableSystemProxy,
+    SettingBoxKey.systemProxyHost,
+    SettingBoxKey.systemProxyPort,
+    SettingBoxKey.customCDNUrl,
+    SettingBoxKey.enableDocProvider,
+    SettingBoxKey.downloadPath,
+    SettingBoxKey.appFont,
+    SettingBoxKey.customAppFont,
+    SettingBoxKey.customAppFontNames,
+    SettingBoxKey.customFontPath,
+    SettingBoxKey.customFontFamily,
+    SettingBoxKey.customFontName,
+    SettingBoxKey.customDanmakuFontPath,
+    SettingBoxKey.customDanmakuFontFamily,
+    SettingBoxKey.customDanmakuFontName,
+  };
+
+  static const _enumValues = <String, List<Enum>>{
+    SettingBoxKey.msgBadgeMode: DynamicBadgeMode.values,
+    SettingBoxKey.dynamicBadgeMode: DynamicBadgeMode.values,
+    SettingBoxKey.btmProgressBehavior: BtmProgressBehavior.values,
+    SettingBoxKey.subtitlePreferenceV2: SubtitlePrefType.values,
+    SettingBoxKey.rcmdMode: RcmdMode.values,
+    SettingBoxKey.defaultDynamicType: DynamicsTabType.values,
+    SettingBoxKey.fullScreenMode: FullScreenMode.values,
+    SettingBoxKey.upPanelPosition: UpPanelPosition.values,
+    SettingBoxKey.replySortType: ReplySortType.values,
+    SettingBoxKey.replyReplySortType: ReplySortType.values,
+    SettingBoxKey.pgcSkipType: SkipType.values,
+    SettingBoxKey.audioPlayMode: PlayRepeat.values,
+  };
+
+  static bool _validIndex(Object? value, List<Enum> values) =>
+      value is int && value >= 0 && value < values.length;
 
   static const exportableLocalCacheKeys = <String>{
     LocalCacheKey.historyPause,
@@ -65,7 +147,7 @@ abstract final class SettingsTransferService {
         continue;
       }
       final key = entry.key as String;
-      if (key == _obsoleteGlassQualityKey) {
+      if (key == _obsoleteGlassQualityKey || deviceSettingKeys.contains(key)) {
         continue;
       }
       if (!includeSensitive && sensitiveSettingKeys.contains(key)) {
@@ -88,11 +170,27 @@ abstract final class SettingsTransferService {
             .where((entry) => entry.key is String)
             .map((entry) => MapEntry(entry.key as String, entry.value)),
       ),
-      localCacheSection: localCache,
+      localCacheSection: {
+        for (final entry in localCache.entries)
+          if (exportableLocalCacheKeys.contains(entry.key))
+            entry.key: entry.value,
+      },
     };
   }
 
   static SettingsTransferPayload normalize(Map<dynamic, dynamic> input) {
+    final meta = input['_meta'];
+    if (meta != null) {
+      if (meta is! Map ||
+          (meta.containsKey('format') && meta['format'] != format)) {
+        throw const FormatException('设置文件格式不受支持');
+      }
+      final version = meta['schemaVersion'];
+      if (meta.containsKey('schemaVersion') &&
+          (version is! int || version < 1 || version > schemaVersion)) {
+        throw const FormatException('设置文件版本不受支持，请检查来源或升级应用');
+      }
+    }
     final importedSetting = _readSection(input, settingSection, const [
       'settings',
     ]);
@@ -107,6 +205,25 @@ abstract final class SettingsTransferService {
     final video = importedVideo is Map
         ? _normalizeMap(importedVideo, 'video')
         : <dynamic, dynamic>{};
+    if (video.containsKey(VideoBoxKey.playRepeat) &&
+        !_validIndex(video[VideoBoxKey.playRepeat], PlayRepeat.values)) {
+      video.remove(VideoBoxKey.playRepeat);
+      report.skippedInvalidKeys.add(VideoBoxKey.playRepeat);
+    }
+    if (video.containsKey(VideoBoxKey.speedsList)) {
+      final speeds = video[VideoBoxKey.speedsList];
+      if (speeds is List &&
+          speeds.isNotEmpty &&
+          speeds.every((v) => v is num && v.isFinite && v > 0)) {
+        video[VideoBoxKey.speedsList] = speeds
+            .cast<num>()
+            .map((v) => v.toDouble())
+            .toList();
+      } else {
+        video.remove(VideoBoxKey.speedsList);
+        report.skippedInvalidKeys.add(VideoBoxKey.speedsList);
+      }
+    }
     final localCache = <String, dynamic>{};
     final importedLocalCache = _readSection(input, localCacheSection, const [
       'local_cache',
@@ -124,7 +241,34 @@ abstract final class SettingsTransferService {
           report.skippedUnknownLocalCacheKeys.add(key);
           continue;
         }
-        localCache[key] = entry.value;
+        final value = entry.value;
+        final valid = switch (key) {
+          LocalCacheKey.historyPause => value is bool,
+          LocalCacheKey.blackMids || LocalCacheKey.dynamicsBlockedMids =>
+            value is List && value.every((mid) => mid is int),
+          LocalCacheKey.danmakuFilterRules =>
+            value is Map &&
+                const ['dmFilterString', 'dmRegExp', 'dmUid'].every(
+                  (name) =>
+                      !value.containsKey(name) ||
+                      (value[name] is List &&
+                          (value[name] as List).every(
+                            (item) => item is String,
+                          )),
+                ),
+          _ =>
+            value is Map &&
+                value.entries.every(
+                  (entry) =>
+                      int.tryParse('${entry.key}') != null &&
+                      entry.value is String,
+                ),
+        };
+        if (valid) {
+          localCache[key] = value;
+        } else {
+          report.skippedInvalidKeys.add(key);
+        }
       }
     }
 
@@ -169,6 +313,12 @@ abstract final class SettingsTransferService {
     SettingsImportReport report,
   ) {
     final values = _normalizeMap(source, 'setting');
+    for (final key in deviceSettingKeys) {
+      if (values.containsKey(key)) {
+        values.remove(key);
+        report.skippedDeviceKeys.add(key);
+      }
+    }
     for (final key in sensitiveSettingKeys) {
       if (values.containsKey(key)) {
         values.remove(key);
@@ -198,9 +348,32 @@ abstract final class SettingsTransferService {
       );
     }
 
-    _normalizeGlassSettings(values);
-
+    _normalizeGlassSettings(values, report);
+    _normalizeCodecs(values, report);
     values
+      ..removeWhere((key, value) {
+        final enums = _enumValues[key];
+        final valid = enums != null
+            ? _validIndex(value, enums)
+            : switch (key) {
+                SettingBoxKey.CDNService => CDNService.values.any(
+                  (e) => e.name == value,
+                ),
+                SettingBoxKey.msgUnReadTypeV2 =>
+                  value is List &&
+                      value.every((v) => _validIndex(v, MsgUnReadType.values)),
+                SettingBoxKey.blockSettings =>
+                  value is List &&
+                      value.every((v) => _validIndex(v, SkipType.values)),
+                SettingBoxKey.blockColor =>
+                  value is List && value.every((v) => v is String),
+                SettingBoxKey.saveReply ||
+                SettingBoxKey.mainTabBarView => value is bool,
+                _ => true,
+              };
+        if (!valid) report.skippedInvalidKeys.add(key);
+        return !valid;
+      })
       ..remove(SettingBoxKey.appFontWeight)
       ..remove(SettingBoxKey.reply2SortType)
       ..remove(SettingBoxKey.appRcmd)
@@ -208,13 +381,53 @@ abstract final class SettingsTransferService {
     return values;
   }
 
-  static void _normalizeGlassSettings(Map<dynamic, dynamic> values) {
+  static void _normalizeCodecs(
+    Map<dynamic, dynamic> values,
+    SettingsImportReport report,
+  ) {
+    const legacy = CodecPreferences.legacyKeys;
+    if (values.containsKey(legacy.first) &&
+        !values.containsKey(SettingBoxKey.preferCodecs)) {
+      final names = CodecPreferences.legacyOrder(
+        values[legacy.first],
+        values[legacy.last],
+      );
+      if (names != null) {
+        values[SettingBoxKey.preferCodecs] = names;
+        report.migratedKeys.add(SettingBoxKey.preferCodecs);
+      } else {
+        report.skippedInvalidKeys.add(legacy.first);
+      }
+    }
+    for (final key in legacy) {
+      values.remove(key);
+    }
+    for (final key in const [
+      SettingBoxKey.preferCodecs,
+      SettingBoxKey.preferCodecsCellular,
+    ]) {
+      if (!values.containsKey(key)) continue;
+      final codecs = CodecPreferences.parse(values[key]);
+      if (codecs == null) {
+        values.remove(key);
+        report.skippedInvalidKeys.add(key);
+      } else {
+        values[key] = codecs.map((codec) => codec.name).toList();
+      }
+    }
+  }
+
+  static void _normalizeGlassSettings(
+    Map<dynamic, dynamic> values,
+    SettingsImportReport report,
+  ) {
     if (values.containsKey(SettingBoxKey.glassStyle)) {
       final style = GlassStyle.tryFromIndex(
         values[SettingBoxKey.glassStyle],
       );
       if (style == null) {
         values.remove(SettingBoxKey.glassStyle);
+        report.skippedInvalidKeys.add(SettingBoxKey.glassStyle);
       } else {
         values[SettingBoxKey.glassStyle] = style.index;
       }
@@ -222,10 +435,14 @@ abstract final class SettingsTransferService {
 
     if (values.containsKey(SettingBoxKey.floatingNavBottomLift)) {
       final value = values[SettingBoxKey.floatingNavBottomLift];
-      final lift = value is num ? value.toDouble() : 0.0;
-      values[SettingBoxKey.floatingNavBottomLift] = lift.isFinite
-          ? lift.clamp(0.0, kMaxFloatingNavBottomLift).toDouble()
-          : 0.0;
+      if (value is num && value.isFinite) {
+        values[SettingBoxKey.floatingNavBottomLift] = value
+            .clamp(0.0, kMaxFloatingNavBottomLift)
+            .toDouble();
+      } else {
+        values.remove(SettingBoxKey.floatingNavBottomLift);
+        report.skippedInvalidKeys.add(SettingBoxKey.floatingNavBottomLift);
+      }
     }
 
     if (values.containsKey(SettingBoxKey.liquidGlassStrength)) {
@@ -237,6 +454,7 @@ abstract final class SettingsTransferService {
         );
       } else {
         values.remove(SettingBoxKey.liquidGlassStrength);
+        report.skippedInvalidKeys.add(SettingBoxKey.liquidGlassStrength);
       }
     }
   }

@@ -1,5 +1,3 @@
-import 'dart:io' show Platform, Process, ProcessStartMode;
-
 import 'package:PiliMax/pilimax/forks/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliMax/models/common/video/base_quality.dart';
 import 'package:PiliMax/models/video/play/url.dart' show Volume;
@@ -9,9 +7,9 @@ import 'package:PiliMax/pages/common/multi_select/base.dart'
     show MultiSelectData;
 import 'package:PiliMax/utils/page_utils.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
+import 'package:PiliMax/utils/storage_utils.dart';
 import 'package:PiliMax/utils/utils.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/route_manager.dart';
 
 class SeasonInfo {
@@ -195,29 +193,7 @@ class BiliDownloadEntryInfo with MultiSelectData {
                     '打开本地文件夹',
                     style: TextStyle(fontSize: 13),
                   ),
-                  onTap: () async {
-                    try {
-                      final String executable;
-                      if (Platform.isWindows) {
-                        executable = 'explorer';
-                      } else if (Platform.isMacOS) {
-                        executable = 'open';
-                      } else if (Platform.isLinux) {
-                        executable = 'xdg-open';
-                      } else {
-                        throw UnimplementedError();
-                      }
-                      if (Platform.isLinux) {
-                        await Process.start(executable, [
-                          entryDirPath,
-                        ], mode: ProcessStartMode.detached);
-                      } else {
-                        await Process.run(executable, [entryDirPath]);
-                      }
-                    } catch (e) {
-                      SmartDialog.showToast(e.toString());
-                    }
-                  },
+                  onTap: () => StorageUtils.openDownloadDirectory(entryDirPath),
                 ),
               if (!PlatformUtils.isDesktop)
                 PopupMenuItem(

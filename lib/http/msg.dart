@@ -384,59 +384,6 @@ abstract final class MsgHttp {
     }
   }
 
-  // // 发送私信
-  // static Future<LoadingState<void>> sendMsg({
-  //   required int senderUid,
-  //   required int receiverId,
-  //   int? msgType,
-  //   dynamic content,
-  // }) async {
-  //   String csrf = Accounts.main.csrf;
-  //   final devId = getDevId();
-  //   final data = {
-  //     'msg': {
-  //       'sender_uid': senderUid,
-  //       'receiver_id': receiverId,
-  //       'receiver_type': 1,
-  //       'msg_type': msgType ?? 1,
-  //       'msg_status': 0,
-  //       'dev_id': devId,
-  //       'timestamp': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-  //       'new_face_version': 1,
-  //       'content': content,
-  //     },
-  //     'from_firework': 0,
-  //     'build': 0,
-  //     'mobi_app': 'web',
-  //     'csrf_token': csrf,
-  //     'csrf': csrf,
-  //   };
-  //   Map<String, dynamic> params = await WbiSign.makSign(data);
-  //   final res = await Request().post(
-  //     Api.sendMsg,
-  //     queryParameters: <String, dynamic>{
-  //       'w_sender_uid': senderUid,
-  //       'w_receiver_id': receiverId,
-  //       'w_dev_id': devId,
-  //       'w_rid': params['w_rid'],
-  //       'wts': params['wts'],
-  //     },
-  //     data: data,
-  //     options: Options(
-  //       contentType: Headers.formUrlEncodedContentType,
-  //     ),
-  //   );
-  //   if (res.data['code'] == 0) {
-  //     return const Success(null);
-  //   } else {
-  //     return Error(res.data['message']);
-  //   }
-  // }
-
-  // static String getDevId() {
-  //   return const UuidV4().generate();
-  // }
-
   static Future<LoadingState<void>> msgSetNotice({
     required Object id,
     required int noticeState,

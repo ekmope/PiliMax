@@ -499,6 +499,8 @@ class ReplyItemGrpc extends StatelessWidget {
     );
   }
 
+  static final _translating = <(Int64, Int64)>{};
+
   Widget _buildTranslateBtn(
     BuildContext context,
     ColorScheme colorScheme,
@@ -506,7 +508,6 @@ class ReplyItemGrpc extends StatelessWidget {
     TextStyle textStyle,
     ButtonStyle buttonStyle,
   ) {
-    late bool isProcessing = false;
     final color = replyControl.showTranslation
         ? colorScheme.primary
         : colorScheme.outline.withValues(alpha: 0.8);
@@ -519,35 +520,37 @@ class ReplyItemGrpc extends StatelessWidget {
             replyControl.showTranslation = false;
             (context as Element).markNeedsBuild();
           } else {
-            if (isProcessing) {
-              return;
-            }
             if (replyItem.hasTranslatedContent()) {
               replyControl.showTranslation = true;
               (context as Element).markNeedsBuild();
               return;
             }
-            isProcessing = true;
-            final res = await ReplyGrpc.translateReply(
-              type: replyItem.type,
-              oid: replyItem.oid,
-              rpid: replyItem.id,
-            );
-            if (res case Success(:final response)) {
-              final item = response.translatedReplies[replyItem.id];
-              if (item != null && item.hasTranslatedContent()) {
-                replyControl.showTranslation = true;
-                replyItem.translatedContent = item.translatedContent;
-                if (context.mounted) {
-                  (context as Element).markNeedsBuild();
+            final key = (replyItem.oid, replyItem.id);
+            if (!_translating.add(key)) return;
+            try {
+              final res = await ReplyGrpc.translateReply(
+                type: replyItem.type,
+                oid: replyItem.oid,
+                rpid: replyItem.id,
+              );
+              if ((replyItem.oid, replyItem.id) != key) return;
+              if (res case Success(:final response)) {
+                final item = response.translatedReplies[replyItem.id];
+                if (item != null && item.hasTranslatedContent()) {
+                  replyControl.showTranslation = true;
+                  replyItem.translatedContent = item.translatedContent;
+                  if (context.mounted) {
+                    (context as Element).markNeedsBuild();
+                  }
+                } else if (context.mounted) {
+                  SmartDialog.showToast('翻译结果为空');
                 }
-              } else {
-                SmartDialog.showToast('翻译结果为空');
+              } else if (res case Error(:final errMsg)) {
+                if (context.mounted) SmartDialog.showToast('翻译失败: $errMsg');
               }
-            } else if (res case Error(:final errMsg)) {
-              SmartDialog.showToast('翻译失败: $errMsg');
+            } finally {
+              _translating.remove(key);
             }
-            isProcessing = false;
           }
         },
         child: Row(

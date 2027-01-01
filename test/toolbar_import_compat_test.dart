@@ -25,6 +25,42 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('合并与替换导入均保留本机授权、目录和无效项原值', () async {
+    for (final replace in [false, true]) {
+      final local = {
+        SettingBoxKey.webdavUri: 'https://local.example.invalid',
+        SettingBoxKey.webdavPassword: 'local-only',
+        SettingBoxKey.aiApiUrl: 'https://local.example.invalid/api',
+        SettingBoxKey.badCertificateCallback: false,
+        SettingBoxKey.downloadPath: 'local-download',
+        SettingBoxKey.customFontPath: 'local-font',
+        SettingBoxKey.msgBadgeMode: 1,
+        SettingBoxKey.banWordForZone: 'valid',
+      };
+      await GStorage.setting.putAll(local);
+      final report = await GStorage.importAllJsonSettings({
+        'setting': {
+          for (final key in local.keys) key: 'foreign',
+          SettingBoxKey.badCertificateCallback: true,
+          SettingBoxKey.msgBadgeMode: 999,
+          SettingBoxKey.banWordForZone: 1,
+          SettingBoxKey.showHotRcmd: false,
+        },
+        'localCache': {'unknown': 1},
+      }, replaceExisting: replace);
+      for (final entry in local.entries) {
+        expect(GStorage.setting.get(entry.key), entry.value);
+      }
+      expect(GStorage.setting.get(SettingBoxKey.showHotRcmd), isFalse);
+      expect(
+        report.skippedInvalidFilterKeys,
+        contains(SettingBoxKey.banWordForZone),
+      );
+      expect(report.skippedUnknownLocalCacheKeys, contains('unknown'));
+      expect(report.message(), contains('跳过'));
+    }
+  });
+
   Future<ToolbarPreferences> seed() async {
     var toolbar = Pref.toolbarPreferences
         .set(.videoNormal, .more, false)

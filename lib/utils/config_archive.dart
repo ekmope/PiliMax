@@ -20,16 +20,6 @@ import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:archive/archive.dart';
 import 'package:get/get.dart';
 
-class ImportResult {
-  const ImportResult({required this.applied, this.message});
-
-  /// 是否已执行（false 表示取消）
-  final bool applied;
-
-  /// 附加提示，无则为 null
-  final String? message;
-}
-
 abstract final class ConfigArchive {
   static const String metaFileName = 'meta.json';
   static const String settingFileName = 'setting.json';
@@ -39,20 +29,6 @@ abstract final class ConfigArchive {
   static const String searchFileName = 'search.json';
   static const String _fontManifestFileName = 'fonts.json';
   static const String _legacyFontFileName = 'customFont.otf';
-
-  /// These values contain paths into this installation's private font pool.
-  /// Importing them would replace valid local paths with paths from another
-  /// device, so font files are restored through the managed font library.
-  static const Set<String> _localFontSettingKeys = {
-    SettingBoxKey.customAppFont,
-    SettingBoxKey.customAppFontNames,
-    SettingBoxKey.customFontPath,
-    SettingBoxKey.customFontFamily,
-    SettingBoxKey.customFontName,
-    SettingBoxKey.customDanmakuFontPath,
-    SettingBoxKey.customDanmakuFontFamily,
-    SettingBoxKey.customDanmakuFontName,
-  };
 
   static const String _type = 'data_archive';
 
@@ -64,45 +40,78 @@ abstract final class ConfigArchive {
   static const String _searchCacheKey = 'cacheList';
 
   /// 解压后总大小上限
-  static const int _maxTotalBytes = 64 * 1024 * 1024;
+  static const int maxTotalBytes = 64 * 1024 * 1024;
 
-  static void export(OutputStream stream) {
-    final zip = ZipEncoder()
-      ..startEncode(stream)
-      ..add(ArchiveFile.string(settingFileName, GStorage.exportAllSettings()))
-      ..add(ArchiveFile.string(accountFileName, _exportAccount()))
-      ..add(ArchiveFile.string(blacklistFileName, _exportBlacklist()));
-
-    final reply = _exportReply();
-    if (reply != null) {
-      zip.add(ArchiveFile.string(replyFileName, reply));
+  static void export(OutputStream stream, {bool includeAccount = false}) {
+    final zip = ZipEncoder()..startEncode(stream);
+    var totalBytes = 0;
+    final files = <String>[];
+    void add(ArchiveFile file) {
+      try {
+        totalBytes = _addBytes(totalBytes, file.size);
+        zip.add(file);
+        files.add(file.name);
+      } finally {
+        file.closeSync();
+      }
     }
 
-    _addSelectedFont(zip);
-
-    zip
-      ..add(ArchiveFile.string(searchFileName, _exportSearch()))
-      ..add(ArchiveFile.string(metaFileName, _buildMeta()))
-      ..endEncode();
-    return;
+    add(
+      ArchiveFile.string(
+        settingFileName,
+        GStorage.exportAllSettings(includeBlacklist: false),
+      ),
+    );
+    if (includeAccount) {
+      add(ArchiveFile.string(accountFileName, _exportAccount()));
+    }
+    add(ArchiveFile.string(blacklistFileName, _exportBlacklist()));
+    final reply = _exportReply();
+    if (reply != null) add(ArchiveFile.string(replyFileName, reply));
+    _addSelectedFont(add);
+    add(ArchiveFile.string(searchFileName, _exportSearch()));
+    add(ArchiveFile.string(metaFileName, _buildMeta(files)));
+    zip.endEncode();
+    if (stream.length > maxTotalBytes) throw UnsupportedError('数据包过大');
   }
 
   static Future<String?> import(
     Uint8List bytes, {
     required Future<bool> Function(String warning) onWarning,
   }) async {
-    if (bytes.length > _maxTotalBytes) {
+    if (bytes.length > maxTotalBytes) {
       throw UnsupportedError('数据包过大');
     }
 
     final archive = ZipDecoder().decodeBytes(bytes);
+    try {
+      return await _importParts(archive, onWarning);
+    } finally {
+      archive.clearSync();
+    }
+  }
+
+  static Future<String?> _importParts(
+    Archive archive,
+    Future<bool> Function(String warning) onWarning,
+  ) async {
+    // 先检查整包声明的解压大小，避免应用若干分区后才发现数据包过大。
+    var declaredSize = 0;
+    for (final file in archive) {
+      declaredSize = _addBytes(declaredSize, file.size);
+    }
 
     // 校验 meta
     final metaFile = archive.find(metaFileName);
     if (metaFile == null) {
       throw UnsupportedError('不是有效的数据包（缺少 $metaFileName）');
     }
-    final meta = jsonDecode(utf8.decode(metaFile.content));
+    final dynamic meta;
+    try {
+      meta = jsonDecode(utf8.decode(metaFile.content));
+    } finally {
+      metaFile.closeSync();
+    }
     if (meta is! Map || meta['type'] != _type) {
       throw UnsupportedError('不是有效的数据包');
     }
@@ -122,33 +131,43 @@ abstract final class ConfigArchive {
     }
 
     final sb = StringBuffer();
-    var totalBytes = 0;
 
     Future<void> apply<T>(
       String name,
       FutureOr<void> Function(T) action,
     ) async {
       if (archive.find(name) case final file?) {
-        totalBytes += file.size;
-        if (totalBytes > _maxTotalBytes) throw UnsupportedError('数据包过大');
-
         try {
           await action(jsonDecode(utf8.decode(file.content)) as T);
         } catch (e) {
-          sb.writeln('$name：$e');
+          sb.writeln('$name 导入失败（${e.runtimeType}）');
         } finally {
           file.closeSync();
         }
       }
     }
 
-    await apply(settingFileName, _importSettings);
+    String? legacyFamily;
+    await apply<Map<String, dynamic>>(settingFileName, (data) async {
+      final settings = data['setting'] ?? data['settings'];
+      if (settings is Map && settings[SettingBoxKey.appFont] is String) {
+        legacyFamily = settings[SettingBoxKey.appFont] as String;
+      }
+      // 旧压缩包可能还有重复的缓存副本。显式黑名单文件是唯一来源，
+      // 即使该文件损坏，也不能先用缓存副本覆盖本机名单。
+      if (archive.find(blacklistFileName) != null) {
+        final cache = data['localCache'] ?? data['local_cache'];
+        if (cache is Map) cache.remove(LocalCacheKey.blackMids);
+      }
+      final report = await GStorage.importAllJsonSettings(data);
+      if (report.summary.isNotEmpty) sb.writeln(report.summary);
+    });
     await apply(accountFileName, Accounts.importJsonAccount);
     await apply(blacklistFileName, _importBlacklist);
     await apply(replyFileName, _importReply);
     await apply(searchFileName, _importSearch);
 
-    totalBytes = await _importFont(archive, totalBytes, sb);
+    await _importFont(archive, legacyFamily, sb);
 
     return sb.toString();
   }
@@ -183,7 +202,7 @@ abstract final class ConfigArchive {
 
   /// 解析 [主, 次] 格式版本
   static VersionCode? _parseFormat(Object? value) {
-    if (value is int) {
+    if (value is int && value > 0) {
       return VersionCode(value);
     }
     return null;
@@ -196,38 +215,36 @@ abstract final class ConfigArchive {
   static String? _exportReply() {
     final store = GStorage.replyCacheStore;
     if (!store.isEnabled) return null;
-    return jsonEncode(
-      store.values
-          .map(ReplyCacheCodec.fromBuffer)
-          .map(ReplyCacheCodec.toJson)
-          .toList(),
-    );
+    // 每条记录独立解码，不同时保留整份 protobuf 对象和 JSON 列表。
+    final out = StringBuffer('[');
+    for (final bytes in store.values) {
+      if (out.length > 1) out.write(',');
+      out.write(
+        jsonEncode(ReplyCacheCodec.toJson(ReplyCacheCodec.fromBuffer(bytes))),
+      );
+      if (out.length > maxTotalBytes) throw UnsupportedError('历史评论过大');
+    }
+    return (out..write(']')).toString();
   }
 
-  static void _addSelectedFont(ZipEncoder zip) {
+  static void _addSelectedFont(void Function(ArchiveFile) add) {
     final selection = AppFont.currentSelection;
     final family = selection.fontFamily;
     final file = _selectedFontFile();
     if (family == null || file == null) return;
 
-    zip
-      ..add(
-        ArchiveFile.stream(
-          _legacyFontFileName,
-          InputFileStream(file.path),
-        ),
-      )
-      ..add(
-        ArchiveFile.string(
-          _fontManifestFileName,
-          jsonEncode({
-            'version': 1,
-            'sourceFamily': family,
-            'displayName': selection.displayName,
-            'file': _legacyFontFileName,
-          }),
-        ),
-      );
+    add(ArchiveFile.stream(_legacyFontFileName, InputFileStream(file.path)));
+    add(
+      ArchiveFile.string(
+        _fontManifestFileName,
+        jsonEncode({
+          'version': 1,
+          'sourceFamily': family,
+          'displayName': selection.displayName,
+          'file': _legacyFontFileName,
+        }),
+      ),
+    );
   }
 
   static File? _selectedFontFile() {
@@ -238,17 +255,18 @@ abstract final class ConfigArchive {
     return file.existsSync() ? file : null;
   }
 
-  static Future<int> _importFont(
+  static Future<void> _importFont(
     Archive archive,
-    int totalBytes,
+    String? legacyFamily,
     StringBuffer errors,
   ) async {
     final manifestFile = archive.find(_fontManifestFileName);
     if (manifestFile != null) {
-      totalBytes = _addBytes(totalBytes, manifestFile.size);
       try {
         final manifest = jsonDecode(utf8.decode(manifestFile.content));
-        if (manifest is! Map || manifest['file'] != _legacyFontFileName) {
+        if (manifest is! Map ||
+            manifest['version'] != 1 ||
+            manifest['file'] != _legacyFontFileName) {
           throw const FormatException('字体清单格式不正确');
         }
 
@@ -256,7 +274,6 @@ abstract final class ConfigArchive {
         if (fontFile == null) {
           throw const FormatException('字体文件缺失');
         }
-        totalBytes = _addBytes(totalBytes, fontFile.size);
         try {
           final imported = await pilimaxFontLibrary.importFont(
             CustomFontBytesSource(
@@ -276,19 +293,17 @@ abstract final class ConfigArchive {
       } finally {
         manifestFile.closeSync();
       }
-      return totalBytes;
+      return;
     }
 
     // Archives produced by earlier PiliPlus releases contain only
     // customFont.otf and identify the selected family in setting.json.
     final legacyFile = archive.find(_legacyFontFileName);
-    if (legacyFile == null) return totalBytes;
-    totalBytes = _addBytes(totalBytes, legacyFile.size);
+    if (legacyFile == null) return;
     try {
-      final family = GStorage.setting.get(SettingBoxKey.appFont);
-      if (family is! String || !family.contains('/')) {
+      if (legacyFamily == null || !legacyFamily.contains('/')) {
         errors.writeln('$_legacyFontFileName：无法获取字体名');
-        return totalBytes;
+        return;
       }
       final imported = await pilimaxFontLibrary.importFont(
         CustomFontBytesSource(
@@ -302,12 +317,13 @@ abstract final class ConfigArchive {
     } finally {
       legacyFile.closeSync();
     }
-    return totalBytes;
   }
 
   static int _addBytes(int totalBytes, int fileSize) {
     final nextTotal = totalBytes + fileSize;
-    if (nextTotal > _maxTotalBytes) throw UnsupportedError('数据包过大');
+    if (fileSize < 0 || nextTotal > maxTotalBytes) {
+      throw UnsupportedError('数据包过大');
+    }
     return nextTotal;
   }
 
@@ -316,7 +332,7 @@ abstract final class ConfigArchive {
     return jsonEncode(list ?? const <String>[]);
   }
 
-  static String _buildMeta() => jsonEncode({
+  static String _buildMeta(List<String> files) => jsonEncode({
     'type': _type,
     'formatVersion': const VersionCode.fromMajorMinor(
       _majorVersion,
@@ -329,48 +345,13 @@ abstract final class ConfigArchive {
     'buildTime': BuildConfig.buildTime,
     'platform': DeviceUtils.platformName,
     'exportTime': DateTime.now().toIso8601String(),
-    'files': [
-      settingFileName,
-      accountFileName,
-      blacklistFileName,
-      if (GStorage.replyCacheStore.isEnabled) replyFileName,
-      searchFileName,
-      if (_selectedFontFile() != null) ...[
-        _legacyFontFileName,
-        _fontManifestFileName,
-      ],
-    ],
+    'files': files,
   });
 
-  static Future<void> _importSettings(Map<String, dynamic> data) async {
-    // 先校验结构，避免 clear 后 putAll 失败导致旧设置丢失
-    if (data[GStorage.setting.name] is! Map ||
-        data[GStorage.video.name] is! Map) {
-      throw ArgumentError('设置数据格式不正确');
-    }
-
-    // Paths in the archive belong to its source device. Preserve this
-    // installation's font library and let the font import below add a
-    // managed entry before selecting it.
-    for (final section in [GStorage.setting.name, 'settings']) {
-      final values = data[section];
-      if (values is Map) {
-        final sanitized = Map<dynamic, dynamic>.from(values)
-          ..removeWhere(
-            (key, _) => key is String && _localFontSettingKeys.contains(key),
-          );
-        data[section] = sanitized;
-      }
-    }
-    await GStorage.importAllJsonSettings(data);
-  }
-
-  static void _importBlacklist(List<dynamic> list) {
-    // 就地覆盖，保持已有引用
-    final set = GlobalData().blackMids
-      ..clear()
-      ..addAll(Set<int>.from(list));
-    Pref.blackMids = set;
+  static Future<void> _importBlacklist(List<dynamic> list) async {
+    final incoming = Set<int>.from(list);
+    await GStorage.localCache.put(LocalCacheKey.blackMids, incoming);
+    GlobalData().blackMids = incoming;
   }
 
   static Future<void> _importReply(List<dynamic> list) async {
@@ -387,9 +368,9 @@ abstract final class ConfigArchive {
     await GStorage.replyCacheStore.putAll(entries);
   }
 
-  static void _importSearch(List<dynamic> list) {
+  static Future<void> _importSearch(List<dynamic> list) async {
     final history = List<String>.from(list);
-    GStorage.historyWord.put(_searchCacheKey, history);
+    await GStorage.historyWord.put(_searchCacheKey, history);
     // 同步刷新内存单例，避免被旧列表覆盖
     if (Get.isRegistered<BaseSearchController>()) {
       Get.find<BaseSearchController>().historyList.assignAll(history);

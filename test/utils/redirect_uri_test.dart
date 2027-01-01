@@ -2,6 +2,13 @@ import 'package:PiliMax/utils/redirect_uri.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('normalizes the alternate short host while preserving query', () {
+    expect(
+      redirectRequestUri('bili2233.cn/AbC?t=60').toString(),
+      'https://bili2233.cn/AbC/?t=60',
+    );
+  });
+
   test('normalizes only the path of query and fragment short links', () {
     final uri = redirectRequestUri('https://b23.tv/a?t=60#position');
     expect(uri.toString(), 'https://b23.tv/a/?t=60#position');

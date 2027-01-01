@@ -114,6 +114,7 @@ mixin BlockMixin on GetxController {
       SponsorBlockQueryState.idle.obs;
   String? sponsorBlockError;
 
+  int _sponsorBlockQueryRevision = 0;
   String? _lastSponsorBlockBvid;
   int? _lastSponsorBlockCid;
   bool Function()? _lastSponsorBlockIsCurrent;
@@ -162,8 +163,12 @@ mixin BlockMixin on GetxController {
     // This request starts before the player source becomes loaded. Route
     // identity prevents stale responses; source readiness is enforced when a
     // skip listener is attached or a seek is performed.
-    bool isRequestCurrent() => !isClosed && (isCurrent?.call() ?? true);
-    if (!isRequestCurrent()) return;
+    if (isClosed || !(isCurrent?.call() ?? true)) return;
+    final revision = ++_sponsorBlockQueryRevision;
+    bool isRequestCurrent() =>
+        !isClosed &&
+        revision == _sponsorBlockQueryRevision &&
+        (isCurrent?.call() ?? true);
     _lastSponsorBlockBvid = bvid;
     _lastSponsorBlockCid = cid;
     _lastSponsorBlockIsCurrent = isCurrent;
@@ -648,7 +653,7 @@ mixin BlockMixin on GetxController {
       }
       var targetMs = item.segment.$2;
       if (localAd == null && skipSource == BlockSkipSource.automatic) {
-        final handled = <SegmentModel>[item];
+        final handled = <SegmentModel>{item};
         var extended = true;
         while (extended) {
           extended = false;

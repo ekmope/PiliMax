@@ -8,9 +8,19 @@ on:
         required: false
         default: ""
         type: string
+      checked_by_caller:
+        type: boolean
+        default: false
+  # Standalone manual runs produce artifacts only.
   workflow_dispatch:
 
 jobs:
+  checks:
+    if: ${{ !inputs.checked_by_caller }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/checks.yml
+
   build-linux-app:
     name: Release Linux x64
     runs-on: ubuntu-latest
@@ -19,6 +29,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install dependencies
         run: |
@@ -42,14 +53,13 @@ jobs:
         shell: pwsh
         run: lib/scripts/patch.ps1 Linux
 
-        #TODO: deb and rpm packages need to be build
       - name: Build Linux
         run: flutter build linux --release -v --no-pub --dart-define-from-file=pili_release.json
 
       - name: Package .tar.gz
         run: tar -zcvf PiliMax_linux_${{ env.version }}_amd64.tar.gz -C build/linux/x64/release/bundle .
 
-      - name: Packege deb
+      - name: Package deb
         run: |
           printf "建立构建目录...\n"
           mkdir "PiliMax_linux_${{ env.version }}_amd64"
@@ -67,24 +77,26 @@ jobs:
           cp ../assets/images/logo/logo.png usr/share/icons/hicolor/512x512/apps/pilimax.png
 
           printf "修改控制文件...\n"
-          # 替换版本号
-          sed -i  "2s/version_need_change/${{ env.version }}/g" DEBIAN/control
-          # 计算安装大小并替换
-          SIZE_KB=$(du -s -b --apparent-size . | awk '{print int($1)}')
-          SIZE_KB=$(($SIZE_KB - $(du -s -b --apparent-size DEBIAN | awk '{print int($1)}')))
-          SIZE_KB=$(echo $SIZE_KB | awk '{print int($1/1024 + 0.999)}')
+          SIZE_KB=$(du -sk --apparent-size opt usr | awk '{sum += $1} END {print sum}')
           printf "\t安装大小: %s KB\n" "$SIZE_KB"
-          sed -i "9s/size_need_change/${SIZE_KB}/g" DEBIAN/control
+          sed -i -e "s/^Version: .*/Version: ${version}/" \
+                 -e "s/^Installed-Size: .*/Installed-Size: ${SIZE_KB}/" DEBIAN/control
+          grep -Fxq "Version: ${version}" DEBIAN/control
+          grep -Fxq "Installed-Size: ${SIZE_KB}" DEBIAN/control
+          if grep -q '_need_change' DEBIAN/control; then
+            echo "Unresolved DEBIAN/control placeholder" >&2
+            exit 1
+          fi
 
           printf "生成并写入 md5sums ...\n"
-          md5sum opt/PiliMax/pilimax >> DEBIAN/md5sums
-          md5sum opt/PiliMax/lib/* >> DEBIAN/md5sums
-          md5sum opt/PiliMax/data/icudtl.dat >> DEBIAN/md5sums
-          md5sum usr/share/metainfo/com.pilimax.android.metainfo.xml >> DEBIAN/md5sums
+          find . -path ./DEBIAN -prune -o -type f -printf '%P\0' |
+            LC_ALL=C sort -z | xargs -0 -r md5sum -- > DEBIAN/md5sums
+          md5sum --quiet --check DEBIAN/md5sums
 
           printf "设置权限...\n"
           chmod 0644 DEBIAN/control
           chmod 0644 DEBIAN/md5sums
+          chmod 0755 opt/PiliMax/pilimax
           chmod 0755 DEBIAN/postinst
           chmod 0755 DEBIAN/postrm
           chmod 0755 DEBIAN/prerm
@@ -238,11 +250,11 @@ jobs:
         shell: bash
 
       - name: Release
-        if: ${{ github.event.inputs.tag != '' }}
+        if: ${{ inputs.tag != '' }}
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.event.inputs.tag }}
-          name: ${{ github.event.inputs.tag }}
+          tag_name: ${{ inputs.tag }}
+          name: ${{ inputs.tag }}
           target_commitish: ${{ github.sha }}
           files: |
             PiliMax_linux_*.tar.gz

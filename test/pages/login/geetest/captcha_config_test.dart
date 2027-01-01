@@ -1,4 +1,5 @@
 import 'package:PiliMax/models/login/captcha_config.dart';
+import 'package:PiliMax/models/login/model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -12,6 +13,97 @@ void main() {
     challenge: 'new-challenge',
     token: 'new-token',
   );
+
+  test('production result parser accepts complete v3 and v4 and clears stale fields', () {
+    final target = CaptchaDataModel(token: original.token, passToken: 'stale');
+    final v3 = {'geetest_validate': 'v', 'geetest_seccode': 's'};
+    expect(
+      applyLoginCaptchaResult(
+        target,
+        updated,
+        v3,
+        isV4: false,
+        originalToken: original.token,
+      ),
+      isTrue,
+    );
+    expect(target.geetest?.challenge, updated.challenge);
+    expect(target.token, updated.token);
+    expect(target.passToken, isNull);
+    expect(
+      applyLoginCaptchaResult(
+        target,
+        updated,
+        {...v3, 'geetest_challenge': 'reply'},
+        isV4: false,
+        originalToken: updated.token,
+      ),
+      isTrue,
+    );
+    expect(target.geetest?.challenge, 'reply');
+    final v4 = {
+      'lot_number': 'l',
+      'pass_token': 'p',
+      'gen_time': 'g',
+      'captcha_output': 'o',
+    };
+    expect(
+      applyLoginCaptchaResult(
+        target,
+        updated,
+        v4,
+        isV4: true,
+        originalToken: updated.token,
+      ),
+      isTrue,
+    );
+    expect(target.passToken, 'p');
+    expect(target.validate, isNull);
+    expect(target.geetest?.challenge, updated.challenge);
+  });
+
+  test('production result parser rejects partial or superseded results before mutation', () {
+    final target = CaptchaDataModel(token: updated.token);
+    for (final (isV4, fields) in [
+      (
+        true,
+        {
+          'lot_number': 'l',
+          'pass_token': 'p',
+          'gen_time': 'g',
+          'captcha_output': 'o',
+        },
+      ),
+      (false, {'geetest_validate': 'v', 'geetest_seccode': 's'}),
+    ]) {
+      expect(
+        applyLoginCaptchaResult(
+          target,
+          original,
+          fields,
+          isV4: isV4,
+          originalToken: original.token,
+        ),
+        isFalse,
+      );
+      for (final key in fields.keys) {
+        for (final invalid in [null, 1, ' ', '']) {
+          expect(
+            applyLoginCaptchaResult(
+              target,
+              updated,
+              {...fields, key: invalid},
+              isV4: isV4,
+              originalToken: updated.token,
+            ),
+            isFalse,
+          );
+        }
+      }
+    }
+    expect(target.token, updated.token);
+    expect(target.geetest, isNull);
+  });
 
   test(
     'recognizes error_34 in JSON and the gettype parenthesized response',

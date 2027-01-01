@@ -4,6 +4,7 @@ import 'package:PiliMax/grpc/dm.dart';
 import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/http/video.dart';
 import 'package:PiliMax/models_new/video/video_detail/page.dart';
+import 'package:PiliMax/models_new/video/video_play_info/subtitle.dart';
 import 'package:PiliMax/pilimax/pages/ai_chat/models.dart';
 import 'package:PiliMax/pages/video/controller.dart';
 import 'package:PiliMax/pages/video/introduction/ugc/controller.dart';
@@ -123,10 +124,33 @@ class AiChatController extends GetxController {
       ? Get.find<UgcIntroController>(tag: heroTag)
       : null;
 
-  bool get hasSubtitles => _videoCtl.subtitles.isNotEmpty;
+  bool get hasSubtitles =>
+      _videoCtl.subtitles.any((s) => s.remoteUrls.isNotEmpty);
+
+  Future<({String text, bool isTooLong})?> _loadSubtitleText(
+    Iterable<Subtitle> tracks,
+    CancelToken token,
+  ) async {
+    // 固定本次请求的候选轨道，避免换集时迭代新的字幕列表。
+    final urls = tracks.expand((s) => s.remoteUrls).toSet().take(3);
+    for (final url in urls) {
+      if (!_isCurrentRequest(token)) return null;
+      try {
+        final body = await VideoHttp.fetchSubtitleBody(url, cancelToken: token);
+        if (!_isCurrentRequest(token)) return null;
+        if (body == null || body.isEmpty) continue;
+        final processed = VideoHttp.preprocessSubtitlesForAi(body);
+        if (processed.text.isNotEmpty) return processed;
+      } on DioException catch (error) {
+        if (CancelToken.isCancel(error)) rethrow;
+      }
+    }
+    return null;
+  }
 
   /// 当前视频的全部分P列表（响应式读取 `videoDetail.value.pages`）。
-  List<Part> get videoParts => _ugcIntroCtl?.videoDetail.value.pages ?? const [];
+  List<Part> get videoParts =>
+      _ugcIntroCtl?.videoDetail.value.pages ?? const [];
 
   /// 是否为多P视频（严格只在 pages.length > 1 时启用多P UI 与协议）。
   bool get isMultiPart => videoParts.length > 1;
@@ -190,19 +214,6 @@ class AiChatController extends GetxController {
   int get totalLoadedChars =>
       loadedParts.fold<int>(0, (sum, e) => sum + e.charCount);
 
-  String _formatDuration(int? seconds) {
-    if (seconds == null || seconds <= 0) return '';
-    final h = seconds ~/ 3600;
-    final m = (seconds % 3600) ~/ 60;
-    final s = seconds % 60;
-    if (h > 0) {
-      return '${h.toString().padLeft(2, '0')}:'
-          '${m.toString().padLeft(2, '0')}:'
-          '${s.toString().padLeft(2, '0')}';
-    }
-    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-  }
-
   String _buildVideoInfo() {
     String info = '';
     try {
@@ -231,8 +242,10 @@ class AiChatController extends GetxController {
         final title = (p.part?.trim().isNotEmpty ?? false)
             ? p.part!.trim()
             : '第$page分P';
-        final dur = _formatDuration(p.duration);
-        sb.writeln(dur.isNotEmpty ? '- P$page [$dur] $title' : '- P$page $title');
+        final dur = formatAiDuration(p.duration);
+        sb.writeln(
+          dur.isNotEmpty ? '- P$page [$dur] $title' : '- P$page $title',
+        );
       }
     }
     return sb.toString().trimRight();
@@ -278,17 +291,12 @@ class AiChatController extends GetxController {
     String? subtitleText;
 
     if (hasSubs) {
-      final subtitle = _videoCtl.subtitles.first;
-      final body = await VideoHttp.fetchSubtitleBody(
-        subtitle.subtitleUrl!,
-        cancelToken: token,
-      );
+      final processed = await _loadSubtitleText(_videoCtl.subtitles, token);
       if (!_isCurrentRequest(token)) return;
-      if (body == null || body.isEmpty) {
+      if (processed == null) {
         SmartDialog.showToast('获取字幕数据失败');
         return;
       }
-      final processed = VideoHttp.preprocessSubtitlesForAi(body);
       subtitleText = processed.text;
       if (processed.isTooLong) {
         _showSubtitleWarning();
@@ -342,9 +350,9 @@ class AiChatController extends GetxController {
     }
 
     try {
-      String? subtitleUrl;
+      List<Subtitle>? tracks;
       if (cid == _videoCtl.cid.value && _videoCtl.subtitles.isNotEmpty) {
-        subtitleUrl = _videoCtl.subtitles.first.subtitleUrl;
+        tracks = _videoCtl.subtitles;
       } else {
         final playInfoRes = await VideoHttp.playInfo(
           bvid: _videoCtl.bvid,
@@ -363,10 +371,9 @@ class AiChatController extends GetxController {
           );
         }
         if (playInfoRes case Success(:final response)) {
-          final subs = response.subtitle?.subtitles;
-          if (subs != null && subs.isNotEmpty) {
-            subtitleUrl = subs.first.subtitleUrl;
-          } else if (!Accounts.heartbeat.isLogin) {
+          tracks = response.subtitle?.subtitles;
+          if (!(tracks?.any((s) => s.remoteUrls.isNotEmpty) ?? false) &&
+              !Accounts.heartbeat.isLogin) {
             final dmRes = await DmGrpc.dmView(_videoCtl.aid, cid);
             if (!_isCurrentRequest(token)) {
               return (
@@ -380,7 +387,7 @@ class AiChatController extends GetxController {
               );
             }
             if (dmRes case Success(:final response)) {
-              subtitleUrl = DmGrpc.dmViewToSubtitle(response)?.firstOrNull?.subtitleUrl;
+              tracks = DmGrpc.dmViewToSubtitle(response);
             } else {
               return (
                 part: part,
@@ -406,7 +413,7 @@ class AiChatController extends GetxController {
         }
       }
 
-      if (subtitleUrl == null || subtitleUrl.isEmpty) {
+      if (tracks == null || !tracks.any((s) => s.remoteUrls.isNotEmpty)) {
         return (
           part: part,
           page: page,
@@ -418,10 +425,7 @@ class AiChatController extends GetxController {
         );
       }
 
-      final body = await VideoHttp.fetchSubtitleBody(
-        subtitleUrl,
-        cancelToken: token,
-      );
+      final processed = await _loadSubtitleText(tracks, token);
       if (!_isCurrentRequest(token)) {
         return (
           part: part,
@@ -433,7 +437,7 @@ class AiChatController extends GetxController {
           charCount: 0,
         );
       }
-      if (body == null || body.isEmpty) {
+      if (processed == null) {
         return (
           part: part,
           page: page,
@@ -445,7 +449,6 @@ class AiChatController extends GetxController {
         );
       }
 
-      final processed = VideoHttp.preprocessSubtitlesForAi(body);
       return (
         part: part,
         page: page,
@@ -562,7 +565,7 @@ class AiChatController extends GetxController {
       final payloadBuf = StringBuffer();
       for (final item in succeeded) {
         if (payloadBuf.isNotEmpty) payloadBuf.writeln();
-        final dur = _formatDuration(item.part.duration);
+        final dur = formatAiDuration(item.part.duration);
         payloadBuf.writeln(
           dur.isNotEmpty
               ? '### P${item.page}：${item.title}（时长 $dur）'

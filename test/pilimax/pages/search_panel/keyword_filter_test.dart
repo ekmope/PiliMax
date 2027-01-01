@@ -18,6 +18,7 @@ import 'package:PiliMax/pilimax/forks/common/widgets/video_card/video_card_h.dar
 import 'package:PiliMax/pilimax/forks/pages/search_panel/pgc/widgets/item.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/pilimax/pages/setting/widgets/list_editor_dialog.dart';
+import 'package:PiliMax/pilimax/utils/filter_pattern_compiler.dart';
 import 'package:PiliMax/utils/global_data.dart';
 import 'package:PiliMax/utils/recommend_filter.dart';
 import 'package:PiliMax/utils/theme_utils.dart';
@@ -172,6 +173,34 @@ void main() {
   tearDownAll(() async {
     await Hive.close();
     await hiveDirectory.delete(recursive: true);
+  });
+
+  test('综合搜索用户卡遵循用户屏蔽、搜索开关和白名单', () {
+    final controller = _SearchController();
+    addTearDown(controller.onClose);
+    final oldBlocked = GlobalData().recommendBlockedMids;
+    final oldWhitelist = GlobalData().whitelistMids;
+    final oldEnabled = RecommendFilter.enableFilter;
+    final oldPattern = RecommendFilter.rcmdRegExp;
+    addTearDown(() {
+      GlobalData().recommendBlockedMids = oldBlocked;
+      GlobalData().whitelistMids = oldWhitelist;
+      RecommendFilter.enableFilter = oldEnabled;
+      RecommendFilter.rcmdRegExp = oldPattern;
+    });
+    GlobalData().recommendBlockedMids = {101: '屏蔽'};
+    RecommendFilter.enableFilter = true;
+    RecommendFilter.rcmdRegExp = FilterPatternCompiler.compileStored('排除');
+    Iterable<int?> users() {
+      controller.customHandleResponse(true, Success(_mixedData()));
+      return controller.searchUser!.map((user) => user.mid);
+    }
+
+    expect(users(), [102]);
+    RecommendFilter.applyFilterToSearch = true;
+    expect(users(), isEmpty);
+    GlobalData().whitelistMids = {101: '屏蔽优先', 102: '白名单'};
+    expect(users(), [102]);
   });
 
   test('视频模型读取单数 tag，允许缺失和空值', () {

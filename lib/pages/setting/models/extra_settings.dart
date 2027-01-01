@@ -598,9 +598,27 @@ Future<void> audioNormalization(
 }
 
 void _showDownPathDialog(BuildContext context, VoidCallback setState) {
+  Future<void> changePath(String? path) async {
+    final next = path ?? defDownloadPath;
+    if (next == downloadPath || !context.mounted) return;
+    try {
+      if (path == null) {
+        await GStorage.setting.delete(SettingBoxKey.downloadPath);
+      } else {
+        await GStorage.setting.put(SettingBoxKey.downloadPath, path);
+      }
+    } catch (_) {
+      SmartDialog.showToast('缓存目录保存失败');
+      return;
+    }
+    downloadPath = next;
+    Get.find<DownloadService>().initDownloadList();
+    if (context.mounted) setState();
+  }
+
   showDialog(
     context: context,
-    builder: (context) => SimpleDialog(
+    builder: (_) => SimpleDialog(
       clipBehavior: Clip.hardEdge,
       contentPadding: const EdgeInsets.symmetric(vertical: 12),
       children: [
@@ -614,24 +632,20 @@ void _showDownPathDialog(BuildContext context, VoidCallback setState) {
         DialogOption(
           onPressed: () {
             Get.back();
-            final defPath = defDownloadPath;
-            if (downloadPath == defPath) return;
-            downloadPath = defPath;
-            setState();
-            Get.find<DownloadService>().initDownloadList();
-            GStorage.setting.delete(SettingBoxKey.downloadPath);
+            changePath(null);
           },
           child: const Text('重置', style: TextStyle(fontSize: 14)),
         ),
         DialogOption(
           onPressed: () async {
             Get.back();
-            final path = await FilePicker.getDirectoryPath();
-            if (path == null || path == downloadPath) return;
-            downloadPath = path;
-            setState();
-            Get.find<DownloadService>().initDownloadList();
-            GStorage.setting.put(SettingBoxKey.downloadPath, path);
+            final selected = await FilePicker.pickDirectory();
+            if (selected == null) return;
+            if (selected.scheme != 'file') {
+              SmartDialog.showToast('请选择本机目录');
+              return;
+            }
+            await changePath(selected.toFilePath());
           },
           child: const Text('设置新路径', style: TextStyle(fontSize: 14)),
         ),

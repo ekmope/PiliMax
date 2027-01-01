@@ -548,8 +548,8 @@ class AiSettingPage extends StatelessWidget {
   }) {
     final isEdit = index != null;
     final existing = isEdit ? controller.templates[index] : null;
-    final nameCtl = TextEditingController(text: existing?.name ?? '');
-    final promptCtl = TextEditingController(text: existing?.prompt ?? '');
+    var nameText = existing?.name ?? '';
+    var promptText = existing?.prompt ?? '';
 
     showDialog(
       context: context,
@@ -558,16 +558,18 @@ class AiSettingPage extends StatelessWidget {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
-              controller: nameCtl,
+            TextFormField(
+              initialValue: nameText,
+              onChanged: (value) => nameText = value,
               decoration: _filledDecoration(
                 ColorScheme.of(context),
                 labelText: '模板名称',
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: promptCtl,
+            TextFormField(
+              initialValue: promptText,
+              onChanged: (value) => promptText = value,
               maxLines: 5,
               decoration: _filledDecoration(
                 ColorScheme.of(context),
@@ -599,8 +601,8 @@ class AiSettingPage extends StatelessWidget {
           ),
           TextButton(
             onPressed: () {
-              final name = nameCtl.text.trim();
-              final prompt = promptCtl.text.trim();
+              final name = nameText.trim();
+              final prompt = promptText.trim();
               if (name.isEmpty || prompt.isEmpty) return;
               if (isEdit) {
                 controller.updateTemplate(index, name, prompt);

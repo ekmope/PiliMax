@@ -14,16 +14,19 @@ import 'package:PiliMax/pilimax/utils/filter_pattern_compiler.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts/account.dart';
 import 'package:PiliMax/pilimax/services/settings_transfer_service.dart';
+import 'package:PiliMax/pilimax/services/codec_preferences.dart';
 import 'package:PiliMax/plugin/pl_player/models/fullscreen_layout.dart';
 import 'package:PiliMax/plugin/pl_player/models/toolbar_preferences.dart';
 import 'package:PiliMax/utils/accounts/account_adapter.dart';
 import 'package:PiliMax/pilimax/utils/accounts/account_storage.dart';
 import 'package:PiliMax/utils/accounts/account_type_adapter.dart';
 import 'package:PiliMax/utils/accounts/cookie_jar_adapter.dart';
+import 'package:PiliMax/utils/global_data.dart';
 import 'package:PiliMax/utils/path_utils.dart';
 import 'package:PiliMax/utils/platform_utils.dart';
 import 'package:PiliMax/utils/set_int_adapter.dart';
 import 'package:PiliMax/utils/storage_key.dart';
+import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/pilimax/utils/storage_init_resource_tracker.dart';
 import 'package:PiliMax/pilimax/utils/storage/reply_cache_store.dart';
 import 'package:PiliMax/pilimax/utils/storage/watch_progress_store.dart';
@@ -43,12 +46,6 @@ abstract final class GStorage {
   static const exportableLocalCacheKeys =
       SettingsTransferService.exportableLocalCacheKeys;
 
-  /// 本机临时模型列表缓存不随设置导出。
-  static const nonExportableSettingKeys = {
-    SettingBoxKey.aiModelListCache,
-    SettingBoxKey.aiModelListCacheTime,
-  };
-  static SettingsImportReport? lastSettingsImportReport;
   static late final Box<Uint8List>? reply;
   static late final ReplyCacheStore replyCacheStore;
   static Future<void>? _initFuture;
@@ -171,6 +168,16 @@ abstract final class GStorage {
         }),
       ]);
       await _normalizeAutoClearCachePeriod(nextSetting);
+      try {
+        await CodecPreferences.migrate(nextSetting);
+      } catch (error, stack) {
+        // Read-only fallback remains available if a storage write failed.
+        Utils.reportError(
+          StateError('Codec migration failed (${error.runtimeType})'),
+          stack,
+          'GStorage.codecMigration',
+        );
+      }
 
       final nextWatchProgress = resources.own(
         await openAndroidMmkvBackedBox<int>(
@@ -291,22 +298,23 @@ abstract final class GStorage {
     _hiveConfigured = true;
   }
 
-  static String exportAllSettings({bool includeSensitive = false}) {
+  static String exportAllSettings({
+    bool includeSensitive = false,
+    bool includeBlacklist = true,
+  }) {
     // 导出需要保存的 localCache 数据，排除临时数据
     final localCacheData = <String, dynamic>{};
     for (final key in exportableLocalCacheKeys) {
+      if (!includeBlacklist && key == LocalCacheKey.blackMids) continue;
       final value = localCache.get(key);
       if (value != null) {
         localCacheData[key] = _encodeLocalCacheValue(key, value);
       }
     }
 
-    final settingData = Map<String, dynamic>.from(setting.toMap())
-      ..removeWhere((key, _) => nonExportableSettingKeys.contains(key));
-
     return Utils.jsonEncoder.convert(
       SettingsTransferService.buildExportMap(
-        setting: settingData,
+        setting: setting.toMap(),
         video: video.toMap(),
         localCache: localCacheData,
         includeSensitive: includeSensitive,
@@ -314,22 +322,27 @@ abstract final class GStorage {
     );
   }
 
-  static Future<void> importAllSettings(String data) =>
+  static Future<SettingsImportReport> importAllSettings(String data) =>
       _importDecodedSettings(jsonDecode(data));
 
-  static Future<void> _importDecodedSettings(dynamic decoded) {
+  static Future<SettingsImportReport> _importDecodedSettings(dynamic decoded) {
     if (decoded is! Map) {
       throw const FormatException('设置文件格式无效');
     }
     return importAllJsonSettings(Map<String, dynamic>.from(decoded));
   }
 
-  static Future<void> importAllJsonSettings(
+  static Future<SettingsImportReport> importAllJsonSettings(
     Map<String, dynamic> map, {
     bool replaceExisting = false,
   }) async {
     final payload = SettingsTransferService.normalize(map);
-    final settingValues = Map<dynamic, dynamic>.from(payload.setting);
+    final settingValues = Map<dynamic, dynamic>.from(payload.setting)
+      ..removeWhere((key, value) {
+        if (Pref.acceptsImportedValue(key, value)) return false;
+        payload.report.skippedInvalidKeys.add(key);
+        return true;
+      });
     if (settingValues.containsKey(SettingBoxKey.autoClearCachePeriod)) {
       settingValues[SettingBoxKey.autoClearCachePeriod] =
           CacheAutoClearPeriod.normalize(
@@ -362,10 +375,15 @@ abstract final class GStorage {
     final videoValues = Map<dynamic, dynamic>.from(payload.video);
     final localCacheValues = <String, dynamic>{};
     for (final entry in payload.localCache.entries) {
-      localCacheValues[entry.key] = _decodeLocalCacheValue(
-        entry.key,
-        entry.value,
-      );
+      try {
+        localCacheValues[entry.key] = _decodeLocalCacheValue(
+          entry.key,
+          entry.value,
+        );
+      } on FormatException {
+        if (entry.key != LocalCacheKey.danmakuFilterRules) rethrow;
+        payload.report.skippedInvalidFilterKeys.add(entry.key);
+      }
     }
     final settingSnapshot = setting.toMap();
     final videoSnapshot = video.toMap();
@@ -377,6 +395,22 @@ abstract final class GStorage {
     );
     try {
       if (replaceExisting) {
+        for (final key in {
+          ...SettingsTransferService.sensitiveSettingKeys,
+          ...SettingsTransferService.deviceSettingKeys,
+          ...payload.report.skippedInvalidFilterKeys,
+          ...payload.report.skippedInvalidKeys,
+        }) {
+          if (settingSnapshot.containsKey(key)) {
+            settingValues[key] = settingSnapshot[key];
+          }
+          if (videoSnapshot.containsKey(key)) {
+            videoValues[key] = videoSnapshot[key];
+          }
+          if (localCacheSnapshot.containsKey(key)) {
+            localCacheValues[key] = localCacheSnapshot[key];
+          }
+        }
         await _replaceBox(setting, settingValues);
         await _replaceBox(video, videoValues);
         await _replaceBox(localCache, localCacheValues);
@@ -385,7 +419,6 @@ abstract final class GStorage {
         await video.putAll(videoValues);
         await localCache.putAll(localCacheValues);
       }
-      lastSettingsImportReport = payload.report;
     } catch (error, stackTrace) {
       try {
         await _replaceBox(setting, settingSnapshot);
@@ -406,6 +439,28 @@ abstract final class GStorage {
       }
       Error.throwWithStackTrace(error, stackTrace);
     }
+    // 导入成功后同步内存中的屏蔽列表，防止下次编辑时用旧列表覆盖。
+    if (replaceExisting ||
+        localCacheValues.containsKey(LocalCacheKey.blackMids)) {
+      GlobalData().blackMids = Pref.blackMids;
+    }
+    if (replaceExisting ||
+        localCacheValues.containsKey(LocalCacheKey.dynamicsBlockedMids)) {
+      GlobalData().dynamicsBlockedMids = Pref.dynamicsBlockedMids;
+    }
+    if (replaceExisting ||
+        localCacheValues.containsKey(LocalCacheKey.whitelistMids)) {
+      GlobalData().whitelistMids = Pref.whitelistMids;
+    }
+    if (replaceExisting ||
+        localCacheValues.containsKey(LocalCacheKey.recommendBlockedMids)) {
+      GlobalData().recommendBlockedMids = Pref.recommendBlockedMids;
+    }
+    if (replaceExisting ||
+        localCacheValues.containsKey(LocalCacheKey.remarkMids)) {
+      GlobalData().remarkMids = Pref.remarkMids;
+    }
+    return payload.report;
   }
 
   /// Older backups only know the fullscreen layout or its action-row switch.
@@ -509,8 +564,7 @@ abstract final class GStorage {
       'remarkMids' =>
         value is Map
             ? value.map(
-                (k, v) =>
-                    MapEntry(k.toString(), v is String ? v : v.toString()),
+                (k, v) => MapEntry(int.parse(k.toString()), v as String),
               )
             : value,
       'danmakuFilterRules' =>

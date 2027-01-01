@@ -34,30 +34,13 @@ abstract final class RecommendFilter {
   );
   static CompiledFilterPattern rcmdUpNameRegExp = _initialUpNameFilter;
   static bool enableUpNameFilter = _initialUpNameFilter.isEnabled;
-  static Map<int, String> recommendBlockedMids = Pref.recommendBlockedMids;
 
   static bool isWhitelisted(int? mid) {
     return mid != null && GlobalData().whitelistMids.containsKey(mid);
   }
 
-  static bool filter(BaseVideoItemModel videoItem) {
-    final mid = videoItem.owner.mid;
-    if (filterUser(mid)) {
-      return true;
-    }
-    if (isWhitelisted(mid)) {
-      return false;
-    }
-    //由于相关视频中没有已关注标签，只能视为非关注视频
-    if (videoItem.isFollowed && exemptFilterForFollowed) {
-      return false;
-    }
-    return filterAll(videoItem);
-  }
-
-  // Explicit name for callers that only want recommendation exemptions.
-  static bool filterWithExempt(BaseVideoItemModel videoItem) =>
-      filter(videoItem);
+  static bool filter(BaseVideoItemModel videoItem) =>
+      filterAll(videoItem, allowFollowedExemption: true);
 
   /// hot/rank/[filterAll]
   static bool filterLikeRatio(int? like, int? view) {
@@ -83,17 +66,25 @@ abstract final class RecommendFilter {
 
   static bool filterUser(int? mid) {
     if (mid == null) return false;
-    return GlobalData().blackMids.contains(mid) ||
-        (recommendBlockedMids.isNotEmpty &&
-            recommendBlockedMids.containsKey(mid));
+    final data = GlobalData();
+    return data.blackMids.contains(mid) ||
+        data.recommendBlockedMids.containsKey(mid);
   }
 
-  static bool filterAll(BaseVideoItemModel videoItem) {
+  static bool filterAll(
+    BaseVideoItemModel videoItem, {
+    bool allowFollowedExemption = false,
+  }) {
     final mid = videoItem.owner.mid;
     if (filterUser(mid)) {
       return true;
     }
     if (isWhitelisted(mid)) {
+      return false;
+    }
+    if (allowFollowedExemption &&
+        videoItem.isFollowed &&
+        exemptFilterForFollowed) {
       return false;
     }
     return (videoItem.duration > 0 &&

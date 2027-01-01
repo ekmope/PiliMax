@@ -217,9 +217,6 @@ class Request {
 
   static Future<void> _activateBuvid(Account account) async {
     if (account is AnonymousAccount) await _prepareAnonymous(account);
-    // final html = await Request().get(Api.dynamicSpmPrefix,
-    //     options: Options(extra: {'account': account}));
-    // final String spmPrefix = _spmPrefixExp.firstMatch(html.data)!.group(1)!;
     final String randPngEnd = base64.encode([
       ...Iterable<int>.generate(
         32,

@@ -104,7 +104,6 @@ List<SettingsModel> get recommendSettings => [
     setUidsMap: (uidsMap) {
       Pref.recommendBlockedMids = uidsMap;
       GlobalData().recommendBlockedMids = uidsMap;
-      RecommendFilter.recommendBlockedMids = uidsMap;
     },
     onUpdate: () {
       // Changes are immediately reflected
@@ -127,7 +126,7 @@ List<SettingsModel> get recommendSettings => [
     key: SettingBoxKey.minDurationForRcmd,
     values: [0, 30, 60, 90, 120],
     onChanged: (value) => RecommendFilter.minDurationForRcmd = value,
-    filterScope: '推荐、相关视频',
+    filterScope: '推荐、热门、分区、相关视频',
   ),
   getVideoFilterSelectModel(
     title: '播放量',
@@ -177,7 +176,7 @@ List<SettingsModel> get recommendSettings => [
   ),
   SwitchModel(
     title: '过滤器也应用于详情页相关视频',
-    subtitle: '其它（如热门视频、搜索等）均不受过滤器影响，无法豁免相关视频中的已关注UP',
+    subtitle: '单独控制相关视频的内容过滤。相关视频没有关注标记，无法豁免已关注用户',
     leading: const Icon(Icons.explore_outlined),
     setKey: SettingBoxKey.applyFilterToRelatedVideos,
     onChanged: (value) => RecommendFilter.applyFilterToRelatedVideos = value,
@@ -198,14 +197,14 @@ List<SettingsModel> get recommendSettings => [
   ),
   SwitchModel(
     title: '过滤器也应用于搜索结果',
-    subtitle: '对视频、专栏、用户搜索生效，仅过滤标题关键词和屏蔽用户',
+    subtitle: '对搜索视频标题、专栏标题和用户名应用关键词过滤。关闭后仍屏蔽黑名单和推荐屏蔽用户',
     leading: const Icon(Icons.search_off_outlined),
     setKey: SettingBoxKey.applyFilterToSearch,
     onChanged: (value) => RecommendFilter.applyFilterToSearch = value,
   ),
   WidgetModel(
     searchTitle: '推荐过滤说明',
-    searchSubtitle: '手动搜索、链接跳转不受过滤器影响',
+    searchSubtitle: '各页面过滤开关、屏蔽与白名单的优先级',
     child: Builder(
       builder: (context) {
         final theme = Theme.of(context);
@@ -213,7 +212,7 @@ List<SettingsModel> get recommendSettings => [
           dense: true,
           subtitle: Text(
             '¹ 由于接口未提供关注信息，无法豁免相关视频中的已关注Up。\n\n'
-            '* 手动搜索、链接跳转等均不受过滤器影响。\n'
+            '* 热门、分区、相关视频和搜索分别控制，链接跳转不受影响。\n'
             '* 推荐流屏蔽用户优先于白名单生效。\n'
             '* 白名单用户与动态流/评论区共享，白名单优先于常规过滤。\n'
             '* 设定较严苛的条件可导致推荐项数锐减或多次请求，请酌情选择。\n'

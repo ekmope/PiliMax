@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:PiliMax/models/common/reply/reply_sort_type.dart';
 import 'package:PiliMax/pages/video/reply/widgets/reply_item_grpc.dart';
+import 'package:PiliMax/pages/video/reply/widgets/zan_grpc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
@@ -44,11 +45,12 @@ List<SettingsModel> get replySettings => [
     leading: const Icon(Icons.account_tree_outlined),
     onTap: _showReplyDepthDialog,
   ),
-  const SwitchModel(
+  SwitchModel(
     title: '评论点赞/点踩按钮交换位置',
     subtitle: '交换后：点赞在左，点踩在右（与官方客户端一致）',
-    leading: Icon(Icons.swap_horiz),
+    leading: const Icon(Icons.swap_horiz),
     setKey: SettingBoxKey.swapReplyLikeDislike,
+    onChanged: (value) => ZanButtonGrpc.swapButtons.value = value,
   ),
   const SwitchModel(
     title: '记录评论',

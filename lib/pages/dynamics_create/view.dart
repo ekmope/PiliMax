@@ -1,5 +1,7 @@
 import 'dart:math' show max;
 
+import 'package:PiliMax/pages/dynamics_create/schedule.dart';
+
 import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/common/style.dart';
 import 'package:PiliMax/common/widgets/button/icon_button.dart';
@@ -159,10 +161,8 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
                                 ? null
                                 : RoundedRectangleBorder(
                                     side: BorderSide(
-                                      color: hasTopic
-                                          ? Colors.transparent
-                                          : theme.colorScheme.outline
-                                                .withValues(alpha: 0.2),
+                                      color: theme.colorScheme.outline
+                                          .withValues(alpha: 0.2),
                                     ),
                                     borderRadius: const BorderRadius.all(
                                       Radius.circular(25),
@@ -499,10 +499,10 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
           onPressed: _isEdit || _isPrivate.value
               ? null
               : () async {
-                  DateTime nowDate = DateTime.now();
+                  final nowDate = DateTime.now();
                   final selectedDate = await showDatePicker(
                     context: context,
-                    initialDate: nowDate,
+                    initialDate: earliestPublishMinute(nowDate),
                     firstDate: nowDate,
                     lastDate: DateTime(
                       nowDate.year,
@@ -511,38 +511,27 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
                     ),
                   );
                   if (selectedDate != null && mounted) {
-                    TimeOfDay nowTime = TimeOfDay.now();
                     final selectedTime = await showTimePicker(
                       context: context,
-                      initialTime: nowTime.replacing(
-                        hour: nowTime.minute + 6 >= 60
-                            ? (nowTime.hour + 1) % 24
-                            : nowTime.hour,
-                        minute: (nowTime.minute + 6) % 60,
+                      initialTime: TimeOfDay.fromDateTime(
+                        earliestPublishMinute(DateTime.now()),
                       ),
                     );
-                    if (selectedTime != null) {
-                      if (selectedDate.day == nowDate.day) {
-                        if (selectedTime.hour < nowTime.hour) {
-                          SmartDialog.showToast('时间设置错误，至少选择6分钟之后');
-                          return;
-                        } else if (selectedTime.hour == nowTime.hour) {
-                          if (selectedTime.minute < nowTime.minute + 6) {
-                            if (selectedDate.day == nowDate.day) {
-                              SmartDialog.showToast('时间设置错误，至少选择6分钟之后');
-                            }
-                            return;
-                          }
-                        }
-                      }
-                      _publishTime.value = DateTime(
-                        selectedDate.year,
-                        selectedDate.month,
-                        selectedDate.day,
-                        selectedTime.hour,
-                        selectedTime.minute,
-                      );
+                    if (selectedTime == null || !mounted) return;
+                    final scheduled = DateTime(
+                      selectedDate.year,
+                      selectedDate.month,
+                      selectedDate.day,
+                      selectedTime.hour,
+                      selectedTime.minute,
+                    );
+                    if (scheduled.isBefore(
+                      earliestPublishMinute(DateTime.now()),
+                    )) {
+                      SmartDialog.showToast('时间设置错误，至少选择6分钟之后');
+                      return;
                     }
+                    _publishTime.value = scheduled;
                   }
                 },
           child: const Text('定时发布'),
@@ -724,6 +713,14 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
 
   @override
   Future<void> onCustomPublish({List? pictures}) async {
+    final scheduled = _publishTime.value;
+    if (!_isEdit &&
+        scheduled != null &&
+        scheduled.isBefore(earliestPublishMinute(DateTime.now()))) {
+      SmartDialog.dismiss();
+      SmartDialog.showToast('定时发布时间已过近，请重新选择至少6分钟之后的时间');
+      return;
+    }
     SmartDialog.showLoading(msg: '正在发布');
     List<Map<String, dynamic>>? extraContent = getRichContent();
     final hasRichText = extraContent != null;
@@ -758,9 +755,9 @@ class _CreateDynPanelState extends CommonRichTextPubPageState<CreateDynPanel> {
       mid: Accounts.main.mid,
       rawText: hasRichText ? null : editController.text,
       pics: pictures,
-      publishTime: _publishTime.value != null
-          ? _publishTime.value!.millisecondsSinceEpoch ~/ 1000
-          : null,
+      publishTime: scheduled == null
+          ? null
+          : scheduled.millisecondsSinceEpoch ~/ 1000,
       replyOption: _replyOption.value,
       privatePub: _isPrivate.value ? 1 : null,
       title: _titleEditCtr.text,

@@ -127,6 +127,8 @@ extension _VideoLocalAdDetection on VideoDetailController {
     var detectedDanmaku = const <LocalAdDanmaku>[];
     var published = const <LocalAdCandidate>[];
     var analysisRevision = 0;
+    _LocalAdInput? analyzedInput;
+    var analyzedCandidates = const <LocalAdCandidate>[];
     final refreshedEvidence = <LocalAdEvidence>{if (info != null) .chapter};
 
     Future<void> publish({bool complete = false}) async {
@@ -153,10 +155,16 @@ extension _VideoLocalAdDetection on VideoDetailController {
         subtitles: detectedSubtitles,
         danmaku: detectedDanmaku,
       );
-      var candidates = input.danmaku.length + input.subtitles.length > 2000
-          ? await compute(_analyzeLocalAds, input)
-          : _analyzeLocalAds(input);
-      if (!canApply() || analysis != analysisRevision) return;
+      // 各来源完成后替换整份列表。收尾时复用原始候选，再独立决定自动跳过资格。
+      if (input != analyzedInput) {
+        final result = input.danmaku.length + input.subtitles.length > 2000
+            ? await compute(_analyzeLocalAds, input)
+            : _analyzeLocalAds(input);
+        if (!canApply() || analysis != analysisRevision) return;
+        analyzedInput = input;
+        analyzedCandidates = result;
+      }
+      var candidates = analyzedCandidates;
       if (isInteractive()) {
         clearLocalAdCandidates();
         return;
@@ -362,15 +370,9 @@ Iterable<String> _localAdSubtitleUrls(List<Subtitle> tracks) {
     };
     if (priority >= byPriority.length) continue;
 
-    for (final rawUrl in [track.subtitleUrl, track.subtitleUrlV2].nonNulls) {
-      final url = Uri.tryParse(rawUrl);
-      if (url == null ||
-          !url.hasAuthority ||
-          !const ['', 'http', 'https'].contains(url.scheme) ||
-          url.hasPort ||
-          url.userInfo.isNotEmpty) {
-        continue;
-      }
+    for (final remoteUrl in track.remoteUrls) {
+      final url = Uri.parse(remoteUrl);
+      if (url.hasPort) continue;
       if (!const [
         'hdslb.com',
         'bilibili.com',
@@ -378,8 +380,7 @@ Iterable<String> _localAdSubtitleUrls(List<Subtitle> tracks) {
       ].any((domain) => url.host == domain || url.host.endsWith('.$domain'))) {
         continue;
       }
-      byPriority[priority].add(url.replace(scheme: '').toString());
-      break;
+      byPriority[priority].add(remoteUrl);
     }
   }
   return byPriority.expand((urls) => urls).toSet();

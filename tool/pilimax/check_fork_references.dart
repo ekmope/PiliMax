@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 /// Audits fork routing: reports forks nobody imports and upstream originals
@@ -25,107 +24,139 @@ String _normalizePosix(String path) {
   return normalized.join('/');
 }
 
-Future<void> main() async {
-  final mapFile = File('tool/pilimax/fork_map.tsv');
-  if (!mapFile.existsSync()) {
-    stderr.writeln('fork map not found: ${mapFile.path}');
-    exit(1);
-  }
+// Scan the directive preamble, including split lines and conditional URIs.
+// Keep this check runnable before Flutter packages are fetched.
+final _preambleToken = RegExp(
+  r'''//[^\r\n]*|/\*[\s\S]*?\*/|r?'(?:\\.|[^'\\])*'|r?"(?:\\.|[^"\\])*"|[\w$]+|[;()]''',
+);
 
-  final forks = <String, String>{};
-  for (final raw in mapFile.readAsLinesSync()) {
-    final line = raw.trim();
-    if (line.isEmpty || line.startsWith('#')) {
+Iterable<String> _dependencies(String file) sync* {
+  final src = File(file).readAsStringSync();
+  var directive = false;
+  var depth = 0;
+  for (final match in _preambleToken.allMatches(src)) {
+    final token = match[0]!;
+    if (token.startsWith('/')) continue;
+    if (!directive) {
+      if (const {'import', 'export', 'part'}.contains(token)) {
+        directive = true;
+      } else if (const {
+        'class',
+        'enum',
+        'mixin',
+        'extension',
+        'typedef',
+        'final',
+        'const',
+        'void',
+        'abstract',
+        'sealed',
+        'var',
+      }.contains(token)) {
+        break;
+      }
       continue;
     }
-    final columns = line.split('\t');
-    if (columns.length >= 3 && columns[0] == 'fork') {
-      forks[columns[1]] = columns[2];
-    }
-  }
-
-  final forkRefs = <String, int>{for (final target in forks.values) target: 0};
-  final originalRefs = <String, int>{for (final path in forks.keys) path: 0};
-  final readErrors = <String>[];
-
-  final directive = RegExp(
-    r'''^(?:import|export|part(?:\s+of)?)\s+['"]([^'"]+)['"]''',
-  );
-  for (final root in <String>['lib', 'test', 'tool']) {
-    final dir = Directory(root);
-    if (!dir.existsSync()) {
+    if (token == ';' || token == 'of') {
+      directive = false;
+      depth = 0;
       continue;
     }
-    await for (final entity in dir.list(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) {
-        continue;
-      }
-      final file = entity.path.replaceAll('\\', '/');
-      // Stream source files so the CI audit does not retain the entire
-      // repository in memory on small hosted runners.
-      try {
-        await for (final line
-            in entity
-                .openRead()
-                .transform(utf8.decoder)
-                .transform(const LineSplitter())) {
-          final match = directive.firstMatch(line.trimLeft());
-          if (match == null) {
-            continue;
-          }
-          final uri = match.group(1)!;
-          String resolved;
-          if (uri.startsWith('package:PiliMax/')) {
-            resolved = 'lib/${uri.substring('package:PiliMax/'.length)}';
-          } else if (uri.startsWith('package:') || uri.startsWith('dart:')) {
-            continue;
-          } else {
-            final directory = file.substring(0, file.lastIndexOf('/'));
-            resolved = _normalizePosix('$directory/$uri');
-          }
-          if (forkRefs.containsKey(resolved)) {
-            forkRefs[resolved] = forkRefs[resolved]! + 1;
-          }
-          if (originalRefs.containsKey(resolved) && !forks.containsKey(file)) {
-            originalRefs[resolved] = originalRefs[resolved]! + 1;
-          }
-        }
-      } on Object catch (error) {
-        readErrors.add('${entity.path}: $error');
-      }
-    }
-  }
-
-  var issues = 0;
-  for (final error in readErrors) {
-    issues++;
-    stderr.writeln('SOURCE-READ-ERROR $error');
-  }
-  for (final entry in forks.entries) {
-    final original = entry.key;
-    final target = entry.value;
-    final refs = forkRefs[target] ?? 0;
-    final originals = originalRefs[original] ?? 0;
-    if (refs == 0) {
-      issues++;
-      stdout.writeln('UNUSED-FORK $original -> $target');
-    }
-    if (originals > 0) {
-      issues++;
-      stdout.writeln(
-        'ORIGINAL-STILL-REFERENCED $original ($originals refs); '
-        'dual implementation may be in use',
-      );
-    }
-  }
-
-  if (issues == 0) {
-    stdout.writeln(
-      'All ${forks.length} forks are referenced and their upstream '
-      'originals are unused.',
+    if (token == '(') depth++;
+    if (token == ')') depth--;
+    if (depth != 0 || !(token.endsWith("'") || token.endsWith('"'))) continue;
+    final uri = token.substring(
+      token.startsWith('r') ? 2 : 1,
+      token.length - 1,
     );
-    exit(0);
+    if (uri.startsWith('package:PiliMax/')) {
+      yield _normalizePosix('lib/${uri.substring('package:PiliMax/'.length)}');
+    } else if (!uri.contains(':')) {
+      final directory = file.substring(0, file.lastIndexOf('/'));
+      yield _normalizePosix('$directory/$uri');
+    }
   }
-  stderr.writeln('$issues fork-routing issues found; review above.');
-  exit(1);
+}
+
+void main() {
+  final mapFile = File('tool/pilimax/fork_map.tsv');
+  final forks = <String, String>{};
+  final targets = <String>{};
+  final issues = <String>[];
+  for (final line in mapFile.readAsLinesSync()) {
+    final columns = line.split('\t');
+    if (columns.first != 'fork') continue;
+    if (columns.length != 3 ||
+        !columns[1].startsWith('lib/') ||
+        !columns[2].startsWith('lib/pilimax/forks/') ||
+        columns
+            .skip(1)
+            .any((p) => p != _normalizePosix(p) || p.contains('\\'))) {
+      issues.add('INVALID-MAPPING $line');
+      continue;
+    }
+    final original = columns[1];
+    final target = columns[2];
+    if (forks.containsKey(original) || !targets.add(target)) {
+      issues.add('DUPLICATE-MAPPING $line');
+      continue;
+    }
+    forks[original] = target;
+    for (final path in [original, target]) {
+      if (!File(path).existsSync()) issues.add('MISSING-FILE $path');
+    }
+  }
+  if (forks.isEmpty) issues.add('EMPTY-FORK-MAP');
+  final seen = <String>{};
+  final pending = <String>['lib/main.dart'];
+  if (!File(pending.first).existsSync()) {
+    issues.add('MISSING-ENTRY lib/main.dart');
+  }
+  while (pending.isNotEmpty) {
+    final file = pending.removeLast();
+    if (!seen.add(file) || !File(file).existsSync()) continue;
+    if (forks.containsKey(file)) {
+      issues.add('ORIGINAL-STILL-REFERENCED $file');
+      // An upstream comparison file must never make its own fork appear live.
+      continue;
+    }
+    try {
+      pending.addAll(_dependencies(file).where((p) => p.startsWith('lib/')));
+    } on Object catch (error) {
+      issues.add('SOURCE-READ-ERROR $file: $error');
+    }
+  }
+  for (final target in targets.difference(seen)) {
+    issues.add('UNUSED-FORK $target (not reachable from lib/main.dart)');
+  }
+  final root = Directory('lib/pilimax/forks');
+  if (root.existsSync()) {
+    for (final file
+        in root
+            .listSync(recursive: true, followLinks: false)
+            .whereType<File>()) {
+      final path = file.path.replaceAll('\\', '/');
+      if (!path.endsWith('.dart') || targets.contains(path)) continue;
+      // This legacy search card has no upstream counterpart or production route.
+      // Keep it visible until the owner decides whether to reintroduce its layout.
+      if (path ==
+              'lib/pilimax/forks/pages/search_panel/all/widgets/pgc_card_v_search.dart' &&
+          !seen.contains(path)) {
+        stdout.writeln('UNMAPPED-INACTIVE $path (legacy search card)');
+      } else {
+        issues.add('UNMAPPED-FORK $path');
+      }
+    }
+  }
+  if (issues.isNotEmpty) {
+    for (final issue in issues) {
+      stderr.writeln(issue);
+    }
+    exitCode = 1;
+    return;
+  }
+  stdout.writeln(
+    'Validated ${forks.length} fork routes from lib/main.dart. '
+    'Tests, tools and comparison files do not count as production imports.',
+  );
 }

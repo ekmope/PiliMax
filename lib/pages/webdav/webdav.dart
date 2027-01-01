@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliMax/common/constants.dart';
 import 'package:PiliMax/common/widgets/pair.dart';
+import 'package:PiliMax/pages/webdav/settings_snapshot.dart';
 import 'package:PiliMax/utils/device_utils.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
@@ -18,6 +19,7 @@ typedef _WebDavConfig = ({
 class WebDav {
   _WebDavConfig? _clientConfig;
   webdav.Client? _client;
+  bool _busy = false;
 
   WebDav._internal();
   static final WebDav _instance = WebDav._internal();
@@ -68,7 +70,7 @@ class WebDav {
 
       return Pair(first: true, second: null);
     } catch (e) {
-      return Pair(first: false, second: e.toString());
+      return Pair(first: false, second: '无法连接，请检查地址及登录信息（${e.runtimeType}）');
     }
   }
 
@@ -80,50 +82,55 @@ class WebDav {
     return 'piliplus_settings_${DeviceUtils.platformName}.json';
   }
 
-  Future<void> backup() async {
-    // Keep the payload bound to the same settings snapshot as the connection.
-    final config = _getConfig();
-    final data = GStorage.exportAllSettings();
-    final webdav.Client client;
-    try {
-      client = await _connect(config);
-    } catch (e) {
-      SmartDialog.showToast('备份失败，请检查配置: $e');
-      return;
-    }
-    try {
-      final path = '${config.directory}/${_getFileName()}';
-      try {
-        await client.remove(path);
-      } catch (_) {}
-      await client.write(path, utf8.encode(data));
-      SmartDialog.showToast('备份成功');
-    } catch (e) {
-      SmartDialog.showToast('备份失败: $e');
-    }
-  }
+  Future<void> backup() => _run('备份', (client, path, _) async {
+    await writeSettingsSnapshot(
+      client,
+      path,
+      utf8.encode(GStorage.exportAllSettings()),
+    );
+    return '备份成功';
+  });
 
-  Future<void> restore() async {
-    final config = _getConfig();
-    final webdav.Client client;
-    try {
-      client = await _connect(config);
-    } catch (e) {
-      SmartDialog.showToast('恢复失败，请检查配置: $e');
+  Future<void> restore() => _run('恢复', (client, path, legacyPath) async {
+    final snapshot = await readSettingsSnapshot(client, path, legacyPath);
+    final report = await GStorage.importAllSettings(
+      utf8.decode(snapshot.bytes),
+    );
+    final origin = snapshot.source == null ? '' : '（来自${snapshot.source}）';
+    return '${report.message('恢复')}$origin';
+  });
+
+  Future<void> _run(
+    String action,
+    Future<String> Function(webdav.Client, String, String) operation,
+  ) async {
+    if (_busy) {
+      SmartDialog.showToast('备份或恢复正在进行，请稍后重试');
       return;
     }
+    _busy = true;
     try {
-      final base = '${config.directory}/';
-      List<int> data;
-      try {
-        data = await client.read('$base${_getFileName()}');
-      } catch (_) {
-        data = await client.read('$base${_getLegacyFileName()}');
+      final config = _getConfig();
+      final client = await _connect(config);
+      if (config != _getConfig()) {
+        SmartDialog.showToast('WebDAV 配置已变化，请重试');
+        return;
       }
-      await GStorage.importAllSettings(utf8.decode(data));
-      SmartDialog.showToast('恢复成功');
-    } catch (e) {
-      SmartDialog.showToast('恢复失败: $e');
+      final base = '${config.directory}/';
+      final message = await operation(
+        client,
+        '$base${_getFileName()}',
+        '$base${_getLegacyFileName()}',
+      );
+      SmartDialog.showToast(message);
+    } on FormatException catch (error) {
+      SmartDialog.showToast(
+        action == '备份' ? error.message : '设置文件无效或版本不受支持，未恢复',
+      );
+    } catch (error) {
+      SmartDialog.showToast('$action失败，请检查配置、网络及文件（${error.runtimeType}）');
+    } finally {
+      _busy = false;
     }
   }
 }

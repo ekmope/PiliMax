@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:PiliMax/pilimax/plugin/pl_player/preview_request_coordinator.dart';
 import 'package:PiliMax/plugin/pl_player/view/view.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _PreviewValue {

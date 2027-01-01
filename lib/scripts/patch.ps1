@@ -2,10 +2,64 @@ param(
     [string]$platform = ""
 )
 
-$Workspace = if ([string]::IsNullOrWhiteSpace($env:GITHUB_WORKSPACE)) {
-    (Get-Location).Path
-} else {
-    $env:GITHUB_WORKSPACE
+# Derive the application root from this script, independent of the caller's cwd.
+$Workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../..") -ErrorAction Stop).Path
+if (-not (Test-Path -LiteralPath (Join-Path $Workspace 'pubspec.yaml') -PathType Leaf) -or
+    -not (Test-Path -LiteralPath (Join-Path $Workspace 'lib/main.dart') -PathType Leaf)) {
+    throw 'Unable to identify the application workspace.'
+}
+if ([string]::IsNullOrWhiteSpace($env:FLUTTER_ROOT)) {
+    throw 'FLUTTER_ROOT must point to a Flutter SDK checkout.'
+}
+$FlutterRoot = (Resolve-Path -LiteralPath $env:FLUTTER_ROOT -ErrorAction Stop).Path
+$flutterCommand = if ($env:OS -eq 'Windows_NT') { 'bin/flutter.bat' } else { 'bin/flutter' }
+$FlutterExecutable = Join-Path $FlutterRoot $flutterCommand
+if ($FlutterRoot -eq $Workspace -or
+    -not (Test-Path -LiteralPath $FlutterExecutable -PathType Leaf) -or
+    -not (Test-Path -LiteralPath (Join-Path $FlutterRoot 'packages/flutter/lib/widgets.dart') -PathType Leaf)) {
+    throw 'FLUTTER_ROOT is not a separate Flutter SDK.'
+}
+foreach ($root in @($Workspace, $FlutterRoot)) {
+    $top = & git -C $root rev-parse --show-toplevel
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($top) -or
+        (Resolve-Path -LiteralPath $top -ErrorAction Stop).Path -ne $root) {
+        throw "Expected an independent Git checkout at $root"
+    }
+}
+
+# Check the complete ordered patch set, including files touched more than once.
+# Never roll back edits in either checkout. A partial or conflicting set stops here.
+function Invoke-CheckedPatchSet {
+    param(
+        [Parameter(Mandatory = $true)][string]$Root,
+        [Parameter(Mandatory = $true)][string[]]$Patches,
+        [switch]$RequireClean
+    )
+    $paths = foreach ($patch in $Patches) {
+        (Resolve-Path -LiteralPath (Join-Path $Workspace $patch) -ErrorAction Stop).Path
+    }
+    $reversePaths = @($paths)
+    [array]::Reverse($reversePaths)
+    & git -C $Root apply --reverse --check -- @reversePaths *> $null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "Patch set already applied at $Root"
+        return
+    }
+    if ($RequireClean) {
+        $dirty = & git --no-optional-locks -C $Root status --porcelain --untracked-files=no
+        if ($LASTEXITCODE -ne 0 -or $dirty) {
+            throw "SDK has tracked changes or is unavailable. Use a clean SDK checkout at $Root."
+        }
+    }
+    & git -C $Root apply --check -- @paths
+    if ($LASTEXITCODE -ne 0) {
+        throw "Patch set is incompatible with $Root. No patches were applied there."
+    }
+    & git -C $Root apply -- @paths
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to apply patch set at $Root"
+    }
+    Write-Host "Applied $($paths.Count) patches at $Root"
 }
 
 $MaterialPatches = @(
@@ -185,7 +239,7 @@ function Apply-AudioServicePatches {
         "lib/scripts/audio_service_foreground_recovery.patch"
     )
 
-    Push-Location -LiteralPath $checkoutRoot
+    Push-Location -LiteralPath $checkoutRoot -ErrorAction Stop
     try {
         # From a subdirectory, git apply can skip every hunk and still exit 0.
         foreach ($patch in $patches) {
@@ -417,7 +471,7 @@ function Invoke-FlutterPubGetWithRetry {
 
     $retryPattern = '(?i)(502|503|504|bad gateway|service unavailable|gateway timeout|timed out|connection reset|could not resolve host|failed host lookup|unexpected end of file)'
     for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-        $pubGetOutput = @(& flutter pub get 2>&1)
+        $pubGetOutput = @(& $FlutterExecutable pub get 2>&1)
         $pubGetExitCode = $LASTEXITCODE
         $pubGetOutput | ForEach-Object { Write-Host $_ }
         if ($pubGetExitCode -eq 0) {
@@ -627,24 +681,10 @@ function Apply-MediaKitLinuxMimallocDownloadRetry {
 }
 
 if ($platform.ToLower() -eq "ios") {
-    Set-Location $Workspace
-    git apply $BottomSheetIOSPiliMaxPatch
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "$BottomSheetIOSPiliMaxPatch applied"
-    } else {
-        Write-Error "failed to apply $BottomSheetIOSPiliMaxPatch (exit $LASTEXITCODE)"
-        exit 1
-    }
-    git apply $GeetestIOSPatch
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "$GeetestIOSPatch applied"
-    } else {
-        Write-Error "failed to apply $GeetestIOSPatch (exit $LASTEXITCODE)"
-        exit 1
-    }
+    Invoke-CheckedPatchSet -Root $Workspace -Patches @($BottomSheetIOSPiliMaxPatch, $GeetestIOSPatch)
 }
 
-Set-Location $Workspace
+Set-Location -LiteralPath $Workspace -ErrorAction Stop
 $pubGetStatus = Invoke-FlutterPubGetWithRetry
 if ($pubGetStatus -ne 0) {
     Write-Error "flutter pub get failed (exit $pubGetStatus)"
@@ -810,10 +850,6 @@ try {
     exit 1
 }
 
-Set-Location $env:FLUTTER_ROOT
-
-$picks   = @()
-$reverts = @()
 $patches = @($ModalBarrierPatch, $TextSelectionPatch, $MouseCursorPatch,
             $ImageAnimPatch, $LayoutBuilderPatch, $NavigationDrawerPatch,
             $PopupMenuPatch, $FABPatch, $SelectableRegionPatch, $SelectableRegionSelectionPatch,
@@ -836,89 +872,11 @@ switch ($platform.ToLower()) {
         $patches += $BottomSheetIOSFlutterPatch
         $patches += $NavigatorPatch
     }
-    "linux" {
-    }
-    "macos" {
-    }
-    "windows" {
-    }
-    default {}
 }
 
-git config user.name "ci"
-git config user.email "example@example.com"
+Invoke-CheckedPatchSet -Root $FlutterRoot -Patches $patches -RequireClean
 
-git reset --hard HEAD
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "git reset --hard HEAD failed (exit $LASTEXITCODE)"
-    exit 1
-}
-
-foreach ($pick in $picks) {
-    git stash
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "git stash failed before cherry-picking $pick (exit $LASTEXITCODE)"
-        exit 1
-    }
-    try {
-        git cherry-pick $pick --no-edit
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "git cherry-pick $pick failed (exit $LASTEXITCODE)"
-            exit 1
-        }
-        git reset --soft HEAD~1
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "git reset --soft HEAD~1 failed after $pick (exit $LASTEXITCODE)"
-            exit 1
-        }
-        Write-Host "$pick picked"
-    } finally {
-        git stash pop
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "git stash pop failed after $pick (exit $LASTEXITCODE)"
-            exit 1
-        }
-    }
-}
-
-foreach ($revert in $reverts) {
-    git stash
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "git stash failed before reverting $revert (exit $LASTEXITCODE)"
-        exit 1
-    }
-    try {
-        git revert $revert --no-edit
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "git revert $revert failed (exit $LASTEXITCODE)"
-            exit 1
-        }
-        git reset --soft HEAD~1
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "git reset --soft HEAD~1 failed after $revert (exit $LASTEXITCODE)"
-            exit 1
-        }
-        Write-Host "$revert reverted"
-    } finally {
-        git stash pop
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "git stash pop failed after $revert (exit $LASTEXITCODE)"
-            exit 1
-        }
-    }
-}
-
-foreach ($patch in $patches) {
-    git apply (Join-Path $Workspace $patch)
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "$patch applied"
-    } else {
-        Write-Error "failed to apply $patch (exit $LASTEXITCODE)"
-        exit 1
-    }
-}
-
-Set-Location $MaterialRoot
+Set-Location -LiteralPath $MaterialRoot -ErrorAction Stop
 foreach ($patch in $MaterialPatches) {
     $patchPath = Join-Path $Workspace $patch
     if (-not (Apply-DependencyPatch -PatchPath $patchPath -Description "$patch to material_ui")) {
@@ -926,10 +884,10 @@ foreach ($patch in $MaterialPatches) {
     }
 }
 
-Set-Location $CupertinoRoot
+Set-Location -LiteralPath $CupertinoRoot -ErrorAction Stop
 if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace "lib/scripts/cupertino/nav_bar.patch") -Description "Cupertino dynamic header compatibility")) { exit 1 }
 
-Set-Location $GetRoot
+Set-Location -LiteralPath $GetRoot -ErrorAction Stop
 if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $GetxLifecyclePatch) -Description "$GetxLifecyclePatch to get")) {
     exit 1
 }
@@ -937,12 +895,12 @@ if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $GetxPredictive
     exit 1
 }
 
-Set-Location $CanvasRoot
+Set-Location -LiteralPath $CanvasRoot -ErrorAction Stop
 if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $CanvasDanmakuRenderPatch) -Description "$CanvasDanmakuRenderPatch to canvas_danmaku")) {
     exit 1
 }
 
-Set-Location $MediaKitRepoRoot
+Set-Location -LiteralPath $MediaKitRepoRoot -ErrorAction Stop
 if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $MediaKitSecondarySubtitlePatch) -Description "$MediaKitSecondarySubtitlePatch to media-kit packages")) {
     exit 1
 }
@@ -956,7 +914,7 @@ if (-not (Test-MediaKitNativeRenderFixesApplied -RepositoryRoot $MediaKitRepoRoo
     Write-Error "media-kit native render fixes were not fully applied"
     exit 1
 }
-Push-Location $NestedScrollRoot
+Push-Location -LiteralPath $NestedScrollRoot -ErrorAction Stop
 try {
     if (-not (Test-NestedScrollPositionAliasApplied -PackageRoot $NestedScrollRoot) -and
         -not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $NestedScrollPositionAliasPatch) -Description "$NestedScrollPositionAliasPatch to extended_nested_scroll_view")) {
@@ -970,7 +928,7 @@ try {
     Pop-Location
 }
 
-Set-Location $NativeApiFlutterRoot
+Set-Location -LiteralPath $NativeApiFlutterRoot -ErrorAction Stop
 if (-not (Test-NativeApiFlutterDropRegionApplied -PackageRoot $NativeApiFlutterRoot) -and
     -not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $NativeApiFlutterDropRegionPatch) -Description "$NativeApiFlutterDropRegionPatch to nativeapi_flutter")) {
     exit 1
@@ -1005,7 +963,7 @@ if ($platform.ToLower() -eq "android") {
 }
 
 if ($platform.ToLower() -eq "linux") {
-    Set-Location $WebviewLinuxRoot
+    Set-Location -LiteralPath $WebviewLinuxRoot -ErrorAction Stop
     if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $WebviewLinuxCxx17Patch) -Description "$WebviewLinuxCxx17Patch to webview_all_linux")) {
         exit 1
     }
@@ -1017,4 +975,4 @@ if ($platform.ToLower() -eq "linux") {
     }
 }
 
-Set-Location $Workspace
+Set-Location -LiteralPath $Workspace -ErrorAction Stop

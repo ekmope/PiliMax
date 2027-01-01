@@ -2899,6 +2899,8 @@ class VideoDetailController extends GetxController
     }
     if (_resourcesDisposed) return;
     _resourcesDisposed = true;
+    // 从应用内小窗直接结束会话时，页面可能已先行退出。
+    if (tabCtr.animation != null) tabCtr.dispose();
     _trialPlayViewRequestCache.clear();
     // 页面 pop 后 GetX 才延迟触发 onClose，此时播放器单例可能已被下层视频页
     // 重新接管（didPopNext -> playerInit 恢复播放）；仅当单例仍持有本页内容时

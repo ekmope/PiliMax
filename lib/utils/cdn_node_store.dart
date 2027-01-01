@@ -54,7 +54,11 @@ abstract final class CdnNodeStore {
     return ts is int ? DateTime.fromMillisecondsSinceEpoch(ts) : null;
   }
 
-  static Future<Map<String, List<String>>> load() => _loading ??= _load();
+  static Future<Map<String, List<String>>> load() {
+    final current = _nodes;
+    if (current != null) return Future.value(current);
+    return _loading ??= _load().whenComplete(() => _loading = null);
+  }
 
   static Future<Map<String, List<String>>> _load() async {
     final cached = GStorage.localCache.get(LocalCacheKey.cdnNodeList);
@@ -62,12 +66,12 @@ abstract final class CdnNodeStore {
       try {
         final parsed = parseNodes(jsonDecode(cached));
         if (parsed != null) {
-          return _nodes = parsed;
+          return _nodes ??= parsed;
         }
       } catch (_) {}
     }
     final raw = await rootBundle.loadString('assets/cdn_nodes.json');
-    return _nodes = parseNodes(jsonDecode(raw))!;
+    return _nodes ??= parseNodes(jsonDecode(raw))!;
   }
 
   /// 多源回退拉取最新列表，校验通过才落缓存。返回 null 表示成功，否则为错误提示
@@ -89,15 +93,12 @@ abstract final class CdnNodeStore {
           if (parsed == null) {
             continue;
           }
+          await GStorage.localCache.putAll({
+            LocalCacheKey.cdnNodeList: jsonEncode(parsed),
+            LocalCacheKey.cdnNodeListTime:
+                DateTime.now().millisecondsSinceEpoch,
+          });
           _nodes = parsed;
-          await GStorage.localCache.put(
-            LocalCacheKey.cdnNodeList,
-            jsonEncode(parsed),
-          );
-          await GStorage.localCache.put(
-            LocalCacheKey.cdnNodeListTime,
-            DateTime.now().millisecondsSinceEpoch,
-          );
           return null;
         } catch (_) {
           continue;

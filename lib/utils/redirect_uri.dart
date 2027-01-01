@@ -4,7 +4,10 @@ Uri redirectRequestUri(String url) {
   // text must never become a relative request against Dio's API base URL.
   final normalized = url.startsWith('//')
       ? 'https:$url'
-      : RegExp(r'^b23\.tv/', caseSensitive: false).hasMatch(url)
+      : RegExp(
+          r'^(?:b23\.tv|bili2233\.cn)/',
+          caseSensitive: false,
+        ).hasMatch(url)
       ? 'https://$url'
       : url;
   final uri = Uri.parse(normalized);

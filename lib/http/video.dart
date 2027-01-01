@@ -47,7 +47,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:protobuf/protobuf.dart';
 
-/// view灞傛牴鎹?status 鍒ゆ柇娓叉煋閫昏緫
+/// 热门页的原始条数与过滤结果用于区分服务端空页和本地过滤空页。
 class HotVideoListData {
   const HotVideoListData({
     required this.list,
@@ -102,7 +102,7 @@ abstract final class VideoHttp {
     };
   }
 
-  // 棣栭〉鎺ㄨ崘瑙嗛
+  // 首页推荐参数
   static Map<String, Object> recommendationParameters({
     required int ps,
     required int freshIdx,
@@ -153,7 +153,7 @@ abstract final class VideoHttp {
       List<RcmdVideoItemModel> list = <RcmdVideoItemModel>[];
       for (final i in res.data['data']['item']) {
         final mid = safeToInt(i['owner']?['mid']);
-        //杩囨护鎺塴ive涓巃d锛屼互鍙婃媺榛戠敤鎴?
+        // 仅处理有作者信息的视频，排除直播和广告。
         if (i['goto'] == 'av' &&
             (i['owner'] != null &&
                 (!GlobalData().blackMids.contains(i['owner']['mid']) ||
@@ -170,7 +170,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 娣诲姞棰濆鐨刲oginState鍙橀噺妯℃嫙鏈櫥褰曠姸鎬?
+  // App 端推荐
   static Future<LoadingState<List<RcmdVideoItemAppModel>>> rcmdVideoListApp({
     required int freshIdx,
   }) async {
@@ -186,7 +186,7 @@ abstract final class VideoHttp {
       'flush': 8,
       'fnval': 976,
       'fnver': 0,
-      'force_host': 2, //浣跨敤https
+      'force_host': 2, // 使用 HTTPS
       'fourk': 1,
       'guidance': 1,
       'https_url_req': 1,
@@ -229,7 +229,7 @@ abstract final class VideoHttp {
       for (final i in res.data['data']['items']) {
         final upMid = safeToInt(i['args']?['up_id']);
         final isWhitelisted = RecommendFilter.isWhitelisted(upMid);
-        // 灞忚斀鎺ㄥ箍鍜屾媺榛戠敤鎴?
+        // 排除广告及被屏蔽的作者。
         if (i['card_goto'] != 'ad_av' &&
             i['card_goto'] != 'ad_web_s' &&
             i['ad_info'] == null &&
@@ -257,7 +257,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 鏈€鐑棰?
+  // 热门视频
   static Future<LoadingState<HotVideoListData>> hotVideoList({
     required int pn,
     required int ps,
@@ -266,57 +266,53 @@ abstract final class VideoHttp {
       Api.hotList,
       queryParameters: {'pn': pn, 'ps': ps},
     );
-    if (res.data['code'] == 0) {
-      final data = res.data['data'];
-      final rawList = data is Map ? data['list'] as List? : null;
-      final noMore =
-          (data is Map && data['no_more'] == true) ||
-          rawList == null ||
-          rawList.isEmpty;
-      List<HotVideoItemModel> list = <HotVideoItemModel>[];
-      final applyFullFilter = RecommendFilter.applyFilterToHotVideos;
-      for (final i in rawList ?? const []) {
-        final mid = safeToInt(i['owner']?['mid']);
-        final isWhitelisted = RecommendFilter.isWhitelisted(mid);
-        // 鍒嗗尯鍏抽敭璇嶈繃婊わ紙濮嬬粓鐢熸晥锛屼笂娓稿師濮嬭涓猴級
-        if (enableFilter &&
-            !isWhitelisted &&
-            i['tname'] != null &&
-            zoneRegExp.hasMatch(i['tname'])) {
-          continue;
-        }
-        if (applyFullFilter) {
-          // 寮€鍏冲紑鍚細鍏ㄥ眬榛戝悕鍗?+ 瀹屾暣杩囨护锛堟椂闀裤€佹挱鏀鹃噺銆佺偣璧炵巼銆佹爣棰樺叧閿瘝銆佹帹鑽愬睆钄界敤鎴凤級
-          if (!isWhitelisted &&
-              GlobalData().blackMids.contains(i['owner']['mid'])) {
-            continue;
-          }
-          if (applyFullFilter) {
-            // 开关开启：全局黑名单 + 完整过滤（时长、播放量、点赞率、标题关键词、推荐屏蔽用户）
-            if (!isWhitelisted &&
-                GlobalData().blackMids.contains(i['owner']['mid'])) {
-              continue;
-            }
-            final item = HotVideoItemModel.fromJson(i);
-            if (!RecommendFilter.filterAll(item)) list.add(item);
-          } else {
-            list.add(HotVideoItemModel.fromJson(i));
-          }
-        }
-      }
-      return Success(
-        HotVideoListData(
-          list: list,
-          noMore: noMore,
-          rawCount: rawList?.length ?? 0,
-        ),
-      );
-    } else {
-      return Error(res.data['message']);
-    }
+    if (res.data['code'] != 0) return Error(res.data['message']);
+    return Success(parseHotVideoList(res.data['data']));
   }
 
-  // 瑙嗛娴?
+  static HotVideoListData parseHotVideoList(Object? data) {
+    final rawList = switch (data) {
+      {'list': final List list} => list,
+      _ => null,
+    };
+    return HotVideoListData(
+      list: _filterFeedItems(
+        rawList ?? const [],
+        applyFullFilter: RecommendFilter.applyFilterToHotVideos,
+      ),
+      noMore:
+          rawList == null ||
+          rawList.isEmpty ||
+          (data is Map && data['no_more'] == true),
+      rawCount: rawList?.length ?? 0,
+    );
+  }
+
+  // 热门和分区共用基础分区过滤，各自的开关只控制完整过滤。
+  static List<HotVideoItemModel> _filterFeedItems(
+    List rawList, {
+    required bool applyFullFilter,
+  }) {
+    final result = <HotVideoItemModel>[];
+    for (final row in rawList.whereType<Map>()) {
+      final json = row is Map<String, dynamic>
+          ? row
+          : row.cast<String, dynamic>();
+      if (json['tname'] case final String zone when enableFilter) {
+        if (zoneRegExp.hasMatch(zone) &&
+            !RecommendFilter.isWhitelisted(safeToInt(json['owner']?['mid']))) {
+          continue;
+        }
+      }
+      final item = HotVideoItemModel.fromJson(json);
+      if (!applyFullFilter || !RecommendFilter.filterAll(item)) {
+        result.add(item);
+      }
+    }
+    return result;
+  }
+
+  // 视频流
   @pragma('vm:notify-debugger-on-exception')
   static Future<LoadingState<PlayUrlModel>> videoUrl({
     int? avid,
@@ -452,13 +448,15 @@ abstract final class VideoHttp {
 
   static String _parseVideoErr(int? code, String? msg) {
     return switch (code) {
-      -404 => '瑙嗛涓嶅瓨鍦ㄦ垨宸茶鍒犻櫎',
-      87008 => '褰撳墠瑙嗛鍙兘鏄笓灞炶棰戯紝鍙兘闇€鍖呮湀鍏呯數瑙傜湅($msg})',
-      _ => '閿欒($code): $msg',
+      -404 => '视频不存在或已被删除',
+      87008 =>
+        '当前视频可能是专属视频，可能需包月充电观看'
+            '${msg == null || msg.isEmpty ? '' : '（$msg）'}',
+      _ => '错误($code): ${msg ?? '视频播放失败'}',
     };
   }
 
-  // 瑙嗛淇℃伅 鏍囬銆佺畝浠?
+  // 视频信息、标题和简介
   static Future<LoadingState<VideoDetailData>> videoIntro({
     required String bvid,
   }) async {
@@ -487,7 +485,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 鐩稿叧瑙嗛
+  // 相关视频
   static Future<LoadingState<List<HotVideoItemModel>?>> relatedVideoList({
     required String bvid,
   }) async {
@@ -496,26 +494,25 @@ abstract final class VideoHttp {
       queryParameters: {'bvid': bvid},
     );
     if (res.data['code'] == 0) {
-      final items = (res.data['data'] as List?)
+      final fullFilter = RecommendFilter.applyFilterToRelatedVideos;
+      final list = (res.data['data'] as List?)
           ?.whereType<Map>()
-          .where((item) {
-            final owner = item['owner'];
-            final mid = owner is Map ? safeToInt(owner['mid']) : null;
-            return !RecommendFilter.filterUser(mid);
-          })
           .map(
             (item) => HotVideoItemModel.fromJson(item.cast<String, dynamic>()),
-          );
-      final list = RecommendFilter.applyFilterToRelatedVideos
-          ? items?.where((i) => !RecommendFilter.filterAll(i)).toList()
-          : items?.toList();
+          )
+          .where(
+            (item) => !(fullFilter
+                ? RecommendFilter.filterAll(item)
+                : RecommendFilter.filterUser(item.owner.mid)),
+          )
+          .toList();
       return Success(list);
     } else {
       return Error(res.data['message']);
     }
   }
 
-  // 鑾峰彇鐐硅禐/鎶曞竵/鏀惰棌鐘舵€?pgc
+  // 获取番剧点赞、投币及收藏状态
   static Future<LoadingState<PgcLCF>> pgcLikeCoinFav({
     required Object epId,
   }) async {
@@ -530,7 +527,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 鎶曞竵
+  // 投币
   static Future<LoadingState<void>> coinVideo({
     required String bvid,
     required int multiply,
@@ -565,7 +562,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 涓€閿笁杩?pgc
+  // 番剧一键三连
   static Future<LoadingState<PgcTriple>> pgcTriple({
     required Object epId,
     Object? seasonId,
@@ -590,7 +587,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 涓€閿笁杩?
+  // 视频一键三连
   static Future<LoadingState<UgcTriple>> ugcTriple({
     required String bvid,
   }) async {
@@ -622,7 +619,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 锛堝彇娑堬級鐐硅禐
+  // 点赞或取消点赞
   static Future<LoadingState<String>> likeVideo({
     required String bvid,
     required bool type,
@@ -650,19 +647,19 @@ abstract final class VideoHttp {
       options: options,
     );
     if (res.data['code'] == 0) {
-      return Success(res.data['data']?['toast'] as String? ?? '鐐硅禐鎴愬姛');
+      return Success(res.data['data']?['toast'] as String? ?? '点赞成功');
     } else {
       return Error(res.data['message']);
     }
   }
 
-  // 锛堝彇娑堬級鐐硅俯
+  // 点踩或取消点踩
   static Future<LoadingState<void>> dislikeVideo({
     required String bvid,
     required bool type,
   }) async {
     if (Accounts.main.accessKey.isNullOrEmpty) {
-      return const Error('璇烽€€鍑鸿处鍙峰悗閲嶆柊鐧诲綍');
+      return const Error('请退出账号后重新登录');
     }
     final res = await Request().post(
       Api.dislikeVideo,
@@ -679,7 +676,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 鎺ㄩ€佷笉鎰熷叴瓒ｅ弽棣?
+  // 推荐流不感兴趣反馈
   static Future<LoadingState<void>> feedDislike({
     required String goto,
     required int id,
@@ -687,7 +684,7 @@ abstract final class VideoHttp {
     int? feedbackId,
   }) async {
     if (Accounts.get(AccountType.recommend).accessKey.isNullOrEmpty) {
-      return const Error('璇烽€€鍑鸿处鍙峰悗閲嶆柊鐧诲綍');
+      return const Error('请退出账号后重新登录');
     }
     assert((reasonId != null) ^ (feedbackId != null));
     final res = await Request().get(
@@ -708,7 +705,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 鎺ㄩ€佷笉鎰熷叴瓒ｅ彇娑?
+  // 撤销不感兴趣反馈
   static Future<LoadingState<void>> feedDislikeCancel({
     required String goto,
     required int id,
@@ -716,7 +713,7 @@ abstract final class VideoHttp {
     int? feedbackId,
   }) async {
     if (Accounts.get(AccountType.recommend).accessKey.isNullOrEmpty) {
-      return const Error('璇烽€€鍑鸿处鍙峰悗閲嶆柊鐧诲綍');
+      return const Error('请退出账号后重新登录');
     }
     final res = await Request().get(
       Api.feedDislikeCancel,
@@ -736,14 +733,10 @@ abstract final class VideoHttp {
     }
   }
 
-  // 鍙戣〃璇勮 replyAdd
+  // 发表评论
 
-  // type	num	璇勮鍖虹被鍨嬩唬鐮?蹇呰	绫诲瀷浠ｇ爜瑙佽〃
-  // oid	num	鐩爣璇勮鍖篿d	蹇呰
-  // root	num	鏍硅瘎璁簉pid	闈炲繀瑕?浜岀骇璇勮浠ヤ笂浣跨敤
-  // parent	num	鐖惰瘎璁簉pid	闈炲繀瑕?浜岀骇璇勮鍚屾牴璇勮id 澶т簬浜岀骇璇勮涓鸿鍥炲鐨勮瘎璁篿d
-  // message	str	鍙戦€佽瘎璁哄唴瀹?蹇呰	鏈€澶?000瀛楃
-  // plat	num	鍙戦€佸钩鍙版爣璇?闈炲繀瑕?1锛歸eb绔?2锛氬畨鍗撳鎴风  3锛歩os瀹㈡埛绔? 4锛歸p瀹㈡埛绔?
+  // type 为评论区类型，oid 为目标评论区 ID。
+  // 回复时 root 为根评论 ID，parent 为直接回复的评论 ID。
   static Future<LoadingState<ReplyInfo?>> replyAdd({
     required int type,
     required int oid,
@@ -810,11 +803,11 @@ abstract final class VideoHttp {
       GStorage.replyCacheStore.delete(rpid.toString());
       return const Success(null);
     } else {
-      return const Error('璇烽€€鍑鸿处鍙峰悗閲嶆柊鐧诲綍');
+      return const Error('请退出账号后重新登录');
     }
   }
 
-  // 鎿嶄綔鐢ㄦ埛鍏崇郴
+  // 操作用户关系
   static Future<LoadingState<void>> relationMod({
     required int mid,
     required int act,
@@ -887,7 +880,7 @@ abstract final class VideoHttp {
     );
   }
 
-  // 瑙嗛鎾斁杩涘害
+  // 视频播放进度
   static Future<void> heartBeat({
     Object? aid,
     Object? bvid,
@@ -932,7 +925,7 @@ abstract final class VideoHttp {
     );
   }
 
-  // 娣诲姞杩界暘
+  // 添加追番
   static Future<LoadingState<String>> pgcAdd({int? seasonId}) async {
     final res = await Request().post(
       Api.pgcAdd,
@@ -946,7 +939,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 鍙栨秷杩界暘
+  // 取消追番
   static Future<LoadingState<String>> pgcDel({int? seasonId}) async {
     final res = await Request().post(
       Api.pgcDel,
@@ -980,7 +973,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // 鏌ョ湅瑙嗛鍚屾椂鍦ㄧ湅浜烘暟
+  // 同时在线观看人数
   static Future<LoadingState<String>> onlineTotal({
     int? aid,
     String? bvid,
@@ -1070,11 +1063,11 @@ abstract final class VideoHttp {
     return null;
   }
 
+  // 只移除独立的口头语，保留“那个视频”“金额”等正文。
   static final _fillerWords = RegExp(
-    [
-      r'(鍡?|鍟?|棰?|鍛?|閭ｄ釜|灏辨槸璇磡鐒跺悗鍛瀵瑰惂|鏄惂|瀵逛笉瀵箌浣犵煡閬撳悧|鍙嶆灏辨槸|鍩烘湰涓妡璇村疄璇?',
-      ')',
-    ].join(),
+    r'(?:^|(?<=[\s，。！？、；：,.!?;:]))'
+    r'(?:嗯+|啊+|额+|呃+|那个|就是说|然后呢|对吧|是吧|对不对|你知道吗|反正就是|基本上|说实话)'
+    r'(?=$|[\s，。！？、；：,.!?;:])[\s，、,]*',
   );
 
   /// Fetch raw subtitle body JSON list from URL.
@@ -1082,12 +1075,18 @@ abstract final class VideoHttp {
     String subtitleUrl, {
     CancelToken? cancelToken,
   }) async {
+    final url = SubtitleUtils.normalizeUrl(subtitleUrl);
+    if (url == null) return null;
     final res = await Request().get(
-      "https:$subtitleUrl",
+      url,
       cancelToken: cancelToken,
       propagateCancellation: true,
+      options: Options(extra: {'account': const NoAccount()}),
     );
-    return res.data?['body'] as List?;
+    return switch (res.data) {
+      {'body': final List body} => body,
+      _ => null,
+    };
   }
 
   /// Preprocess subtitle body JSON for AI analysis.
@@ -1096,43 +1095,33 @@ abstract final class VideoHttp {
     List body,
   ) {
     final sb = StringBuffer();
-    // Check if any subtitle exceeds 1 hour to determine format
-    final hasHour = body.isNotEmpty && (body.last['from'] as num) >= 3600;
+    final hasHour = body.any(
+      (row) => switch (row) {
+        {'from': final num start, 'content': String()} =>
+          start.isFinite && start >= 3600,
+        _ => false,
+      },
+    );
     for (final item in body) {
-      final from = item['from'] as num;
-      final content = (item['content'] as String?)?.trim() ?? '';
-      if (content.isEmpty) continue;
-      final h = from ~/ 3600;
-      final m = (from % 3600) ~/ 60;
-      final s = (from % 60).toInt();
-      final ts = hasHour
-          ? '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}'
-          : '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-      sb.writeln('[$ts] $content');
+      if (item case {'from': final num from, 'content': final String raw}
+          when from.isFinite && from >= 0) {
+        final content = raw.trim().replaceAll(_fillerWords, '').trim();
+        if (content.isEmpty) continue;
+        final h = from ~/ 3600;
+        final m = (from % 3600) ~/ 60;
+        final s = (from % 60).toInt();
+        final ts = hasHour
+            ? '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}'
+            : '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+        sb.writeln('[$ts] $content');
+      }
     }
 
-    // Second level: remove filler words
-    var text = sb.toString().replaceAll(_fillerWords, '');
-    // Collapse multiple blank lines
-    text = text.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
-
+    final text = sb.toString().replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
     return (text: text, isTooLong: text.length > 20000);
   }
 
-  static bool _canAddRank(Map i) {
-    final isWhitelisted = RecommendFilter.isWhitelisted(
-      safeToInt(i['owner']?['mid']),
-    );
-    if (isWhitelisted) {
-      return true;
-    }
-    // 鍒嗗尯鍏抽敭璇嶈繃婊わ紙濮嬬粓鐢熸晥锛屼笂娓稿師濮嬭涓猴級
-    return !(enableFilter &&
-        i['tname'] != null &&
-        zoneRegExp.hasMatch(i['tname']));
-  }
-
-  // 瑙嗛鎺掕
+  // 视频排行
   static Future<LoadingState<List<HotVideoItemModel>>> getRankVideoList(
     int rid,
   ) async {
@@ -1142,34 +1131,12 @@ abstract final class VideoHttp {
         {'rid': rid, 'type': 'all'},
       );
       if (res.data['code'] == 0) {
-        List<HotVideoItemModel> list = <HotVideoItemModel>[];
-        final applyFullFilter = RecommendFilter.applyFilterToRankVideos;
-        for (final i in res.data['data']['list']) {
-          if (!_canAddRank(i)) continue;
-          final isWhitelisted = RecommendFilter.isWhitelisted(
-            safeToInt(i['owner']?['mid']),
-          );
-          if (applyFullFilter) {
-            // 寮€鍏冲紑鍚細鍏ㄥ眬榛戝悕鍗?+ 瀹屾暣杩囨护锛堟椂闀裤€佹挱鏀鹃噺銆佺偣璧炵巼銆佹爣棰樺叧閿瘝銆佹帹鑽愬睆钄界敤鎴凤級
-            if (!isWhitelisted &&
-                GlobalData().blackMids.contains(i['owner']['mid'])) {
-              continue;
-            }
-            final item = HotVideoItemModel.fromJson(i);
-            if (!RecommendFilter.filterAll(item)) list.add(item);
-          } else {
-            list.add(HotVideoItemModel.fromJson(i));
-            // final List? others = i['others'];
-            // if (others != null && others.isNotEmpty) {
-            //   for (final j in others) {
-            //     if (_canAddRank(j)) {
-            //       list.add(HotVideoItemModel.fromJson(j));
-            //     }
-            //   }
-            // }
-          }
-        }
-        return Success(list);
+        return Success(
+          _filterFeedItems(
+            res.data['data']['list'],
+            applyFullFilter: RecommendFilter.applyFilterToRankVideos,
+          ),
+        );
       } else {
         return Error(res.data['message']);
       }
@@ -1178,7 +1145,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // pgc 鎺掕
+  // PGC 排行
   static Future<LoadingState<List<PgcRankItemModel>?>> pgcRankList({
     int day = 3,
     required int seasonType,
@@ -1213,7 +1180,7 @@ abstract final class VideoHttp {
     }
   }
 
-  // pgc season 鎺掕
+  // PGC 季度排行
   static Future<LoadingState<List<PgcRankItemModel>?>> pgcSeasonRankList({
     int day = 3,
     required int seasonType,

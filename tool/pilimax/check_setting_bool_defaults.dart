@@ -63,9 +63,31 @@ void main() {
     _fail('Pref boolean setting registry was not found');
   }
   final registrySource = prefSource.substring(registryStart, registryEnd);
-  final registeredKeys = RegExp(
-    r'SettingBoxKey\.(\w+)\s*:',
-  ).allMatches(registrySource).map((match) => match.group(1)!).toSet();
+  const aliases = <String, String>{
+    'enableAutoEnter': 'autoEnterFullScreen',
+    'enableAutoExit': 'autoExitFullscreen',
+    'enableHotKey': 'enableTrending',
+  };
+  final registeredKeys = <String>{};
+  final registrations = RegExp(
+    r'SettingBoxKey\.(\w+)\s*:\s*\(\s*\)\s*=>\s*(\w+)\s*[,}]',
+  ).allMatches(registrySource);
+  for (final entry in registrations) {
+    final key = entry.group(1)!;
+    final getter = entry.group(2)!;
+    if (!registeredKeys.add(key)) _fail('duplicate Pref reader for $key');
+    final expected = aliases[key] ?? key;
+    if (getter != expected) {
+      _fail('$key uses Pref.$getter, expected Pref.$expected');
+    }
+    if (!RegExp('static\\s+bool\\s+get\\s+$getter\\b').hasMatch(prefSource)) {
+      _fail('Pref.$getter boolean getter was not found');
+    }
+  }
+  if (registeredKeys.length !=
+      RegExp(r'SettingBoxKey\.\w+\s*:').allMatches(registrySource).length) {
+    _fail('unrecognized boolean reader format');
+  }
 
   final unregistered = uiKeys.difference(registeredKeys);
   final stale = registeredKeys.difference(uiKeys);
@@ -115,6 +137,7 @@ void main() {
   }
 
   stdout.writeln(
-    'Validated ${uiKeys.length} boolean settings against Pref defaults.',
+    'Validated ${uiKeys.length} UI-to-getter mappings and '
+    '${reviewedDefaults.length} reviewed default values.',
   );
 }

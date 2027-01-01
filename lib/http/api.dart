@@ -299,9 +299,6 @@ abstract final class Api {
 
   static const String pugvInfo = '/pugv/view/web/season';
 
-  // https://api.bilibili.com/pgc/season/episode/web/info?ep_id=12345678
-  static const String episodeInfo = '/pgc/season/episode/web/info';
-
   // 全部关注的up
   // vmid 用户id pn 页码 ps 每页个数，最大50 order: desc
   // order_type 排序规则 最近访问传空，最常访问传 attention
@@ -349,9 +346,6 @@ abstract final class Api {
 
   static const String spaceArchive =
       '${HttpString.appBaseUrl}/x/v2/space/archive/cursor';
-
-  static const String spaceStory =
-      '${HttpString.appBaseUrl}/x/v2/feed/index/space/story/cursor';
 
   static const String spaceChargingArchive =
       '${HttpString.appBaseUrl}/x/v2/space/archive/charging';
@@ -419,9 +413,6 @@ abstract final class Api {
 
   // 黑名单
   static const String blackList = '/x/relation/blacks';
-
-  // Compatibility alias for older call sites.
-  static const String blackLst = blackList;
 
   // github 获取最新版
   static const String latestApp =
@@ -495,40 +486,6 @@ abstract final class Api {
   static const String msgSysUpdateCursor =
       '${HttpString.messageBaseUrl}/x/sys-msg/update_cursor';
 
-  /// 私聊
-  ///  'https://api.vc.bilibili.com/session_svr/v1/session_svr/get_sessions?
-  /// session_type=1&
-  /// group_fold=1&
-  /// unfollow_fold=0&
-  /// sort_rule=2&
-  /// build=0&
-  /// mobi_app=web&
-  /// w_rid=8641d157fb9a9255eb2159f316ee39e2&
-  /// wts=1697305010
-
-  static const String sessionList =
-      '${HttpString.tUrl}/session_svr/v1/session_svr/get_sessions';
-
-  /// 私聊用户信息
-  /// uids
-  /// build=0&mobi_app=web
-  static const String sessionAccountList =
-      '${HttpString.tUrl}/account/v1/user/cards';
-
-  /// https://api.vc.bilibili.com/svr_sync/v1/svr_sync/fetch_session_msgs?
-  /// talker_id=400787461&
-  /// session_type=1&
-  /// size=20&
-  /// sender_device_id=1&
-  /// build=0&
-  /// mobi_app=web&
-  /// web_location=333.1296&
-  /// w_rid=cfe3bf58c9fe181bbf4dd6c75175e6b0&
-  /// wts=1697350697
-
-  static const String sessionMsg =
-      '${HttpString.tUrl}/svr_sync/v1/svr_sync/fetch_session_msgs';
-
   /// 标记已读 POST
   /// talker_id:
   /// session_type: 1
@@ -558,19 +515,6 @@ abstract final class Api {
   // captcha验证码
   static const String getCaptcha =
       '${HttpString.passBaseUrl}/x/passport-login/captcha?source=main_web';
-
-  // web端短信验证码
-  static const String smsCode =
-      '${HttpString.passBaseUrl}/x/passport-login/web/sms/send';
-
-  // web端验证码登录
-
-  // web端密码登录
-  static const String logInByWebPwd =
-      '${HttpString.passBaseUrl}/x/passport-login/web/login';
-
-  // 获取guestID
-  // static const String getGuestId = '/x/passport-user/guest/reg';
 
   // app端短信验证码
   static const String appSmsCode =
@@ -642,10 +586,6 @@ abstract final class Api {
   /// local_id
   static const getWebKey = '${HttpString.passBaseUrl}/x/passport-login/web/key';
 
-  /// cookie转access_key
-  static const qrcodeConfirm =
-      '${HttpString.passBaseUrl}/x/passport-tv-login/h5/qrcode/confirm';
-
   /// 申请二维码(TV端)
   static const getTVCode =
       '${HttpString.passBaseUrl}/x/passport-tv-login/qrcode/auth_code';
@@ -659,20 +599,6 @@ abstract final class Api {
   /// 置顶视频
   static const getTopVideoApi = '/x/space/top/arc';
 
-  /// 主页 - 最近投币的视频
-  /// vmid
-  /// gaia_source = main_web
-  /// web_location
-  /// w_rid
-  /// wts
-  static const getRecentCoinVideoApi = '/x/space/coin/video';
-
-  /// 最近点赞的视频
-  static const getRecentLikeVideoApi = '/x/space/like/video';
-
-  /// 用户专栏
-  static const getMemberSeasonsApi = '/x/polymer/web-space/home/seasons_series';
-
   /// 获赞数 播放数
   /// mid
   static const getMemberViewApi = '/x/space/upstat';
@@ -680,12 +606,6 @@ abstract final class Api {
   static const seasonArchives = '/x/polymer/web-space/seasons_archives_list';
 
   static const seriesArchives = '/x/series/archives';
-
-  /// 获取未读动态数
-  static const getUnreadDynamic = '/x/web-interface/dynamic/entrance';
-
-  /// 用户动态主页
-  static const dynamicSpmPrefix = '${HttpString.spaceBaseUrl}/1/dynamic';
 
   /// 激活buvid3
   static const activateBuvidApi = '/x/internal/gaia-gateway/ExClimbWuzhi';
@@ -695,9 +615,6 @@ abstract final class Api {
 
   /// 我的订阅-合集详情
   static const favSeasonList = '/x/space/fav/season/list';
-
-  /// 发送私信
-  static const String sendMsg = '${HttpString.tUrl}/web_im/v1/web_im/send_msg';
 
   /// 排行榜
   static const String getRankApi = "/x/web-interface/ranking/v2";
@@ -755,13 +672,9 @@ abstract final class Api {
 
   static const String userNoteList = '/x/note/publish/list/user';
 
-  static const String addNote = '/x/note/add';
-
   static const String delNote = '/x/note/del';
 
   static const String delPublishNote = '/x/note/publish/del';
-
-  static const String archiveNote = '/x/note/list/archive';
 
   static const String favArticle = '/x/polymer/web-dynamic/v1/opus/feed/fav';
 
@@ -959,8 +872,6 @@ abstract final class Api {
   static const String loginLog = '/x/member/web/login/log';
 
   static const String expLog = '/x/member/web/exp/log';
-
-  static const String moralLog = '/x/member/web/moral/log';
 
   static const String liveLikeReport =
       '${HttpString.liveBaseUrl}/xlive/app-ucenter/v1/like_info_v3/like/likeReportV3';

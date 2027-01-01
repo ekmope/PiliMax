@@ -121,7 +121,11 @@ abstract final class SponsorBlockServerStore {
     return ts is int ? DateTime.fromMillisecondsSinceEpoch(ts) : null;
   }
 
-  static Future<List<SponsorBlockServer>> load() => _loading ??= _load();
+  static Future<List<SponsorBlockServer>> load() {
+    final current = _servers;
+    if (current != null) return Future.value(current);
+    return _loading ??= _load().whenComplete(() => _loading = null);
+  }
 
   static Future<List<SponsorBlockServer>> _load() async {
     final cached = GStorage.localCache.get(
@@ -131,14 +135,14 @@ abstract final class SponsorBlockServerStore {
       try {
         final parsed = parseServers(jsonDecode(cached));
         if (parsed != null) {
-          return _servers = parsed;
+          return _servers ??= parsed;
         }
       } catch (_) {}
     }
     final raw = await rootBundle.loadString(
       'assets/sponsor_block_servers.json',
     );
-    return _servers = parseServers(jsonDecode(raw))!;
+    return _servers ??= parseServers(jsonDecode(raw))!;
   }
 
   /// 多源回退拉取最新列表，校验通过才落缓存。返回 null 表示成功，否则为错误提示。
@@ -159,17 +163,14 @@ abstract final class SponsorBlockServerStore {
           if (parsed == null) {
             continue;
           }
-          _servers = parsed;
-          await GStorage.localCache.put(
-            LocalCacheKey.sponsorBlockServerList,
-            jsonEncode({
+          await GStorage.localCache.putAll({
+            LocalCacheKey.sponsorBlockServerList: jsonEncode({
               'servers': parsed.map((e) => e.toJson()).toList(),
             }),
-          );
-          await GStorage.localCache.put(
-            LocalCacheKey.sponsorBlockServerListTime,
-            DateTime.now().millisecondsSinceEpoch,
-          );
+            LocalCacheKey.sponsorBlockServerListTime:
+                DateTime.now().millisecondsSinceEpoch,
+          });
+          _servers = parsed;
           return null;
         } catch (_) {
           continue;

@@ -6,6 +6,9 @@ import 'package:PiliMax/models/model_hot_video_item.dart';
 import 'package:PiliMax/pages/hot/controller.dart';
 import 'package:PiliMax/pages/hot/view.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
+import 'package:PiliMax/pilimax/utils/filter_pattern_compiler.dart';
+import 'package:PiliMax/utils/global_data.dart';
+import 'package:PiliMax/utils/recommend_filter.dart';
 import 'package:PiliMax/utils/storage_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -26,18 +29,20 @@ class _MemoryBox extends Fake implements Box<dynamic> {
 }
 
 HotVideoItemModel _hotItem(int aid, {String tname = '单机游戏'}) =>
-    HotVideoItemModel.fromJson({
-      'aid': aid,
-      'cid': aid * 10,
-      'bvid': 'BV$aid',
-      'title': 'video-$aid',
-      'tname': tname,
-      'pic': '',
-      'pubdate': 1700000000,
-      'duration': 120,
-      'owner': {'mid': aid, 'name': 'up-$aid', 'face': ''},
-      'stat': {'view': 1000, 'like': 100, 'danmaku': 10},
-    });
+    HotVideoItemModel.fromJson(_rawItem(aid, tname: tname));
+
+Map<String, dynamic> _rawItem(int aid, {String tname = '单机游戏'}) => {
+  'aid': aid,
+  'cid': aid * 10,
+  'bvid': 'BV$aid',
+  'title': 'video-$aid',
+  'tname': tname,
+  'pic': '',
+  'pubdate': 1700000000,
+  'duration': 120,
+  'owner': {'mid': aid, 'name': 'up-$aid', 'face': ''},
+  'stat': {'view': 1000, 'like': 100, 'danmaku': 10},
+};
 
 class _TestHotController extends HotController {
   _TestHotController({
@@ -72,6 +77,51 @@ void main() {
   });
 
   tearDown(Get.reset);
+
+  test('真实热门响应的分区过滤、完整过滤和结束标志互相独立', () {
+    final wasFull = RecommendFilter.applyFilterToHotVideos;
+    final wasZone = VideoHttp.enableFilter;
+    final oldPattern = VideoHttp.zoneRegExp;
+    final oldWhitelist = GlobalData().whitelistMids;
+    final oldBlocked = GlobalData().recommendBlockedMids;
+    addTearDown(() {
+      RecommendFilter.applyFilterToHotVideos = wasFull;
+      VideoHttp.enableFilter = wasZone;
+      VideoHttp.zoneRegExp = oldPattern;
+      GlobalData().whitelistMids = oldWhitelist;
+      GlobalData().recommendBlockedMids = oldBlocked;
+    });
+    final rows = List.generate(20, (i) => _rawItem(i + 1));
+    VideoHttp.zoneRegExp = FilterPatternCompiler.compileStored('其他分区');
+    for (final zone in [false, true]) {
+      VideoHttp.enableFilter = zone;
+      for (final full in [false, true]) {
+        RecommendFilter.applyFilterToHotVideos = full;
+        final page = VideoHttp.parseHotVideoList({'list': rows});
+        expect(page.rawCount, 20);
+        expect(page.noMore, isFalse);
+        expect(page.list.map((e) => e.aid), List.generate(20, (i) => i + 1));
+      }
+    }
+    VideoHttp.zoneRegExp = FilterPatternCompiler.compileStored('单机游戏');
+    RecommendFilter.applyFilterToHotVideos = false;
+    final filtered = VideoHttp.parseHotVideoList({'list': rows});
+    expect(filtered.list, isEmpty);
+    expect(filtered.rawCount, 20);
+    expect(filtered.noMore, isFalse);
+    GlobalData().whitelistMids = {2: '白名单', 3: '冲突'};
+    GlobalData().recommendBlockedMids = {3: '屏蔽'};
+    expect(VideoHttp.parseHotVideoList({'list': rows}).list.map((e) => e.aid), [
+      2,
+      3,
+    ]);
+    RecommendFilter.applyFilterToHotVideos = true;
+    final last = VideoHttp.parseHotVideoList({'list': rows, 'no_more': true});
+    expect(last.list.map((e) => e.aid), [2]);
+    expect(last.noMore, isTrue);
+    expect(VideoHttp.parseHotVideoList({'list': []}).noMore, isTrue);
+    expect(VideoHttp.parseHotVideoList(null).rawCount, 0);
+  });
 
   test('截图2场景：第1页剩2条、第2页过滤空(立即发)、第3页补齐(等1.2s)', () async {
     var clock = DateTime(2026, 12, 19, 23, 0, 0);

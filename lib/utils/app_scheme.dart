@@ -94,18 +94,12 @@ abstract final class PiliScheme {
     if (scheme == 'bilibili') {
       return uri.host.isEmpty ? null : uri;
     }
-    if ((scheme != 'http' && scheme != 'https') || uri.host.isEmpty) {
-      return null;
-    }
-
-    final host = uri.host.toLowerCase();
-    if (host == bilibili ||
-        host.endsWith('.$bilibili') ||
-        host == b23_tv ||
-        host.endsWith('.$b23_tv')) {
-      return uri;
-    }
-    return null;
+    if (!ExternalUriParser.isWebUri(uri)) return null;
+    final host = uri.host;
+    return ExternalUriParser.biliRouteHost(host) != null ||
+            ExternalUriParser.isShortHost(host)
+        ? uri
+        : null;
   }
 
   static Future<bool> routePushFromUrl(
@@ -132,7 +126,7 @@ abstract final class PiliScheme {
     }
     if (uri.scheme == 'http' || uri.scheme == 'https') {
       try {
-        if (uri.host.isEmpty) {
+        if (!ExternalUriParser.isWebUri(uri)) {
           return false;
         }
       } on FormatException {
@@ -268,7 +262,7 @@ abstract final class PiliScheme {
       case 'bilibili':
         if (!validCommentIds(uri)) return false;
         switch (host) {
-          case 'root':
+          case 'root' || 'home':
             Get.key.currentState!.popUntil(
               (Route<dynamic> route) => route.isFirst,
             );
@@ -501,15 +495,16 @@ abstract final class PiliScheme {
             }
             return _onPushDynDetail(uri, off);
           case 'album':
-            String? rid = uriDigitRegExp.firstMatch(path)?.group(1);
-            if (rid != null) {
+            final rid = uriDigitRegExp.firstMatch(path)?.group(1);
+            if (ExternalUriParser.positiveInt(rid) != null) {
               PageUtils.pushDynFromId(rid: rid, off: off);
               return true;
             }
             return false;
           case 'medialist':
-            String? mediaId = uriDigitRegExp.firstMatch(path)?.group(1);
-            if (mediaId != null) {
+            final mediaId = uriDigitRegExp.firstMatch(path)?.group(1);
+            if (mediaId != null &&
+                ExternalUriParser.positiveInt(mediaId) != null) {
               PageUtils.toDupNamed(
                 '/favDetail',
                 parameters: {
@@ -525,8 +520,9 @@ abstract final class PiliScheme {
           case 'browser':
             if (selfHandle) return false;
             final url = uri.queryParameters['url'];
-            if (url != null) {
-              _toWebview(url, off, parameters);
+            final web = url == null ? null : Uri.tryParse(url);
+            if (web != null && ExternalUriParser.isWebUri(web)) {
+              _toWebview(web.toString(), off, parameters);
               return true;
             }
             return false;
@@ -610,7 +606,7 @@ abstract final class PiliScheme {
           default:
             if (!selfHandle) {
               // if (kDebugMode) debugPrint('$uri');
-              SmartDialog.showToast('未知路径:$uri，请截图反馈给开发者');
+              SmartDialog.showToast('暂不支持此类链接，请在原应用中打开');
             }
             return false;
         }
@@ -636,15 +632,12 @@ abstract final class PiliScheme {
         }
         if (!selfHandle) {
           // if (kDebugMode) debugPrint('$uri');
-          SmartDialog.showToast('未知路径:$uri，请截图反馈给开发者');
+          SmartDialog.showToast('暂不支持此类链接，请在原应用中打开');
         }
         return false;
     }
   }
 
-  static const b23_tv = 'b23.tv';
-  static const bili2233_cn = 'bili2233.cn';
-  static const bilibili = 'bilibili.com';
   static const bilibili_m = 'm.bilibili.com';
   static const bilibili_t = 't.bilibili.com';
   static const bilibili_live = 'live.bilibili.com';
@@ -661,7 +654,7 @@ abstract final class PiliScheme {
     // https://m.bilibili.com/bangumi/play/ss39708
     // https | m.bilibili.com | /bangumi/play/ss39708
 
-    String host = uri.host;
+    if (!ExternalUriParser.isWebUri(uri)) return false;
 
     void launchURL() {
       if (!selfHandle) {
@@ -669,33 +662,29 @@ abstract final class PiliScheme {
       }
     }
 
-    late final redirect = host.contains(b23_tv) || host.contains(bili2233_cn);
-
-    if (!host.contains(bilibili) && !redirect) {
+    if (!validCommentIds(uri)) return false;
+    if (ExternalUriParser.isShortHost(uri.host)) {
+      final redirect = await UrlUtils.parseRedirectUrl(uri.toString());
+      if (redirect != null) {
+        final next = Uri.tryParse(redirect);
+        if (next == null ||
+            !ExternalUriParser.isWebUri(next) ||
+            !validCommentIds(next)) {
+          return false;
+        }
+        uri = next;
+      }
+    }
+    final host = ExternalUriParser.biliRouteHost(uri.host);
+    if (host == null) {
       launchURL();
       return false;
-    }
-
-    if (!validCommentIds(uri)) return false;
-
-    // redirect
-    if (redirect) {
-      String? redirectUrl = await UrlUtils.parseRedirectUrl(uri.toString());
-      if (redirectUrl != null) {
-        uri = Uri.parse(redirectUrl);
-        if (!validCommentIds(uri)) return false;
-        host = uri.host;
-      }
-      if (!host.contains(bilibili)) {
-        launchURL();
-        return false;
-      }
     }
 
     final String path = uri.path;
     late final queryParameters = uri.queryParameters;
 
-    if (host.contains(bilibili_t)) {
+    if (ExternalUriParser.matchesHost(host, bilibili_t)) {
       if (_onPushDynDetail(uri, off)) {
         return true;
       } else if (path.startsWith('/vote')) {
@@ -712,7 +701,7 @@ abstract final class PiliScheme {
       }
       launchURL();
       return false;
-    } else if (host.contains(bilibili_live)) {
+    } else if (ExternalUriParser.matchesHost(host, bilibili_live)) {
       String? roomId = uriDigitRegExp.firstMatch(path)?.group(1);
       final parsedRoomId = ExternalUriParser.positiveInt(roomId);
       if (parsedRoomId != null) {
@@ -721,7 +710,7 @@ abstract final class PiliScheme {
       }
       launchURL();
       return false;
-    } else if (host.contains(bilibili_space)) {
+    } else if (ExternalUriParser.matchesHost(host, bilibili_space)) {
       void toType({required String mid, required String? type}) {
         switch (type) {
           case 'follow':
@@ -769,7 +758,7 @@ abstract final class PiliScheme {
       }
       launchURL();
       return false;
-    } else if (host.contains(bilibili_search)) {
+    } else if (ExternalUriParser.matchesHost(host, bilibili_search)) {
       String? keyword = uri.queryParameters['keyword'];
       if (keyword != null) {
         PageUtils.toDupNamed(
@@ -781,7 +770,7 @@ abstract final class PiliScheme {
       }
       launchURL();
       return false;
-    } else if (host.contains(bilibili_music)) {
+    } else if (ExternalUriParser.matchesHost(host, bilibili_music)) {
       // music.bilibili.com/pc/music-detail?music_id=MA***
       // music.bilibili.com/h5-music-detail?music_id=MA***
       if (path.contains('music-detail')) {

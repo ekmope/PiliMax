@@ -7,6 +7,7 @@ import 'package:PiliMax/grpc/bilibili/main/community/reply/v1.pb.dart'
     show Member, ReplyInfo;
 import 'package:PiliMax/pages/save_panel/view.dart';
 import 'package:PiliMax/pages/video/reply/widgets/reply_item_grpc.dart';
+import 'package:PiliMax/pages/video/reply/widgets/zan_grpc.dart';
 import 'package:PiliMax/pages/video/reply_reply/controller.dart';
 import 'package:PiliMax/pages/video/reply_reply/tree.dart';
 import 'package:PiliMax/pilimax/forks/utils/storage.dart';
@@ -33,6 +34,30 @@ void main() {
   tearDownAll(() async {
     await Hive.close();
     await dir.delete(recursive: true);
+  });
+
+  testWidgets('交换点赞点踩按钮时，计数始终跟随点赞控件', (tester) async {
+    final old = ZanButtonGrpc.swapButtons.value;
+    addTearDown(() => ZanButtonGrpc.swapButtons.value = old);
+    ZanButtonGrpc.swapButtons.value = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ZanButtonGrpc(replyItem: ReplyInfo(like: Int64(23))),
+        ),
+      ),
+    );
+    double x(String label) => tester
+        .getCenter(
+          find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == label),
+        )
+        .dx;
+    expect(x('点踩'), lessThan(x('点赞')));
+    expect(x('点赞'), lessThan(tester.getCenter(find.text('23')).dx));
+    ZanButtonGrpc.swapButtons.value = true;
+    await tester.pump();
+    expect(x('点赞'), lessThan(tester.getCenter(find.text('23')).dx));
+    expect(tester.getCenter(find.text('23')).dx, lessThan(x('点踩')));
   });
 
   testWidgets('3831 translated message appears and can return to original', (

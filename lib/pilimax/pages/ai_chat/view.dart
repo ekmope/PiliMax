@@ -1440,19 +1440,6 @@ class _PartPickerSheetState extends State<_PartPickerSheet> {
     }
   }
 
-  String _formatDuration(int? seconds) {
-    if (seconds == null || seconds <= 0) return '';
-    final h = seconds ~/ 3600;
-    final m = (seconds % 3600) ~/ 60;
-    final s = seconds % 60;
-    if (h > 0) {
-      return '${h.toString().padLeft(2, '0')}:'
-          '${m.toString().padLeft(2, '0')}:'
-          '${s.toString().padLeft(2, '0')}';
-    }
-    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1585,7 +1572,7 @@ class _PartPickerSheetState extends State<_PartPickerSheet> {
                   final title = (part.part?.trim().isNotEmpty ?? false)
                       ? part.part!.trim()
                       : '第$page分P';
-                  final dur = _formatDuration(part.duration);
+                  final dur = formatAiDuration(part.duration);
 
                   return Material(
                     color: isLoaded

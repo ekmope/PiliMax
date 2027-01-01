@@ -354,6 +354,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _syncLiveMediaSessionCallback = sync;
   }
 
+  bool ownsLiveMediaSession(Object owner) =>
+      identical(_liveMediaSessionOwner, owner);
+
   void unbindLiveMediaSession(Object owner) {
     if (!identical(_liveMediaSessionOwner, owner)) return;
     _liveMediaSessionOwner = null;

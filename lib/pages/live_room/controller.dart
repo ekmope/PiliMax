@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:PiliMax/common/widgets/dialog/report.dart';
 import 'package:PiliMax/common/widgets/flutter/text_field/controller.dart';
 import 'package:PiliMax/http/live.dart';
+import 'package:PiliMax/plugin/pl_player/models/play_status.dart';
 import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/http/video.dart';
 import 'package:PiliMax/models/common/super_chat_type.dart';
@@ -199,7 +200,6 @@ class LiveRoomController extends GetxController {
 
   String? videoUrl;
   bool? isPlaying;
-  late bool isFullScreen = false;
 
   Future<void> _liveTransitionQueue = Future<void>.value();
   int _liveRequestEpoch = 0;
@@ -288,7 +288,7 @@ class LiveRoomController extends GetxController {
       (recoveryIsCurrent) =>
           queryLiveUrl(silent: true, recoveryIsCurrent: recoveryIsCurrent),
     );
-    plPlayerController.bindLiveMediaSession(this, _syncLiveMediaSession);
+    bindLiveSession();
 
     scrollController = ScrollController()..addListener(listener);
     final account = Accounts.main;
@@ -330,13 +330,14 @@ class LiveRoomController extends GetxController {
 
     // 濡傛灉鎾斁鍣ㄥ凡琚交搴曢攢姣侊紙渚嬪鍦ㄥ叾浠栭〉闈㈠叧闂簡灏忕獥锛夛紝閲嶆柊鑾峰彇鍗曚緥瀹炰緥
     if (!identical(plPlayerController, PlPlayerController.instance)) {
+      plPlayerController.removeStatusLister(_heartbeatStatus);
       plPlayerController = PlPlayerController.getInstance(isLive: true)
         ..bindLiveSourceRefresh(
           this,
           (recoveryIsCurrent) =>
               queryLiveUrl(silent: true, recoveryIsCurrent: recoveryIsCurrent),
-        )
-        ..bindLiveMediaSession(this, _syncLiveMediaSession);
+        );
+      bindLiveSession();
     }
 
     // 纭繚鎾斁鍣ㄥ浜庣洿鎾ā寮?
@@ -424,6 +425,46 @@ class LiveRoomController extends GetxController {
     });
   }
 
+  // PiP can hand an already-playing source to a new route/controller.
+  // The route that owns the media session also owns the room heartbeat.
+  late final _heartbeat = LiveHeartbeat(
+    isPlaying: (room, up, source) {
+      final player = plPlayerController;
+      return !isClosed &&
+          !isUnstartedRoom.value &&
+          identical(player, PlPlayerController.instance) &&
+          player.ownsLiveMediaSession(this) &&
+          player.isLive &&
+          player.roomId == roomId &&
+          room == roomId &&
+          up == ruid &&
+          player.activeSourceGeneration == source &&
+          player.playerStatus.isPlaying &&
+          player.videoPlayerController?.state.playing == true;
+    },
+  );
+
+  void bindLiveSession() {
+    plPlayerController
+      ..bindLiveMediaSession(this, _syncLiveMediaSession)
+      ..addStatusLister(_heartbeatStatus);
+    _syncHeartbeat();
+  }
+
+  void _heartbeatStatus(PlayerStatus status) {
+    if (status.isPlaying) {
+      _syncHeartbeat();
+    } else {
+      _heartbeat.stop();
+    }
+  }
+
+  void _syncHeartbeat() => _heartbeat.sync(
+    roomId: roomId,
+    upId: ruid,
+    source: plPlayerController.activeSourceGeneration,
+  );
+
   void _syncLiveMediaSession() {
     if (isClosed ||
         !identical(plPlayerController, PlPlayerController.instance) ||
@@ -510,9 +551,7 @@ class LiveRoomController extends GetxController {
       }
       liveTime.value = response.liveTime;
       startLiveTimer();
-      if (Accounts.heartbeat.isLogin) {
-        LiveHttp.startLiveHeartbeat(roomId, ruid!);
-      }
+      _syncHeartbeat();
       isPortrait.value = response.isPortrait ?? false;
       stream = playurl.stream;
       _initStreamIndex();
@@ -571,10 +610,7 @@ class LiveRoomController extends GetxController {
     if (response.roomId case final roomId?) {
       this.roomId = roomId;
     }
-    final upId = ruid;
-    if (Accounts.heartbeat.isLogin && upId != null) {
-      LiveHttp.startLiveHeartbeat(roomId, upId);
-    }
+    _heartbeat.stop();
     cancelLiveTimer();
     startLiveMsg();
     isLoaded.value = true;
@@ -699,6 +735,7 @@ class LiveRoomController extends GetxController {
               false;
     if (!initialized || !isCurrent()) return false;
     _startSizeSub();
+    _syncHeartbeat();
     return true;
   }
 
@@ -1076,9 +1113,9 @@ class LiveRoomController extends GetxController {
   @override
   void onClose() {
     _currentMedalGeneration++;
-    // 蹇冭烦瀹氭椂鍣ㄦ槸闈欐€佺殑锛屾棤璁烘槸鍚﹀皬绐楅兘瑕佸彇娑?
     _stopSizeSub();
-    LiveHttp.cancelLiveHeartbeat();
+    plPlayerController.removeStatusLister(_heartbeatStatus);
+    _heartbeat.stop();
     closeLiveMsg();
     cancelLikeTimer();
     cancelLiveTimer();
@@ -1138,7 +1175,7 @@ class LiveRoomController extends GetxController {
           dmInfo = null;
         }
       },
-    )..addEventListener(_danmakuListener);
+    )..addEventListener(handleLiveMessage);
     _msgStream = stream;
     unawaited(stream.init());
   }
@@ -1163,7 +1200,7 @@ class LiveRoomController extends GetxController {
   }
 
   @pragma('vm:notify-debugger-on-exception')
-  void _danmakuListener(dynamic obj) {
+  void handleLiveMessage(dynamic obj) {
     if (isClosed) return;
     try {
       // logger.i(' 鍘熷寮瑰箷娑堟伅 ======> ${jsonEncode(obj)}');
@@ -1231,10 +1268,13 @@ class LiveRoomController extends GetxController {
           final item = SuperChatItem.fromJson(obj['data']);
           superChatMsg.insert(0, item);
           addDm(item);
-          if (!enableFSSC) return;
-          if (Platform.isAndroid && AndroidHelper.isPipMode) return;
-          if (plPlayerController.showDanmaku &&
-              (isFullScreen || plPlayerController.isDesktopPip)) {
+          final player = plPlayerController;
+          if (!enableFSSC ||
+              player.isNativePip.value ||
+              (Platform.isAndroid && AndroidHelper.isPipMode))
+            return;
+          if (player.showDanmaku &&
+              (player.isFullScreen.value || player.isDesktopPip)) {
             fsSC.value = item.copyWith(
               endTime: math.min(
                 item.endTime,

@@ -252,6 +252,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   }
 
   void _setPlayCallBack() {
+    _liveRoomController.bindLiveSession();
     PlPlayerController.setPlayCallBack(
       plPlayerController.play,
       playOwner: _playOwner,
@@ -637,7 +638,6 @@ class _LiveRoomPageState extends State<LiveRoomPage>
         !plPlayerController.isDesktopPip) {
       _liveRoomController.fsSC.value = null;
     }
-    _liveRoomController.isFullScreen = isFullScreen;
     Widget player = Obx(
       key: playerKey,
       () {

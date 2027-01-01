@@ -770,32 +770,6 @@ abstract final class LiveHttp {
 
   // 直播心跳 - 使用 Constants 中的 appKey/appSec
 
-  // 会话级标识，每次进入直播间生成
-  static String? _hbUuid;
-  static String? _hbClickId;
-  static int _hbSeqId = 0;
-  static Timer? _heartbeatTimer;
-
-  static void startLiveHeartbeat(int roomId, int upId) {
-    cancelLiveHeartbeat();
-    _hbUuid = _generateUuidV4();
-    _hbClickId = _generateUuidV4();
-    _hbSeqId = 0;
-    _mobileHeartBeat(roomId: roomId, upId: upId);
-    _heartbeatTimer = Timer.periodic(
-      const Duration(seconds: 60),
-      (_) => _mobileHeartBeat(roomId: roomId, upId: upId),
-    );
-  }
-
-  static void cancelLiveHeartbeat() {
-    _heartbeatTimer?.cancel();
-    _heartbeatTimer = null;
-    _hbUuid = null;
-    _hbClickId = null;
-    _hbSeqId = 0;
-  }
-
   static String _generateUuidV4() {
     return '${_hex(8)}-${_hex(4)}-4${_hex(3)}-'
         '${_hexVariant()}${_hex(3)}-${_hex(12)}';
@@ -833,23 +807,20 @@ abstract final class LiveHttp {
   }
 
   static Future<LoadingState<void>> _mobileHeartBeat({
+    required Account account,
     required int roomId,
     required int upId,
+    required String uuid,
+    required String clickId,
+    required int sequence,
   }) async {
-    final uuid = _hbUuid;
-    final clickId = _hbClickId;
-    if (uuid == null || clickId == null) {
-      return const Error('heartbeat not initialized');
-    }
-
-    _hbSeqId++;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
     final data = <String, dynamic>{
       'platform': 'android',
       'uuid': uuid,
       'buvid': _randomString(37).toUpperCase(),
-      'seq_id': '$_hbSeqId',
+      'seq_id': '$sequence',
       'room_id': '$roomId',
       'parent_id': '6',
       'area_id': '283',
@@ -879,7 +850,7 @@ abstract final class LiveHttp {
     data['client_sign'] = cs;
 
     // AppSign
-    final accessKey = Accounts.heartbeat.accessKey;
+    final accessKey = account.accessKey;
     if (accessKey != null) {
       data['access_key'] = accessKey;
     }
@@ -892,7 +863,7 @@ abstract final class LiveHttp {
         data: data,
         options: Options(
           contentType: Headers.formUrlEncodedContentType,
-          extra: {'account': Accounts.heartbeat},
+          extra: {'account': account},
           headers: {'user-agent': Constants.userAgent},
         ),
       );
@@ -1128,4 +1099,82 @@ abstract final class LiveHttp {
     String value => int.tryParse(value),
     _ => null,
   };
+}
+
+/// A room owns its timer. Recheck the live source and the captured account
+/// before every send, including while the page is detached in PiP.
+class LiveHeartbeat {
+  LiveHeartbeat({
+    required this.isPlaying,
+    this.send = LiveHttp._mobileHeartBeat,
+  });
+
+  final bool Function(int roomId, int upId, int source) isPlaying;
+  final Future<LoadingState<void>> Function({
+    required Account account,
+    required int roomId,
+    required int upId,
+    required String uuid,
+    required String clickId,
+    required int sequence,
+  })
+  send;
+
+  Timer? _timer;
+  ({Account account, int mid, int room, int up, int source})? _target;
+
+  void sync({required int roomId, required int? upId, required int? source}) {
+    final account = Accounts.heartbeat;
+    if (source == null ||
+        roomId <= 0 ||
+        upId == null ||
+        upId <= 0 ||
+        !account.isLogin ||
+        account.mid <= 0 ||
+        !isPlaying(roomId, upId, source)) {
+      stop();
+      return;
+    }
+    final target = (
+      account: account,
+      mid: account.mid,
+      room: roomId,
+      up: upId,
+      source: source,
+    );
+    if (_target == target && identical(_target?.account, account)) return;
+    stop();
+    _target = target;
+    final uuid = LiveHttp._generateUuidV4();
+    final clickId = LiveHttp._generateUuidV4();
+    var sequence = 0;
+    void tick() {
+      if (!identical(Accounts.heartbeat, account) ||
+          !account.isLogin ||
+          account.mid != target.mid ||
+          !isPlaying(roomId, upId, source)) {
+        stop();
+        return;
+      }
+      unawaited(
+        send(
+          account: account,
+          roomId: roomId,
+          upId: upId,
+          uuid: uuid,
+          clickId: clickId,
+          sequence: ++sequence,
+        ),
+      );
+    }
+
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) => tick());
+    tick();
+  }
+
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+    _target = null;
+  }
 }

@@ -74,6 +74,9 @@ $MediaKitSecondarySubtitlePatch = "lib/scripts/media_kit_secondary_subtitle.patc
 # lifecycle and Windows fullscreen restore fixes from the upstream video plugin.
 $MediaKitNativeRenderFixesPatch = "lib/scripts/media_kit_native_render_fixes.patch"
 
+# Add isolated EGL initialization and bounded software output to the same fork.
+$MediaKitLinuxEglPatch = "lib/scripts/media_kit_linux_egl.patch"
+
 # Keep the mask-region fork and adapt scaled rendering and small viewports.
 $CanvasDanmakuRenderPatch = "lib/scripts/canvas_danmaku_render.patch"
 
@@ -250,6 +253,18 @@ function Test-MediaKitNativeRenderFixesApplied {
         @{
             Path = "media_kit_video/linux/texture_gl.cc"
             Text = "guint32 export_texture;"
+        },
+        @{
+            Path = "media_kit_video/linux/CMakeLists.txt"
+            Text = '"isolated_egl.cc"'
+        },
+        @{
+            Path = "media_kit_video/linux/video_output.cc"
+            Text = "isolated_egl_display_from_gdk()"
+        },
+        @{
+            Path = "media_kit_video/linux/video_output.cc"
+            Text = "software_size(width, height, SW_RENDERING_MAX_WIDTH,"
         },
         @{
             Path = "media_kit_video/windows/utils.cc"
@@ -932,6 +947,9 @@ if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $MediaKitSecond
     exit 1
 }
 if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $MediaKitNativeRenderFixesPatch) -Description "$MediaKitNativeRenderFixesPatch to media-kit packages")) {
+    exit 1
+}
+if (-not (Apply-DependencyPatch -PatchPath (Join-Path $Workspace $MediaKitLinuxEglPatch) -Description "$MediaKitLinuxEglPatch to media-kit packages")) {
     exit 1
 }
 if (-not (Test-MediaKitNativeRenderFixesApplied -RepositoryRoot $MediaKitRepoRoot)) {

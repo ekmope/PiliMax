@@ -1,0 +1,906 @@
+diff --git a/media_kit_video/linux/CMakeLists.txt b/media_kit_video/linux/CMakeLists.txt
+--- a/media_kit_video/linux/CMakeLists.txt
++++ b/media_kit_video/linux/CMakeLists.txt
+@@ -22,4 +22,5 @@
+     "video_output.cc"
+     "utils.cc"
++    "isolated_egl.cc"
+   )
+
+diff --git a/media_kit_video/linux/include/media_kit_video/isolated_egl.h b/media_kit_video/linux/include/media_kit_video/isolated_egl.h
+new file mode 100644
+--- /dev/null
++++ b/media_kit_video/linux/include/media_kit_video/isolated_egl.h
+@@ -0,0 +1,66 @@
++// This file is a part of media_kit
++// (https://github.com/media-kit/media-kit).
++//
++// Use of this source code is governed by MIT license that can be found in the
++// LICENSE file.
++//
++// The isolated EGL context of a video output, made current on a thread
++// whatever GDK left current there. Free of Flutter, so that
++// linux/test/isolated_egl_test.cc checks it on its own.
++
++#ifndef ISOLATED_EGL_H_
++#define ISOLATED_EGL_H_
++
++#include <epoxy/egl.h>
++#include <gdk/gdk.h>
++
++// What a thread had current before isolated_egl_enter: GDK's GL context (GLX
++// on X11, EGL on Wayland), the EGL context with its display and surfaces, and
++// the EGL client API bound on the thread.
++typedef struct _IsolatedEglSaved {
++  GdkGLContext* gdk_context;
++  EGLDisplay display;
++  EGLContext context;
++  EGLSurface draw;
++  EGLSurface read;
++  EGLenum api;
++} IsolatedEglSaved;
++
++// The EGLDisplay of GDK's native display (X11 or Wayland), the one Flutter
++// renders on; EGL_NO_DISPLAY, said in the log, when there is none.
++EGLDisplay isolated_egl_display_from_gdk();
++
++// "X11", "Wayland" or "another backend", for the log.
++const gchar* isolated_egl_windowing_system();
++
++// An RGBA 8 bit config of |display| that renders OpenGL ES 2.0, as Flutter
++// picks its own; NULL, said in the log, when there is none.
++EGLConfig isolated_egl_choose_config(EGLDisplay display);
++
++// An OpenGL ES 2.0 context of |display| that shares nothing with another
++// context; EGL_NO_CONTEXT, said in the log, when it cannot be made.
++EGLContext isolated_egl_create_context(EGLDisplay display, EGLConfig config);
++
++// Puts aside what the calling thread has current (GDK's GL context through GDK,
++// so that GDK knows it is no longer current, and the current EGL context), then
++// makes |context| current without a surface. Returns FALSE with the EGL error
++// in |error| when |context| could not be made current; the thread then has no
++// context current. In both cases isolated_egl_leave must follow.
++gboolean isolated_egl_enter(EGLDisplay display,
++                            EGLContext context,
++                            IsolatedEglSaved* saved,
++                            EGLint* error);
++
++// Releases |display|'s context from the calling thread and makes current again
++// what isolated_egl_enter put aside.
++void isolated_egl_leave(EGLDisplay display, IsolatedEglSaved* saved);
++
++// Whether a texture of the current context reaches another context through an
++// EGLImage, as TextureGL hands mpv's frames to Flutter: the extensions of
++// |display| and of the context, the functions, and a 1x1 texture shared for
++// real. NULL when it does, else the reason, for the log. Call it with the
++// isolated context current.
++const gchar* isolated_egl_texture_sharing_problem(EGLDisplay display,
++                                                  EGLContext context);
++
++#endif  // ISOLATED_EGL_H_
+diff --git a/media_kit_video/linux/include/media_kit_video/software_size.h b/media_kit_video/linux/include/media_kit_video/software_size.h
+new file mode 100644
+--- /dev/null
++++ b/media_kit_video/linux/include/media_kit_video/software_size.h
+@@ -0,0 +1,30 @@
++#ifndef MEDIA_KIT_SOFTWARE_SIZE_H_
++#define MEDIA_KIT_SOFTWARE_SIZE_H_
++
++struct OutputSize {
++  long long width;
++  long long height;
++};
++
++// The backing buffer is fixed. Fit both axes together, including rotated
++// content and frames larger than both limits. Zero denotes an unset dimension.
++constexpr OutputSize software_size(long long width, long long height,
++                                   long long max_width, long long max_height) {
++  if (width <= 0 || height <= 0) {
++    return {width <= 0 ? 0 : (width > max_width ? max_width : width),
++            height <= 0 ? 0 : (height > max_height ? max_height : height)};
++  }
++  if (width <= max_width && height <= max_height) return {width, height};
++
++  // Convert before multiplying so extreme display dimensions cannot overflow.
++  const double w = static_cast<double>(width);
++  const double h = static_cast<double>(height);
++  if (w * max_height >= h * max_width) {
++    const auto scaled = static_cast<long long>(h * max_width / w);
++    return {max_width, scaled < 1 ? 1 : scaled};
++  }
++  const auto scaled = static_cast<long long>(w * max_height / h);
++  return {scaled < 1 ? 1 : scaled, max_height};
++}
++
++#endif  // MEDIA_KIT_SOFTWARE_SIZE_H_
+diff --git a/media_kit_video/linux/isolated_egl.cc b/media_kit_video/linux/isolated_egl.cc
+new file mode 100644
+--- /dev/null
++++ b/media_kit_video/linux/isolated_egl.cc
+@@ -0,0 +1,216 @@
++// This file is a part of media_kit
++// (https://github.com/media-kit/media-kit).
++//
++// Use of this source code is governed by MIT license that can be found in the
++// LICENSE file.
++//
++// Why a video output fell back to S/W rendering on X11 while Wayland rendered
++// with the GPU ("Failed to make isolated EGL context current. Error: 0x3002"):
++// GTK 3 paints a window that holds GL content through a GL context of its own,
++// GLX on X11 and EGL on Wayland, and leaves that context current on the
++// platform thread once a frame is painted (gdk_window_end_paint_internal makes
++// it current and never clears it). Flutter's view paints so on every frame.
++// libglvnd, which dispatches EGL and GLX on the distributions, refuses an EGL
++// context on a thread where a context of another window system API is current:
++// eglMakeCurrent fails with EGL_BAD_ACCESS ("Another window API already has a
++// current context", src/EGL/libegl.c). Under Wayland GDK's context is an EGL
++// one, so the switch went through, though GDK then wrongly believed its context
++// still current. The helpers below put GDK's context aside through GDK before
++// the isolated context is made current, and make it current again after, on
++// X11 and Wayland alike. Flutter itself renders on its raster thread with EGL
++// contexts of the same display (fl_opengl_manager.cc), which GDK never touches.
++
++#include "include/media_kit_video/isolated_egl.h"
++
++#include <epoxy/gl.h>
++#include <gdk/gdkwayland.h>
++#include <gdk/gdkx.h>
++
++// eglGetPlatformDisplayEXT is looked up through eglGetProcAddress because
++// epoxy's own dispatch of eglGetPlatformDisplay asks for EGL 1.5 on the
++// current display, which does not exist yet here (reported in #1404).
++typedef EGLDisplay (*IsolatedEglGetPlatformDisplay)(EGLenum platform,
++                                                    void* native_display,
++                                                    const EGLint* attrib_list);
++
++EGLDisplay isolated_egl_display_from_gdk() {
++  auto get_platform_display = (IsolatedEglGetPlatformDisplay)eglGetProcAddress(
++      "eglGetPlatformDisplayEXT");
++  if (get_platform_display == NULL) {
++    g_printerr("media_kit: VideoOutput: eglGetPlatformDisplayEXT is missing.\n");
++    return EGL_NO_DISPLAY;
++  }
++  GdkDisplay* gdk_display = gdk_display_get_default();
++  EGLDisplay egl_display = EGL_NO_DISPLAY;
++  if (GDK_IS_WAYLAND_DISPLAY(gdk_display)) {
++    egl_display = get_platform_display(
++        EGL_PLATFORM_WAYLAND_KHR,
++        gdk_wayland_display_get_wl_display(gdk_display), NULL);
++  } else if (GDK_IS_X11_DISPLAY(gdk_display)) {
++    egl_display = get_platform_display(
++        EGL_PLATFORM_X11_KHR, gdk_x11_display_get_xdisplay(gdk_display), NULL);
++  }
++  // eglGetPlatformDisplay returns the same handle for the same platform and
++  // native display (EGL 1.5, 3.2): the display Flutter renders on. A second
++  // eglInitialize changes nothing; the display is never terminated here.
++  if (egl_display == EGL_NO_DISPLAY ||
++      !eglInitialize(egl_display, NULL, NULL)) {
++    g_printerr("media_kit: VideoOutput: No EGL display from GDK. Error: 0x%x\n",
++               eglGetError());
++    return EGL_NO_DISPLAY;
++  }
++  return egl_display;
++}
++
++const gchar* isolated_egl_windowing_system() {
++  GdkDisplay* gdk_display = gdk_display_get_default();
++  if (GDK_IS_WAYLAND_DISPLAY(gdk_display)) {
++    return "Wayland";
++  }
++  if (GDK_IS_X11_DISPLAY(gdk_display)) {
++    return "X11";
++  }
++  return "another backend";
++}
++
++EGLConfig isolated_egl_choose_config(EGLDisplay display) {
++  EGLint attributes[] = {
++      EGL_RED_SIZE,        8,
++      EGL_GREEN_SIZE,      8,
++      EGL_BLUE_SIZE,       8,
++      EGL_ALPHA_SIZE,      8,
++      EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
++      EGL_NONE,
++  };
++  EGLConfig config = NULL;
++  EGLint count = 0;
++  if (!eglChooseConfig(display, attributes, &config, 1, &count) ||
++      count == 0) {
++    g_printerr("media_kit: VideoOutput: No EGL config. Error: 0x%x\n",
++               eglGetError());
++    return NULL;
++  }
++  return config;
++}
++
++EGLContext isolated_egl_create_context(EGLDisplay display, EGLConfig config) {
++  // The bound API decides the kind of context eglCreateContext makes; the one
++  // the thread had is bound again after.
++  EGLenum api = eglQueryAPI();
++  eglBindAPI(EGL_OPENGL_ES_API);
++  EGLint attributes[] = {
++      EGL_CONTEXT_CLIENT_VERSION, 2,
++      EGL_NONE,
++  };
++  EGLContext context =
++      eglCreateContext(display, config, EGL_NO_CONTEXT, attributes);
++  if (context == EGL_NO_CONTEXT) {
++    g_printerr(
++        "media_kit: VideoOutput: Failed to create isolated EGL context. "
++        "Error: 0x%x\n",
++        eglGetError());
++  }
++  if (api != EGL_NONE) {
++    eglBindAPI(api);
++  }
++  return context;
++}
++
++gboolean isolated_egl_enter(EGLDisplay display,
++                            EGLContext context,
++                            IsolatedEglSaved* saved,
++                            EGLint* error) {
++  saved->gdk_context = gdk_gl_context_get_current();
++  if (saved->gdk_context != NULL) {
++    g_object_ref(saved->gdk_context);
++  }
++  saved->display = eglGetCurrentDisplay();
++  saved->context = eglGetCurrentContext();
++  saved->draw = eglGetCurrentSurface(EGL_DRAW);
++  saved->read = eglGetCurrentSurface(EGL_READ);
++  saved->api = eglQueryAPI();
++  if (saved->gdk_context != NULL) {
++    // glXMakeContextCurrent(None) on X11, eglMakeCurrent(EGL_NO_CONTEXT) on
++    // Wayland: the thread is free for an EGL context
++    gdk_gl_context_clear_current();
++  }
++  eglBindAPI(EGL_OPENGL_ES_API);
++  if (eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context)) {
++    *error = EGL_SUCCESS;
++    return TRUE;
++  }
++  *error = eglGetError();
++  return FALSE;
++}
++
++void isolated_egl_leave(EGLDisplay display, IsolatedEglSaved* saved) {
++  if (saved->gdk_context == NULL && saved->context != EGL_NO_CONTEXT) {
++    // An EGL context that is not GDK's, such as Flutter's on its raster thread
++    eglMakeCurrent(saved->display, saved->draw, saved->read, saved->context);
++  } else {
++    // Released on |display|: eglMakeCurrent with EGL_NO_DISPLAY releases
++    // nothing where EGL is Mesa's without libglvnd
++    eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++  }
++  if (saved->api != EGL_NONE) {
++    eglBindAPI(saved->api);
++  }
++  if (saved->gdk_context != NULL) {
++    // GDK's context comes back through GDK, which knows its surfaces (on
++    // Wayland the EGL context saved above is that one)
++    gdk_gl_context_make_current(saved->gdk_context);
++    g_clear_object(&saved->gdk_context);
++  }
++}
++
++const gchar* isolated_egl_texture_sharing_problem(EGLDisplay display,
++                                                  EGLContext context) {
++  // The PiliMax export path blits from the mpv framebuffer to a second
++  // texture. Avoid calling glBlitFramebuffer on an ES 2 only driver.
++  if (epoxy_gl_version() < 30) {
++    return "OpenGL ES 3 framebuffer blitting is unavailable";
++  }
++  if (!epoxy_has_egl_extension(display, "EGL_KHR_image_base") ||
++      !epoxy_has_egl_extension(display, "EGL_KHR_gl_texture_2D_image")) {
++    return "the EGL display cannot make an EGLImage of a texture";
++  }
++  if (!epoxy_has_gl_extension("GL_OES_EGL_image")) {
++    return "the OpenGL ES context cannot read an EGLImage "
++           "(no GL_OES_EGL_image)";
++  }
++  // The functions TextureGL calls (texture_gl.cc), as it finds them
++  if (eglGetProcAddress("eglCreateImageKHR") == NULL ||
++      eglGetProcAddress("eglDestroyImageKHR") == NULL ||
++      eglGetProcAddress("glEGLImageTargetTexture2DOES") == NULL) {
++    return "the EGLImage functions are missing";
++  }
++  // A 1x1 texture made an EGLImage, then read into another texture, as
++  // TextureGL hands each frame from mpv's context to Flutter's
++  // Errors left by earlier calls, a few at most (a lost context repeats one)
++  for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {
++  }
++  GLuint textures[2] = {0, 0};
++  glGenTextures(2, textures);
++  glBindTexture(GL_TEXTURE_2D, textures[0]);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE,
++               NULL);
++  EGLint attributes[] = {EGL_NONE};
++  EGLImageKHR image = eglCreateImageKHR(display, context, EGL_GL_TEXTURE_2D_KHR,
++                                        (EGLClientBuffer)(guintptr)textures[0],
++                                        attributes);
++  const gchar* problem = NULL;
++  if (image == EGL_NO_IMAGE_KHR) {
++    problem = "the EGL display refused an EGLImage of a texture";
++  } else {
++    glBindTexture(GL_TEXTURE_2D, textures[1]);
++    glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, (GLeglImageOES)image);
++    if (glGetError() != GL_NO_ERROR) {
++      problem = "the OpenGL ES context refused the EGLImage of a texture";
++    }
++    eglDestroyImageKHR(display, image);
++  }
++  glBindTexture(GL_TEXTURE_2D, 0);
++  glDeleteTextures(2, textures);
++  return problem;
++}
+diff --git a/media_kit_video/linux/test/isolated_egl_test.cc b/media_kit_video/linux/test/isolated_egl_test.cc
+new file mode 100644
+--- /dev/null
++++ b/media_kit_video/linux/test/isolated_egl_test.cc
+@@ -0,0 +1,179 @@
++// This file is a part of media_kit
++// (https://github.com/media-kit/media-kit).
++//
++// Use of this source code is governed by MIT license that can be found in the
++// LICENSE file.
++//
++// The isolated EGL context of the video outputs (isolated_egl.cc) next to the
++// GL context GDK leaves current on the platform thread. Run on a display, or
++// on a virtual one, from media_kit_video/linux:
++//
++//   g++ -std=c++17 -o isolated_egl_test test/isolated_egl_test.cc isolated_egl.cc
++//     $(pkg-config --cflags --libs gtk+-3.0 epoxy)
++//   GDK_BACKEND=x11 xvfb-run -a ./isolated_egl_test
++//
++// It paints a GTK window that holds GL content as Flutter's view does, so that
++// GDK keeps its GL context current (GLX on X11), then checks that the isolated
++// context is made current, that GDK's context and an EGL context of another
++// thread kind (Flutter's on its raster thread) are current again after, and
++// says whether textures reach another context through an EGLImage. Exit 0 when
++// every check holds, 1 otherwise; 0 with a note when GDK has no GL here.
++
++#include <gtk/gtk.h>
++
++#include <epoxy/egl.h>
++#include <epoxy/gl.h>
++
++#include "../include/media_kit_video/isolated_egl.h"
++
++static int failures = 0;
++
++static void check(gboolean condition, const gchar* what) {
++  g_print("  %s: %s\n", condition ? "ok" : "FAILED", what);
++  if (!condition) {
++    failures++;
++  }
++}
++
++static gboolean painted = FALSE;
++
++// What Flutter's view does on each frame (fl_view_renderer.cc): its own GDK
++// context current while it draws, cleared after; GDK then composites with its
++// paint context and leaves that one current.
++static gboolean draw(GtkWidget* widget, cairo_t* cr, gpointer data) {
++  GdkGLContext* context = GDK_GL_CONTEXT(data);
++  gdk_gl_context_make_current(context);
++  GLuint texture = 0;
++  glGenTextures(1, &texture);
++  glBindTexture(GL_TEXTURE_2D, texture);
++  guint8 pixels[4 * 16 * 16];
++  memset(pixels, 0x80, sizeof(pixels));
++  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 16, 16, 0, GL_RGBA, GL_UNSIGNED_BYTE,
++               pixels);
++  gdk_cairo_draw_from_gl(cr, gtk_widget_get_window(widget), texture,
++                         GL_TEXTURE, 1, 0, 0, 16, 16);
++  glDeleteTextures(1, &texture);
++  gdk_gl_context_clear_current();
++  painted = TRUE;
++  return TRUE;
++}
++
++int main(int argc, char** argv) {
++  if (!gtk_init_check(&argc, &argv)) {
++    g_print("no display: run on one (xvfb-run)\n");
++    return 1;
++  }
++  g_print("-- %s display\n", isolated_egl_windowing_system());
++
++  GtkWidget* window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
++  gtk_window_set_default_size(GTK_WINDOW(window), 64, 64);
++  GtkWidget* area = gtk_drawing_area_new();
++  gtk_container_add(GTK_CONTAINER(window), area);
++  gtk_widget_set_app_paintable(area, TRUE);
++  gtk_widget_show_all(window);
++
++  g_autoptr(GError) error = NULL;
++  g_autoptr(GdkGLContext) view_context =
++      gdk_window_create_gl_context(gtk_widget_get_window(area), &error);
++  if (view_context == NULL ||
++      !gdk_gl_context_realize(view_context, &error)) {
++    g_print("GDK has no GL on this display (%s): Flutter renders in software "
++            "and video outputs never try EGL here\n",
++            error != NULL ? error->message : "no context");
++    return 0;
++  }
++  g_signal_connect(area, "draw", G_CALLBACK(draw), view_context);
++  gtk_widget_queue_draw(area);
++  for (int i = 0; i < 200 && !painted; i++) {
++    gtk_main_iteration_do(FALSE);
++    g_usleep(10000);
++  }
++  // A last round, so that the paint is ended (gdk_window_end_paint_internal)
++  while (gtk_events_pending()) {
++    gtk_main_iteration_do(FALSE);
++  }
++  check(painted, "the window was painted with GL content");
++
++  GdkGLContext* gdk_current = gdk_gl_context_get_current();
++  g_print("-- after a paint, GDK's GL context %s current on this thread\n",
++          gdk_current != NULL ? "is" : "is not");
++
++  EGLDisplay display = isolated_egl_display_from_gdk();
++  check(display != EGL_NO_DISPLAY, "an EGL display from GDK's display");
++  if (display == EGL_NO_DISPLAY) {
++    return 1;
++  }
++  g_print("  EGL %s, %s\n", eglQueryString(display, EGL_VERSION),
++          eglQueryString(display, EGL_VENDOR));
++  EGLConfig config = isolated_egl_choose_config(display);
++  check(config != NULL, "an OpenGL ES 2.0 config");
++  if (config == NULL) {
++    return 1;
++  }
++  EGLContext context = isolated_egl_create_context(display, config);
++  check(context != EGL_NO_CONTEXT, "an isolated context");
++  if (context == EGL_NO_CONTEXT) {
++    return 1;
++  }
++
++  if (gdk_current != NULL) {
++    // What video_output.cc did before this change, for the record only:
++    // libglvnd refuses it while GDK's GLX context is current, Mesa alone may
++    // not
++    if (eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context)) {
++      g_print("-- before the fix: eglMakeCurrent went through\n");
++      eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++      gdk_gl_context_make_current(gdk_current);
++    } else {
++      g_print("-- before the fix: eglMakeCurrent failed, error 0x%x\n",
++              eglGetError());
++    }
++  }
++
++  g_print("-- on the platform thread, after GDK painted\n");
++  IsolatedEglSaved saved;
++  EGLint make_current_error = EGL_SUCCESS;
++  gboolean entered =
++      isolated_egl_enter(display, context, &saved, &make_current_error);
++  if (!entered) {
++    g_print("  EGL error 0x%x\n", make_current_error);
++  }
++  check(entered, "the isolated context is made current");
++  check(!entered || eglGetCurrentContext() == context,
++        "eglGetCurrentContext is the isolated context");
++  if (entered) {
++    g_print("  renderer: %s\n", (const char*)glGetString(GL_RENDERER));
++    const gchar* problem = isolated_egl_texture_sharing_problem(display, context);
++    g_print("  textures through an EGLImage: %s\n",
++            problem == NULL ? "yes, the hardware path of the video outputs"
++                            : problem);
++  }
++  isolated_egl_leave(display, &saved);
++  check(eglGetCurrentContext() != context,
++        "the isolated context is released after");
++  check(gdk_gl_context_get_current() == gdk_current,
++        "GDK's context is current again, as GDK believes");
++
++  g_print("-- on a thread where another EGL context is current (Flutter's "
++          "raster thread)\n");
++  gdk_gl_context_clear_current();
++  EGLContext other = isolated_egl_create_context(display, config);
++  check(other != EGL_NO_CONTEXT &&
++            eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, other),
++        "another context current");
++  entered = isolated_egl_enter(display, context, &saved, &make_current_error);
++  check(entered, "the isolated context is made current");
++  isolated_egl_leave(display, &saved);
++  check(eglGetCurrentContext() == other, "the other context is current again");
++  eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++  eglDestroyContext(display, other);
++  eglDestroyContext(display, context);
++  if (gdk_current != NULL) {
++    gdk_gl_context_make_current(gdk_current);
++  }
++
++  gtk_widget_destroy(window);
++  g_print(failures == 0 ? "-- every check holds\n" : "-- %d checks failed\n",
++          failures);
++  return failures == 0 ? 0 : 1;
++}
+diff --git a/media_kit_video/linux/test/software_size_test.cc b/media_kit_video/linux/test/software_size_test.cc
+new file mode 100644
+--- /dev/null
++++ b/media_kit_video/linux/test/software_size_test.cc
+@@ -0,0 +1,17 @@
++#include "../include/media_kit_video/software_size.h"
++
++constexpr bool fits(long long w, long long h, long long x, long long y) {
++  const auto size = software_size(w, h, 1920, 1080);
++  return size.width == x && size.height == y;
++}
++
++static_assert(fits(0, 0, 0, 0));
++static_assert(fits(2400, 0, 1920, 0));
++static_assert(fits(0, 1600, 0, 1080));
++static_assert(fits(1280, 720, 1280, 720));
++static_assert(fits(1080, 1920, 607, 1080));
++static_assert(fits(3840, 2160, 1920, 1080));
++static_assert(fits(2160, 3840, 607, 1080));
++static_assert(fits(3840, 960, 1920, 480));
++static_assert(fits(8192, 1, 1920, 1));
++static_assert(fits(1, 8192, 1, 1080));
+diff --git a/media_kit_video/linux/video_output.cc b/media_kit_video/linux/video_output.cc
+--- a/media_kit_video/linux/video_output.cc
++++ b/media_kit_video/linux/video_output.cc
+@@ -8,8 +8,11 @@
+
+ #include "include/media_kit_video/video_output.h"
++#include "include/media_kit_video/isolated_egl.h"
++#include "include/media_kit_video/software_size.h"
+ #include "include/media_kit_video/texture_gl.h"
+ #include "include/media_kit_video/texture_sw.h"
+
+ #include <epoxy/egl.h>
++#include <epoxy/gl.h>
+ #include <epoxy/glx.h>
+ #include <gdk/gdkwayland.h>
+@@ -38,4 +41,6 @@
+ G_DEFINE_TYPE(VideoOutput, video_output, G_TYPE_OBJECT)
+
++static OutputSize video_output_size(VideoOutput* self);
++
+ static void video_output_dispose(GObject* object) {
+   VideoOutput* self = VIDEO_OUTPUT(object);
+@@ -52,24 +57,27 @@
+                                             FL_TEXTURE(self->texture_gl));
+     
+-    // Save Flutter's current context before cleanup
+-    EGLDisplay current_display = eglGetCurrentDisplay();
+-    EGLContext flutter_context = eglGetCurrentContext();
+-    EGLSurface flutter_draw_surface = eglGetCurrentSurface(EGL_DRAW);
+-    EGLSurface flutter_read_surface = eglGetCurrentSurface(EGL_READ);
+-    
+-    // Free mpv_render_context with our own isolated EGL context
++    // Free mpv_render_context with our own isolated EGL context current,
++    // whatever this thread had current (GDK's GL context on the platform
++    // thread), which comes back after (isolated_egl.cc)
+     if (self->render_context != NULL) {
+-      if (self->egl_context != EGL_NO_CONTEXT) {
+-        eglMakeCurrent(self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->egl_context);
++      IsolatedEglSaved saved;
++      EGLint error = EGL_SUCCESS;
++      if (self->egl_context == EGL_NO_CONTEXT ||
++          !isolated_egl_enter(self->egl_display, self->egl_context, &saved,
++                              &error)) {
++        g_printerr(
++            "media_kit: VideoOutput: mpv's render context freed without its "
++            "EGL context. Error: 0x%x\n",
++            error);
+       }
+       mpv_render_context_free(self->render_context);
+       self->render_context = NULL;
+-      
+-      // Restore Flutter's context
+-      if (flutter_context != EGL_NO_CONTEXT) {
+-        eglMakeCurrent(current_display, flutter_draw_surface, flutter_read_surface, flutter_context);
++      if (self->egl_context != EGL_NO_CONTEXT) {
++        isolated_egl_leave(self->egl_display, &saved);
+       }
+     }
+     
++    // Release textures while their isolated EGL context still exists.
++    g_clear_object(&self->texture_gl);
+     // Clean up EGL resources
+     if (self->egl_context != EGL_NO_CONTEXT) {
+@@ -78,5 +86,4 @@
+     }
+     
+-    g_object_unref(self->texture_gl);
+   }
+   // S/W
+@@ -119,4 +126,16 @@
+ }
+
++// Since Flutter 3.38 the engine's EGL context is current on the raster thread
++// only, so eglGetCurrentDisplay() on the platform thread, where this plugin
++// creates its outputs, returns EGL_NO_DISPLAY and every output fell back to
++// S/W rendering (#1404). The isolated context below never shares with
++// Flutter's: it only needs the EGLDisplay Flutter renders on, which is the one
++// of GDK's native display (isolated_egl_display_from_gdk). That matters: the
++// EGLImage made from mpv's texture is used in Flutter's context. GDK's own GL
++// context, current on the platform thread once a frame is painted (GLX on X11,
++// which made eglMakeCurrent fail there with EGL_BAD_ACCESS), is put aside
++// while the isolated context is current, and is never taken for Flutter's
++// (isolated_egl.cc).
++
+ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
+                               FlView* view,
+@@ -140,16 +159,22 @@
+   // mpv_set_option_string(self->handle, "video-timing-offset", "0");
+   gboolean hardware_acceleration_supported = FALSE;
++  // Why an output is drawn in S/W, said in the log
++  const gchar* software_reason = "hardware acceleration is off";
+   if (self->configuration.enable_hardware_acceleration) {
++    // A context GDK made current is GDK's, not Flutter's
++    gboolean gdk_current = gdk_gl_context_get_current() != NULL;
+     // Get Flutter's current EGL display (DO NOT share context)
+     EGLDisplay flutter_display = eglGetCurrentDisplay();
+     EGLContext flutter_context = eglGetCurrentContext();
+-    EGLSurface flutter_draw_surface = eglGetCurrentSurface(EGL_DRAW);
+-    EGLSurface flutter_read_surface = eglGetCurrentSurface(EGL_READ);
++    // Flutter's context is current here only before Flutter 3.38 (and by
++    // chance after); otherwise take the display from GDK (#1404).
++    gboolean flutter_current = !gdk_current &&
++                               flutter_display != EGL_NO_DISPLAY &&
++                               flutter_context != EGL_NO_CONTEXT;
++    EGLDisplay egl_display =
++        flutter_current ? flutter_display : isolated_egl_display_from_gdk();
+     
+-    if (flutter_display != EGL_NO_DISPLAY && flutter_context != EGL_NO_CONTEXT) {
+-      self->egl_display = flutter_display;
+-      
+-      // Bind OpenGL ES API (Flutter uses OpenGL ES on Linux)
+-      eglBindAPI(EGL_OPENGL_ES_API);
++    if (egl_display != EGL_NO_DISPLAY) {
++      self->egl_display = egl_display;
+       
+       // Query Flutter's EGL config and reuse it for compatibility
+@@ -157,5 +182,7 @@
+       EGLint config_id = 0;
+       
+-      if (eglQueryContext(self->egl_display, flutter_context, EGL_CONFIG_ID, &config_id)) {
++      if (!flutter_current) {
++        config = isolated_egl_choose_config(self->egl_display);
++      } else if (eglQueryContext(self->egl_display, flutter_context, EGL_CONFIG_ID, &config_id)) {
+         g_print("media_kit: VideoOutput: Flutter's EGL config ID: %d\n", config_id);
+         
+@@ -174,22 +201,32 @@
+       }
+       
+-      if (config != NULL) {        
++      software_reason = "no EGL config";
++      if (config != NULL) {
+         // Create an isolated EGL context (NOT shared with Flutter)
+         // This prevents OpenGL state pollution and resource contention
+-        EGLint context_attribs[] = {
+-            EGL_CONTEXT_CLIENT_VERSION, 2,
+-            EGL_NONE,
+-        };
+-        
+-        self->egl_context = eglCreateContext(self->egl_display, config, 
+-                                             EGL_NO_CONTEXT, context_attribs);
++        self->egl_context =
++            isolated_egl_create_context(self->egl_display, config);
++        software_reason = "no isolated EGL context";
+         
+         if (self->egl_context != EGL_NO_CONTEXT) {
+-          // Make our isolated context current for initialization (surfaceless)
+-          if (eglMakeCurrent(self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->egl_context)) {
+-            // Create texture with our isolated context
+-            self->texture_gl = texture_gl_new(self);
++          // Make our isolated context current for initialization (surfaceless),
++          // with what the thread had current put aside
++          IsolatedEglSaved saved;
++          EGLint make_current_error = EGL_SUCCESS;
++          if (isolated_egl_enter(self->egl_display, self->egl_context, &saved,
++                                 &make_current_error)) {
++            const gchar* renderer = (const gchar*)glGetString(GL_RENDERER);
++            // TextureGL hands each frame to Flutter through an EGLImage;
++            // without one the picture would stay black
++            software_reason = isolated_egl_texture_sharing_problem(
++                self->egl_display, self->egl_context);
++            if (software_reason == NULL) {
++              // Create texture with our isolated context
++              self->texture_gl = texture_gl_new(self);
++              software_reason = "Flutter refused the texture";
++            }
+             
+-            if (fl_texture_registrar_register_texture(
++            if (self->texture_gl != NULL &&
++                fl_texture_registrar_register_texture(
+                     texture_registrar, FL_TEXTURE(self->texture_gl))) {
+               // Initialize mpv with our isolated EGL context
+@@ -231,19 +268,36 @@
+                     self);
+                 hardware_acceleration_supported = TRUE;
+-                g_print("media_kit: VideoOutput: H/W rendering with isolated EGL context.\n");
++                // The path, the windowing system and the OpenGL renderer
++                // (llvmpipe is Mesa's software renderer)
++                g_print(
++                    "media_kit: VideoOutput: H/W rendering with isolated EGL "
++                    "context (%s, %s).\n",
++                    isolated_egl_windowing_system(),
++                    renderer != NULL ? renderer : "unknown renderer");
+               } else {
+                 g_printerr("media_kit: VideoOutput: Failed to create mpv_render_context.\n");
++                software_reason = "mpv refused the OpenGL render context";
+               }
+-            } else {
++              if (!hardware_acceleration_supported) {
++                fl_texture_registrar_unregister_texture(
++                    texture_registrar, FL_TEXTURE(self->texture_gl));
++              }
++            } else if (self->texture_gl != NULL) {
+               g_printerr("media_kit: VideoOutput: Failed to register texture.\n");
+             }
+-            
+-            // Restore Flutter's context
+-            eglMakeCurrent(flutter_display, flutter_draw_surface, flutter_read_surface, flutter_context);
+           } else {
+-            g_printerr("media_kit: VideoOutput: Failed to make isolated EGL context current. Error: 0x%x\n", eglGetError());
++            g_printerr("media_kit: VideoOutput: Failed to make isolated EGL context current. Error: 0x%x\n", make_current_error);
++            software_reason = "the isolated EGL context could not be made current";
+           }
+-        } else {
+-          g_printerr("media_kit: VideoOutput: Failed to create isolated EGL context. Error: 0x%x\n", eglGetError());
++          // Flutter's context comes back when it was current, GDK's when
++          // GDK had made it current, else none
++          isolated_egl_leave(self->egl_display, &saved);
++          // An output drawn in S/W keeps neither the texture nor the context
++          // of the H/W path
++          if (!hardware_acceleration_supported) {
++            g_clear_object(&self->texture_gl);
++            eglDestroyContext(self->egl_display, self->egl_context);
++            self->egl_context = EGL_NO_CONTEXT;
++          }
+         }
+       } else {
+@@ -252,13 +306,16 @@
+     } else {
+       g_printerr("media_kit: VideoOutput: EGL display or context is invalid.\n");
++      software_reason = "no EGL display";
+     }
+   }
+ #ifdef MPV_RENDER_API_TYPE_SW
+   if (!hardware_acceleration_supported) {
+-    g_printerr("media_kit: VideoOutput: S/W rendering.\n");
++    g_printerr("media_kit: VideoOutput: S/W rendering (%s).\n",
++               software_reason);
+     // H/W rendering failed. Fallback to S/W rendering.
+     self->pixel_buffer = g_new0(guint8, SW_RENDERING_PIXEL_BUFFER_SIZE);
+     self->texture_gl = NULL;
+     self->texture_sw = texture_sw_new(self);
++    video_output_set_size(self, self->width, self->height);
+     if (fl_texture_registrar_register_texture(texture_registrar,
+                                               FL_TEXTURE(self->texture_sw))) {
+@@ -279,9 +336,10 @@
+                     }
+                     g_mutex_lock(&self->mutex);
+-                    gint64 width = video_output_get_width(self);
+-                    gint64 height = video_output_get_height(self);
++                    const auto frame = video_output_size(self);
++                    const gint64 width = frame.width;
++                    const gint64 height = frame.height;
+                     if (width > 0 && height > 0) {
+                       gint32 size[]{(gint32)width, (gint32)height};
+-                      gint32 pitch = 4 * (gint32)width;
++                      size_t pitch = 4 * static_cast<size_t>(width);
+                       mpv_render_param params[]{
+                           {MPV_RENDER_PARAM_SW_SIZE, size},
+@@ -344,6 +402,8 @@
+   // S/W
+   if (self->texture_sw) {
+-    self->width = CLAMP(width, 0, SW_RENDERING_MAX_WIDTH);
+-    self->height = CLAMP(height, 0, SW_RENDERING_MAX_HEIGHT);
++    const auto fit = software_size(width, height, SW_RENDERING_MAX_WIDTH,
++                                   SW_RENDERING_MAX_HEIGHT);
++    self->width = fit.width;
++    self->height = fit.height;
+   }
+ }
+@@ -369,15 +429,9 @@
+ }
+
+-gint64 video_output_get_width(VideoOutput* self) {
+-  // Fixed width.
+-  if (self->width) {
+-    return self->width;
+-  }
+-
+-  // Video resolution dependent width.
+-  gint64 width = 0;
+-  gint64 height = 0;
+-
+-  mpv_node params;
++static OutputSize video_output_size(VideoOutput* self) {
++  if (self->width > 0 && self->height > 0) {
++    return {self->width, self->height};
++  }
++  mpv_node params{};
+   mpv_get_property(self->handle, "video-out-params", MPV_FORMAT_NODE, &params);
+
+@@ -402,69 +456,21 @@
+   }
+
+-  width = rotate == 0 || rotate == 180 ? dw : dh;
+-  height = rotate == 0 || rotate == 180 ? dh : dw;
+-
+-  if (self->texture_sw != NULL) {
+-    // Make sure |width| & |height| fit between |SW_RENDERING_MAX_WIDTH| &
+-    // |SW_RENDERING_MAX_HEIGHT| while maintaining aspect ratio.
+-    if (width >= SW_RENDERING_MAX_WIDTH) {
+-      return SW_RENDERING_MAX_WIDTH;
+-    }
+-    if (height >= SW_RENDERING_MAX_HEIGHT) {
+-      return width / height * SW_RENDERING_MAX_HEIGHT;
+-    }
+-  }
+-
+-  return width;
++  const gint64 width = rotate == 0 || rotate == 180 ? dw : dh;
++  const gint64 height = rotate == 0 || rotate == 180 ? dh : dw;
++
++  const auto size = self->texture_sw
++      ? software_size(width, height, SW_RENDERING_MAX_WIDTH,
++                      SW_RENDERING_MAX_HEIGHT)
++      : OutputSize{width, height};
++  return {self->width > 0 ? self->width : size.width,
++          self->height > 0 ? self->height : size.height};
++}
++
++gint64 video_output_get_width(VideoOutput* self) {
++  return video_output_size(self).width;
+ }
+
+ gint64 video_output_get_height(VideoOutput* self) {
+-  // Fixed height.
+-  if (self->width) {
+-    return self->height;
+-  }
+-
+-  // Video resolution dependent height.
+-  gint64 width = 0;
+-  gint64 height = 0;
+-
+-  mpv_node params;
+-  mpv_get_property(self->handle, "video-out-params", MPV_FORMAT_NODE, &params);
+-
+-  int64_t dw = 0, dh = 0, rotate = 0;
+-  if (params.format == MPV_FORMAT_NODE_MAP) {
+-    for (int32_t i = 0; i < params.u.list->num; i++) {
+-      char* key = params.u.list->keys[i];
+-      auto value = params.u.list->values[i];
+-      if (value.format == MPV_FORMAT_INT64) {
+-        if (strcmp(key, "dw") == 0) {
+-          dw = value.u.int64;
+-        }
+-        if (strcmp(key, "dh") == 0) {
+-          dh = value.u.int64;
+-        }
+-        if (strcmp(key, "rotate") == 0) {
+-          rotate = value.u.int64;
+-        }
+-      }
+-    }
+-    mpv_free_node_contents(&params);
+-  }
+-
+-  width = rotate == 0 || rotate == 180 ? dw : dh;
+-  height = rotate == 0 || rotate == 180 ? dh : dw;
+-
+-  if (self->texture_sw != NULL) {
+-    // Make sure |width| & |height| fit between |SW_RENDERING_MAX_WIDTH| &
+-    // |SW_RENDERING_MAX_HEIGHT| while maintaining aspect ratio.
+-    if (height >= SW_RENDERING_MAX_HEIGHT) {
+-      return SW_RENDERING_MAX_HEIGHT;
+-    }
+-    if (width >= SW_RENDERING_MAX_WIDTH) {
+-      return height / width * SW_RENDERING_MAX_WIDTH;
+-    }
+-  }
+-
+-  return height;
++  return video_output_size(self).height;
+ }
+

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:PiliMax/common/widgets/button/icon_button.dart';
+import 'package:PiliMax/pages/video/introduction/copy_link_tile.dart';
 import 'package:PiliMax/common/widgets/scroll_physics.dart';
 import 'package:PiliMax/http/api.dart';
 import 'package:PiliMax/http/constants.dart';
@@ -448,31 +448,14 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   void actionShareVideo(BuildContext context) {
     final videoDetail = this.videoDetail.value;
     final playedTimePos = videoDetailCtr.playedTimePos;
-    String videoUrl = '${HttpString.baseUrl}/video/$bvid';
+    final videoUrl = '${HttpString.baseUrl}/video/$bvid';
     showDialog(
       context: context,
       builder: (_) => SimpleDialog(
         clipBehavior: Clip.hardEdge,
         contentPadding: const EdgeInsets.symmetric(vertical: 12),
         children: [
-          ListTile(
-            dense: true,
-            title: const Text('复制链接', style: TextStyle(fontSize: 14)),
-            onTap: () {
-              Get.back();
-              Utils.copyText(videoUrl);
-            },
-            trailing: playedTimePos.isNotEmpty
-                ? iconButton(
-                    tooltip: '精确分享',
-                    icon: const Icon(Icons.timer_outlined),
-                    onPressed: () {
-                      Get.back();
-                      Utils.copyText('$videoUrl$playedTimePos');
-                    },
-                  )
-                : null,
-          ),
+          CopyVideoLinkTile(videoUrl: videoUrl, playedTimePos: playedTimePos),
           ListTile(
             dense: true,
             title: const Text('其它app打开', style: TextStyle(fontSize: 14)),

@@ -18,6 +18,7 @@ import 'package:PiliMax/models_new/video/video_detail/episode.dart'
 import 'package:PiliMax/models_new/video/video_detail/stat_detail.dart';
 import 'package:PiliMax/pages/common/common_intro_controller.dart';
 import 'package:PiliMax/pages/dynamics_repost/view.dart';
+import 'package:PiliMax/pages/video/introduction/copy_link_tile.dart';
 import 'package:PiliMax/pages/video/reply/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliMax/services/service_locator.dart';
@@ -267,13 +268,7 @@ class PgcIntroController extends CommonIntroController {
         clipBehavior: Clip.hardEdge,
         contentPadding: const EdgeInsets.symmetric(vertical: 12),
         children: [
-          DialogOption(
-            child: const Text('复制链接', style: TextStyle(fontSize: 14)),
-            onPressed: () {
-              Get.back();
-              Utils.copyText(videoUrl);
-            },
-          ),
+          CopyVideoLinkTile(videoUrl: videoUrl, playedTimePos: playedTimePos),
           DialogOption(
             child: const Text('其它app打开', style: TextStyle(fontSize: 14)),
             onPressed: () {

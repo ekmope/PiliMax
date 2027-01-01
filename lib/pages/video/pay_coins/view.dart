@@ -25,8 +25,10 @@ class PayCoinsPage extends StatefulWidget {
     required this.onPayCoin,
     required this.hasCoin,
     required this.hasCopyright,
+    this.loadTodayExp = UserHttp.coinTodayExp,
   });
 
+  final Future<LoadingState<int>> Function() loadTodayExp;
   final OnPayCoin onPayCoin;
   final bool hasCoin;
   final bool hasCopyright;
@@ -62,7 +64,6 @@ class PayCoinsPage extends StatefulWidget {
 
 class _PayCoinsPageState extends State<PayCoinsPage>
     with TickerProviderStateMixin {
-  late final _key = GlobalKey();
   late final _hasCopyright = widget.hasCopyright;
   late bool _isPaying = false;
   PageController? _controller;
@@ -168,7 +169,7 @@ class _PayCoinsPageState extends State<PayCoinsPage>
   }
 
   Future<void> _fetchTodayExp() async {
-    final res = await UserHttp.coinTodayExp();
+    final res = await widget.loadTodayExp();
     if (res is Success<int> && mounted) {
       _todayExp.value = res.data;
     }
@@ -286,227 +287,252 @@ class _PayCoinsPageState extends State<PayCoinsPage>
     );
   }
 
-  Widget _buildBody(bool isV) => Stack(
-    key: _key,
-    clipBehavior: Clip.none,
-    alignment: Alignment.center,
-    children: [
-      if (_hasCopyright)
+  Widget _buildBody(bool isV) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final flashWidth = math.min(width, isV ? 425.0 : 360.0);
+      final headroom = isV && _hasCopyright ? 140 * flashWidth / 425 : 0.0;
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
+            width: width,
+            child: Padding(
+              padding: EdgeInsets.only(top: headroom),
+              child: _buildControls(isV, flashWidth, headroom),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _buildControls(
+    bool isV,
+    double flashWidth,
+    double headroom,
+  ) => Listener(
+    behavior: HitTestBehavior.opaque,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_hasCopyright)
+          Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Positioned(
+                top: -headroom,
+                width: flashWidth,
+                child: IgnorePointer(
+                  child: Obx(() {
+                    final index = _thunderIndex.value;
+                    if (index < 0 || index >= _thunderImages.length) {
+                      return const SizedBox.shrink();
+                    }
+                    // Reserve the largest frame before assets finish decoding.
+                    return Image.asset(
+                      _thunderImages[index],
+                      height: flashWidth * 909 / 1080,
+                      fit: BoxFit.contain,
+                      alignment: Alignment.topCenter,
+                    );
+                  }),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: SizedBox(
+                  height: 100,
+                  child: PageView(
+                    physics: clampingScrollPhysics,
+                    controller: _controller,
+                    onPageChanged: (index) {
+                      _scale();
+                      _pageIndex.value = index;
+                      if (index == 1 && _canPay(index)) {
+                        // Each frame is visible for only 16 ms.
+                        for (final path in _thunderImages) {
+                          unawaited(precacheImage(AssetImage(path), context));
+                        }
+                      }
+                    },
+                    children: List.generate(
+                      2,
+                      (index) {
+                        return ListenableBuilder(
+                          listenable: _controller!,
+                          builder: (context, child) {
+                            double factor = index == 0 ? 1 : 0;
+                            if (_controller!.position.hasContentDimensions) {
+                              factor = 1 - (_controller!.page! - index).abs();
+                            }
+                            return Obx(
+                              () {
+                                if (_pageIndex.value != index && _isPaying) {
+                                  return const SizedBox.shrink();
+                                }
+                                return _buildCoinWidget(index, factor);
+                              },
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Obx(
+                  () {
+                    final index = _pageIndex.value;
+                    if (_isPaying) {
+                      return const SizedBox.shrink();
+                    }
+                    return GestureDetector(
+                      onTap: index == 0 ? null : () => _onScroll(0),
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 12),
+                        child: Image.asset(
+                          width: 16,
+                          height: 28,
+                          index == 0 ? Assets.leftDisable : Assets.left,
+                          cacheWidth: 16.cacheSize(context),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Obx(() {
+                  final index = _pageIndex.value;
+                  if (_isPaying) {
+                    return const SizedBox.shrink();
+                  }
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: index == 1 ? null : () => _onScroll(1),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Image.asset(
+                        width: 16,
+                        height: 28,
+                        index == 1 ? Assets.rightDisable : Assets.right,
+                        cacheWidth: 16.cacheSize(context),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ],
+          )
+        else
+          Center(
+            child: SizedBox(height: 100, child: _buildCoinWidget(0, 1)),
+          ),
+        if (isV) const SizedBox(height: 25) else const SizedBox(height: 10),
+        if (_hasCopyright)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (e) {
+              _isHorizontal = true;
+              _onDragDown(e);
+            },
+            onHorizontalDragUpdate: _onDragUpdate,
+            onHorizontalDragEnd: _onDragEnd,
+            onHorizontalDragCancel: _onDragEnd,
+            child: Center(child: Obx(_build22)),
+          )
+        else
+          Center(child: _build22()),
+        if (_coins != null || widget.hasCoin) ...[
+          const SizedBox(height: 10),
+          Center(
+            child: Text(
+              '${_coins != null ? '硬币余额：${max(0.0, _coins.toDouble().toPrecision(1))}' : ''}${widget.hasCoin ? '${_coins != null ? '，' : ''}已投1枚硬币' : ''}',
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ),
+        ],
         Obx(() {
-          final index = _thunderIndex.value;
-          return Offstage(
-            offstage: index == -1 || index == 3,
-            child: Image.asset(_thunderImages[index.clamp(0, 2)]),
+          final todayExp = _todayExp.value;
+          if (todayExp == null) return const SizedBox.shrink();
+          final gainExp = (_pageIndex.value + 1) * 10;
+          return Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Center(
+              child: Text(
+                '经验值+$gainExp（今日$todayExp/50）',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.75),
+                  fontSize: 12,
+                ),
+              ),
+            ),
           );
         }),
-      Align(
-        alignment: Alignment.bottomCenter,
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_hasCopyright)
-                Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.center,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: SizedBox(
-                        height: 100,
-                        child: PageView(
-                          physics: clampingScrollPhysics,
-                          controller: _controller,
-                          onPageChanged: (index) {
-                            _scale();
-                            _pageIndex.value = index;
-                          },
-                          children: List.generate(
-                            2,
-                            (index) {
-                              return ListenableBuilder(
-                                listenable: _controller!,
-                                builder: (context, child) {
-                                  double factor = index == 0 ? 1 : 0;
-                                  if (_controller!
-                                      .position
-                                      .hasContentDimensions) {
-                                    factor =
-                                        1 - (_controller!.page! - index).abs();
-                                  }
-                                  return Obx(
-                                    () {
-                                      if (_pageIndex.value != index &&
-                                          _isPaying) {
-                                        return const SizedBox.shrink();
-                                      }
-                                      return _buildCoinWidget(index, factor);
-                                    },
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Obx(
-                        () {
-                          final index = _pageIndex.value;
-                          if (_isPaying) {
-                            return const SizedBox.shrink();
-                          }
-                          return GestureDetector(
-                            onTap: index == 0 ? null : () => _onScroll(0),
-                            behavior: HitTestBehavior.opaque,
-                            child: Padding(
-                              padding: const EdgeInsets.only(left: 12),
-                              child: Image.asset(
-                                width: 16,
-                                height: 28,
-                                index == 0 ? Assets.leftDisable : Assets.left,
-                                cacheWidth: 16.cacheSize(context),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Obx(() {
-                        final index = _pageIndex.value;
-                        if (_isPaying) {
-                          return const SizedBox.shrink();
-                        }
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: index == 1 ? null : () => _onScroll(1),
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 12),
-                            child: Image.asset(
-                              width: 16,
-                              height: 28,
-                              index == 1 ? Assets.rightDisable : Assets.right,
-                              cacheWidth: 16.cacheSize(context),
-                            ),
-                          ),
-                        );
-                      }),
-                    ),
-                  ],
-                )
-              else
-                Center(
-                  child: SizedBox(height: 100, child: _buildCoinWidget(0, 1)),
-                ),
-              if (isV)
-                const SizedBox(height: 25)
-              else
-                const SizedBox(height: 10),
-              if (_hasCopyright)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onHorizontalDragStart: (e) {
-                    _isHorizontal = true;
-                    _onDragDown(e);
-                  },
-                  onHorizontalDragUpdate: _onDragUpdate,
-                  onHorizontalDragEnd: _onDragEnd,
-                  onHorizontalDragCancel: _onDragEnd,
-                  child: Center(child: Obx(_build22)),
-                )
-              else
-                Center(child: _build22()),
-              if (_coins != null || widget.hasCoin) ...[
-                const SizedBox(height: 10),
-                Center(
-                  child: Text(
-                    '${_coins != null ? '硬币余额：${max(0.0, _coins.toDouble().toPrecision(1))}' : ''}${widget.hasCoin ? '${_coins != null ? '，' : ''}已投1枚硬币' : ''}',
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                  ),
-                ),
-              ],
-              Obx(() {
-                final todayExp = _todayExp.value;
-                if (todayExp == null) return const SizedBox.shrink();
-                final gainExp = (_pageIndex.value + 1) * 10;
-                return Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Center(
-                    child: Text(
-                      '经验值+$gainExp（今日$todayExp/50）',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.75),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                );
-              }),
-              const SizedBox(height: 10),
-              Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.centerLeft,
+        const SizedBox(height: 10),
+        Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.centerLeft,
+          children: [
+            GestureDetector(
+              onTap: () {
+                final newVal = !_coinWithLike.value;
+                _coinWithLike.value = newVal;
+                GStorage.setting.put(SettingBoxKey.coinWithLike, newVal);
+              },
+              behavior: HitTestBehavior.opaque,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  GestureDetector(
-                    onTap: () {
-                      final newVal = !_coinWithLike.value;
-                      _coinWithLike.value = newVal;
-                      GStorage.setting.put(SettingBoxKey.coinWithLike, newVal);
-                    },
-                    behavior: HitTestBehavior.opaque,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(width: 12),
-                        Obx(
-                          () => Icon(
-                            _coinWithLike.value
-                                ? Icons.check_box_outlined
-                                : Icons.check_box_outline_blank,
-                            size: 20,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const Text(
-                          ' 同时点赞',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ],
+                  const SizedBox(width: 12),
+                  Obx(
+                    () => Icon(
+                      _coinWithLike.value
+                          ? Icons.check_box_outlined
+                          : Icons.check_box_outline_blank,
+                      size: 20,
+                      color: Colors.white,
                     ),
                   ),
-                  Center(
-                    child: GestureDetector(
-                      onTap: Get.back,
-                      behavior: HitTestBehavior.opaque,
-                      child: SizedBox(
-                        width: 30,
-                        height: 30,
-                        child: Image.asset(
-                          Assets.panelClose,
-                          width: 30,
-                          height: 30,
-                          cacheWidth: 30.cacheSize(context),
-                        ),
-                      ),
-                    ),
+                  const Text(
+                    ' 同时点赞',
+                    style: TextStyle(color: Colors.white),
                   ),
                 ],
               ),
-              SizedBox(
-                height:
-                    (isV ? 50 : 10) + MediaQuery.viewPaddingOf(context).bottom,
+            ),
+            Center(
+              child: GestureDetector(
+                onTap: Get.back,
+                behavior: HitTestBehavior.opaque,
+                child: SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: Image.asset(
+                    Assets.panelClose,
+                    width: 30,
+                    height: 30,
+                    cacheWidth: 30.cacheSize(context),
+                  ),
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ),
-    ],
+        SizedBox(
+          height: (isV ? 50 : 10) + MediaQuery.viewPaddingOf(context).bottom,
+        ),
+      ],
+    ),
   );
 
   late bool _isHorizontal = true;

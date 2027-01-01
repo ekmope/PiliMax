@@ -34,6 +34,7 @@ import 'package:PiliMax/pages/video/reply/widgets/reply_threaded_indent_box.dart
 import 'package:PiliMax/pages/video/reply_reply/tree.dart' show ReasonType;
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:PiliMax/pilimax/utils/reply_emote_resolver.dart';
+import 'package:PiliMax/utils/reply_author.dart';
 import 'package:PiliMax/utils/app_scheme.dart';
 import 'package:PiliMax/utils/bili_utils.dart';
 import 'package:PiliMax/utils/color_utils.dart';
@@ -239,12 +240,14 @@ class ReplyItemGrpc extends StatelessWidget {
   }
 
   Widget _buildHeader(BuildContext context, ColorScheme colorScheme) {
-    final member = replyItem.member;
+    final member = replyItem.authorMember;
     Widget header = GestureDetector(
-      onTap: () {
-        feedBack();
-        Get.toNamed('/member?mid=${replyItem.mid}');
-      },
+      onTap: member.mid <= 0
+          ? null
+          : () {
+              feedBack();
+              Get.toNamed('/member?mid=${member.mid}');
+            },
       child: TranslucentRow(
         spacing: 12,
         extraWidth: 46,
@@ -286,7 +289,7 @@ class ReplyItemGrpc extends StatelessWidget {
                       isSeniorMember: member.isSeniorMember == 1,
                       height: 11,
                     ),
-                    if (replyItem.mid == upMid)
+                    if (member.mid > 0 && member.mid == upMid)
                       const PBadge(
                         text: 'UP',
                         size: PBadgeSize.small,
@@ -748,17 +751,19 @@ class ReplyItemGrpc extends StatelessWidget {
                       TextSpan(
                         children: [
                           TextSpan(
-                            text: childReply.member.name,
+                            text: childReply.authorName,
                             style: TextStyle(color: colorScheme.primary),
-                            recognizer: NoDeadlineTapGestureRecognizer()
-                              ..onTap = () {
-                                feedBack();
-                                Get.toNamed(
-                                  '/member?mid=${childReply.member.mid}',
-                                );
-                              },
+                            recognizer: childReply.authorMid <= 0
+                                ? null
+                                : (NoDeadlineTapGestureRecognizer()
+                                    ..onTap = () {
+                                      feedBack();
+                                      Get.toNamed(
+                                        '/member?mid=${childReply.authorMid}',
+                                      );
+                                    }),
                           ),
-                          if (childReply.mid == upMid) ...[
+                          if (childReply.authorMid == upMid) ...[
                             const TextSpan(text: ' '),
                             const WidgetSpan(
                               alignment: PlaceholderAlignment.middle,
@@ -774,7 +779,7 @@ class ReplyItemGrpc extends StatelessWidget {
                           ],
                           if (childReply.root == childReply.parent)
                             const TextSpan(text: ': ')
-                          else if (childReply.mid != upMid)
+                          else if (childReply.authorMid != upMid)
                             const TextSpan(text: ' '),
                           _buildMessage(
                             context,
@@ -1164,6 +1169,10 @@ class ReplyItemGrpc extends StatelessWidget {
   }) {
     late String message = item.content.message;
     final ownerMid = Int64(Accounts.main.mid);
+    final author = item.authorMid;
+    final chain = isSubReply
+        ? null
+        : getReplyChain?.call().toList(growable: false);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final errorColor = colorScheme.error;
@@ -1236,7 +1245,7 @@ class ReplyItemGrpc extends StatelessWidget {
               ),
             ),
           ],
-          if (ownerMid == upMid || ownerMid == item.member.mid)
+          if (ownerMid > 0 && (ownerMid == upMid || ownerMid == author))
             ListTile(
               onTap: () async {
                 Get.back();
@@ -1250,9 +1259,9 @@ class ReplyItemGrpc extends StatelessWidget {
                         TextSpan(
                           children: [
                             const TextSpan(text: '确定删除这条评论吗？\n\n'),
-                            if (ownerMid != item.member.mid.toInt()) ...[
+                            if (ownerMid != author) ...[
                               TextSpan(
-                                text: '@${item.member.name}',
+                                text: '@${item.authorName}',
                                 style: TextStyle(
                                   color: colorScheme.primary,
                                 ),
@@ -1302,11 +1311,11 @@ class ReplyItemGrpc extends StatelessWidget {
               leading: Icon(Icons.delete_outlined, color: errorColor, size: 19),
               title: Text('删除', style: style.copyWith(color: errorColor)),
             ),
-          if (ownerMid == Int64.ZERO)
+          if (ownerMid == Int64.ZERO && author > 0)
             ListTile(
               onTap: () {
                 Get.back();
-                Pref.setBlackMid(item.mid.toInt());
+                Pref.setBlackMid(author.toInt());
                 onDelete();
                 SmartDialog.showToast('屏蔽成功');
               },
@@ -1314,7 +1323,7 @@ class ReplyItemGrpc extends StatelessWidget {
               leading: Icon(Icons.block, color: errorColor, size: 19),
               title: Text('屏蔽', style: style.copyWith(color: errorColor)),
             )
-          else
+          else if (ownerMid > 0)
             ListTile(
               onTap: () {
                 Get.back();
@@ -1323,7 +1332,7 @@ class ReplyItemGrpc extends StatelessWidget {
                 autoWrapReportDialog(
                   context,
                   ReportOptions.commentReport,
-                  mid: () => item.mid.toInt(),
+                  mid: () => author.toInt(),
                   onRemove: onDelete,
                   withContent: ReportOptions.withContentReply,
                   contentRequired: ReportOptions.contentRequiredReply,
@@ -1348,11 +1357,11 @@ class ReplyItemGrpc extends StatelessWidget {
               leading: Icon(Icons.error_outline, color: errorColor, size: 19),
               title: Text('举报', style: style.copyWith(color: errorColor)),
             ),
-          if (item.member.mid != Int64.ZERO)
+          if (author > 0)
             ListTile(
               onTap: () {
-                final mid = item.member.mid.toInt();
-                final rawName = item.member.name.trim();
+                final mid = author.toInt();
+                final rawName = item.authorName.trim();
                 final name = rawName.isEmpty ? 'UID:$mid' : rawName;
                 final mids = Map<int, String>.from(Pref.replyBlockedMids);
                 mids[mid] = name;
@@ -1415,14 +1424,24 @@ class ReplyItemGrpc extends StatelessWidget {
               Get.back();
               SavePanel.toSavePanel(
                 upMid: upMid,
-                item: getReplyChain?.call() ?? item,
+                item: item,
               );
             },
             minLeadingWidth: 0,
             leading: const Icon(Icons.save_alt, size: 19),
             title: Text('保存评论', style: style),
           ),
-          if (kDebugMode || item.mid == ownerMid)
+          if (chain != null && chain.length > 1 && chain.last.id == item.id)
+            ListTile(
+              onTap: () {
+                Get.back();
+                SavePanel.toSavePanel(upMid: upMid, item: chain);
+              },
+              minLeadingWidth: 0,
+              leading: const Icon(Icons.account_tree_outlined, size: 19),
+              title: Text('保存评论链', style: style),
+            ),
+          if (kDebugMode || (ownerMid > 0 && author == ownerMid))
             ListTile(
               onTap: () {
                 Get.back();

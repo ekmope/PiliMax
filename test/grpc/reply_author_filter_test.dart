@@ -62,6 +62,23 @@ void main() {
     },
   );
 
+  test('V2 author identity drives name, level, block and UP checks', () {
+    _resetFilters();
+    final reply = _reply('legacy', 'clean');
+    reply.ensureMemberV2().ensureBasic()
+      ..mid = Int64(9)
+      ..name = 'blocked-name'
+      ..level = Int64(6);
+    expect(ReplyGrpc.needRemoveGrpc(reply), isTrue);
+    ReplyGrpc.keepUpOwnerReply = true;
+    expect(ReplyGrpc.needRemoveGrpc(reply, upMid: Int64(9)), isFalse);
+    reply.memberV2.basic.name = 'clean';
+    ReplyGrpc.replyMinLevel = 5;
+    expect(ReplyGrpc.needRemoveGrpc(reply), isFalse);
+    ReplyGrpc.replyBlockedMids = {9: 'blocked'};
+    expect(ReplyGrpc.needRemoveGrpc(reply, upMid: Int64(9)), isTrue);
+  });
+
   test('empty nicknames do not match an all-matching author pattern', () {
     _resetFilters();
     ReplyGrpc.replyUpNameRegExp = FilterPatternCompiler.compileRules(['.*']);

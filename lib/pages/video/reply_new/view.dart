@@ -23,6 +23,7 @@ import 'package:PiliMax/pages/emote/controller.dart';
 import 'package:PiliMax/pages/emote/view.dart';
 import 'package:PiliMax/pages/video/controller.dart';
 import 'package:PiliMax/pages/video/reply_search_item/view.dart';
+import 'package:PiliMax/utils/reply_author.dart';
 import 'package:PiliMax/utils/duration_utils.dart';
 import 'package:PiliMax/utils/grid.dart';
 import 'package:PiliMax/utils/latex_to_unicode.dart';
@@ -390,7 +391,7 @@ class _ReplyPageState extends CommonRichTextPubPageState<ReplyPage> {
       root: widget.root,
       parent: widget.parent,
       message: widget.replyItem != null && widget.replyItem!.root != 0
-          ? ' 回复 @${widget.replyItem!.member.name} : $message'
+          ? ' 回复 @${widget.replyItem!.authorName} : $message'
           : message,
       atNameToMid: atNameToMid,
       pictures: pictures,
@@ -510,11 +511,11 @@ class _ReplyPageState extends CommonRichTextPubPageState<ReplyPage> {
 
     final replyItem = widget.replyItem;
     if (replyItem != null) {
-      final basic = replyItem.memberV2.basic;
+      final basic = replyItem.authorMember;
       return MentionItem(
         face: basic.face,
         name: basic.name,
-        uid: replyItem.mid.toString(),
+        uid: basic.mid.toString(),
       );
     }
     return null;

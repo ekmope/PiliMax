@@ -5,6 +5,7 @@ import 'package:PiliMax/grpc/grpc_req.dart';
 import 'package:PiliMax/grpc/url.dart';
 import 'package:PiliMax/http/loading_state.dart';
 import 'package:PiliMax/pilimax/utils/filter_pattern_compiler.dart';
+import 'package:PiliMax/utils/reply_author.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/utils/global_data.dart';
 import 'package:PiliMax/pilimax/utils/user_whitelist.dart';
@@ -142,7 +143,7 @@ abstract final class ReplyGrpc {
     ReplyInfo reply, {
     Int64? upMid,
   }) {
-    final mid = reply.mid.toInt();
+    final mid = reply.authorMid.toInt();
     if (GlobalData().blackMids.contains(mid)) return true;
     if (replyBlockedMids.isNotEmpty && replyBlockedMids.containsKey(mid)) {
       return true;
@@ -150,17 +151,17 @@ abstract final class ReplyGrpc {
     if (UserWhitelist.contains(mid)) return false;
     if (antiGoodsReply && needRemoveGoodGrpc(reply)) return true;
     final replyControl = reply.replyControl;
-    if (keepUpOwnerReply && upMid != null && reply.mid == upMid) return false;
+    if (keepUpOwnerReply && upMid != null && reply.authorMid == upMid) return false;
     if (keepUpTopReply && replyControl.isUpTop) return false;
     if (keepUpLikeReply && replyControl.upLike) return false;
     if (keepUpReplyReply && replyControl.upReply) return false;
     return _shouldBlockByAtCount(reply) ||
         _shouldBlockAtOnly(reply) ||
-        (replyMinLevel > 0 && reply.member.level.toInt() < replyMinLevel) ||
+        (replyMinLevel > 0 && reply.authorLevel.toInt() < replyMinLevel) ||
         (enableFilter && replyRegExp.hasMatch(reply.content.message)) ||
         (enableUpNameFilter &&
-            reply.member.name.isNotEmpty &&
-            replyUpNameRegExp.hasMatch(reply.member.name));
+            reply.authorName.isNotEmpty &&
+            replyUpNameRegExp.hasMatch(reply.authorName));
   }
 
   static Future<LoadingState<MainListReply>> mainList({

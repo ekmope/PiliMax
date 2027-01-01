@@ -8,6 +8,7 @@ import 'package:PiliMax/pilimax/services/comment_antifraud/comment_antifraud_res
 import 'package:PiliMax/pilimax/services/comment_antifraud/comment_antifraud_service.dart';
 import 'package:PiliMax/pilimax/services/comment_antifraud/reply_http_comment_antifraud_gateway.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
+import 'package:PiliMax/utils/reply_author.dart';
 import 'package:PiliMax/utils/android/android_helper.dart';
 import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/utils/id_utils.dart';
@@ -106,7 +107,7 @@ abstract final class ReplyUtils {
         root: replyInfo.root.toInt(),
         parent: replyInfo.parent.toInt(),
         ctime: replyInfo.ctime.toInt(),
-        uid: replyInfo.mid.toInt(),
+        uid: replyInfo.authorMid.toInt(),
         message: replyInfo.content.message,
         hasPictures: pictures.isNotEmpty,
       );

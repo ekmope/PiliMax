@@ -3,12 +3,13 @@ import 'package:PiliMax/pilimax/services/playback/parallel_media_proxy.dart';
 import 'package:PiliMax/pilimax/http/system_proxy_config.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_reporter.dart';
 import 'package:PiliMax/plugin/pl_player/utils/vod_saving.dart';
+import 'package:PiliMax/plugin/pl_player/utils/vod_video_restore.dart';
 import 'package:PiliMax/plugin/pl_player/utils/live_progress.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_breadcrumbs.dart';
 
 import 'dart:async'
     show Completer, StreamSubscription, TimeoutException, Timer, unawaited;
-import 'dart:convert' show ascii, utf8;
+import 'dart:convert' show ascii;
 import 'dart:io' show Platform;
 import 'dart:math' show max, min;
 import 'dart:ui' as ui;
@@ -81,7 +82,12 @@ import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
-    show DeviceOrientation, HapticFeedback, KeyDownEvent, LogicalKeyboardKey;
+    show
+        DeviceOrientation,
+        HapticFeedback,
+        KeyDownEvent,
+        LogicalKeyboardKey,
+        PlatformException;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:get/get.dart';
@@ -1098,7 +1104,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     return 'generation=$activeSourceGeneration live=$isLive file=$isFileSource '
         'onlyAudio=${onlyPlayAudio.value} range=${Pref.enableHttpRange} '
         'backgroundMode=${Pref.backgroundAudioMode.name} '
-        'temporaryAudio=${_backgroundAudio?.active} restoring=${_restoreClock != null} '
+        'temporaryAudio=${_backgroundAudio?.active} restoring=${_videoRestore?.active == true} '
         'lifecycle=${WidgetsBinding.instance.lifecycleState} '
         'playing=${s.playing} buffering=${s.buffering} '
         'position=${s.position.inMilliseconds} duration=${s.duration.inMilliseconds} '
@@ -1110,123 +1116,130 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         'texture=${_videoController?.id.value} rect=${_videoController?.rect.value}';
   }
 
-  // 添加一个私有构造函数
   AppLifecycleListener? _audioLifecycle;
   BackgroundAudio? _backgroundAudio;
-  int? _disabledGeneration;
+  Stopwatch? _backgroundTrip;
+  ({int generation, String id})? _disabledVideo;
   final _restoreGrace = false.obs;
-  Timer? _restoreGraceTimer;
-  Stopwatch? _restoreClock;
-  bool _trackConfirmed = false;
+  VodVideoRestore? _videoRestore;
 
   bool get deferRestoreSpinner =>
       _restoreGrace.value && !isSeeking.value && !isPipMode && !_isInInAppPip;
 
-  void _recordRestore(String event) {
-    final clock = _restoreClock;
-    if (clock == null) return;
-    final state = _videoPlayerController?.state;
-    final message =
-        'vod restore $event ms=${clock.elapsedMilliseconds} '
-        'generation=$activeSourceGeneration positionMs=${state?.position.inMilliseconds} '
-        'playing=${state?.playing} buffering=${state?.buffering} '
-        'video=${state?.track.video.id} audio=${state?.track.audio.id}';
-    CrashBreadcrumbs.record(message);
-    PlayerDiagnostics.record(message);
+  void _cancelVideoRestore(String reason) {
+    _videoRestore?.cancel(reason);
+    _videoRestore = null;
   }
 
-  void _beginVideoRestore() {
-    _restoreClock = Stopwatch()..start();
-    _trackConfirmed = false;
-    _restoreGraceTimer?.cancel();
-    _restoreGrace.value = true;
-    // Track selection may complete before the decoder starts buffering.
-    _restoreGraceTimer = Timer(const Duration(milliseconds: 500), () {
-      _restoreGrace.value = false;
-      _recordRestore('grace ended');
-    });
-    _recordRestore('start');
+  void _leaveBackground() {
+    final trip = _backgroundTrip;
+    _backgroundTrip = null;
+    if (trip != null) {
+      PlayerDiagnostics.record(
+        'vod foreground backgroundMs=${trip.elapsedMilliseconds} '
+        'temporaryAudio=${_backgroundAudio?.active} '
+        'disabled=${_disabledVideo != null} generation=$activeSourceGeneration',
+      );
+    }
+    _backgroundAudio?.leave();
   }
 
-  void _finishVideoRestore() {
-    if (_restoreClock == null) return;
-    _restoreGraceTimer?.cancel();
-    _restoreGraceTimer = null;
-    _restoreGrace.value = false;
-    _restoreClock = null;
+  void _beginVideoRestore(Player player, int generation, String previousId) {
+    _cancelVideoRestore('replaced');
+    final revision = sourceRevision.value;
+    bool sameSource() =>
+        identical(player, _videoPlayerController) &&
+        activeSourceGeneration == generation &&
+        sourceRevision.value == revision;
+    _videoRestore =
+        VodVideoRestore(
+          read: player.getProperty,
+          write: (property, value) {
+            if (sameSource()) player.setProperty(property, value);
+          },
+          current: () =>
+              sameSource() &&
+              player.state.playing &&
+              !player.state.completed &&
+              !onlyPlayAudio.value &&
+              !isSeeking.value &&
+              !isPipMode &&
+              !_isInInAppPip &&
+              _disabledVideo == null,
+          buffering: () => player.state.buffering,
+          grace: (defer) => _restoreGrace.value = defer,
+          log: (event) {
+            final s = player.state;
+            final message =
+                'vod restore $event generation=$generation revision=$revision '
+                'positionMs=${s.position.inMilliseconds} bufferMs=${s.buffer.inMilliseconds} '
+                'playing=${s.playing} buffering=${s.buffering} '
+                'video=${s.track.video.id} audio=${s.track.audio.id}';
+            CrashBreadcrumbs.record(message);
+            PlayerDiagnostics.record(message);
+          },
+        )..start(
+          previousId: previousId,
+          independentAudio:
+              player.current.isNotEmpty &&
+              hasIndependentAudio(player.current.last),
+        );
   }
 
-  bool _changingTrack = false;
-  Timer? _verifyVideo;
   void _syncBackgroundTrack() {
     final player = _videoPlayerController;
     final generation = activeSourceGeneration;
     if (!Platform.isAndroid ||
         player == null ||
         generation == null ||
-        _changingTrack ||
         isLive ||
         isFileSource) {
       return;
     }
     if (onlyPlayAudio.value) {
-      _finishVideoRestore();
-      _disabledGeneration = null;
+      _cancelVideoRestore('manual audio');
+      _disabledVideo = null;
       return;
     }
+    final pip = isPipMode || _isInInAppPip;
     final disable =
         _backgroundAudio?.active == true &&
         continuePlayInBackground.value &&
-        !isPipMode &&
-        !_isInInAppPip &&
+        !pip &&
         dataSource.audioSource?.isNotEmpty == true;
-    if (disable) {
-      if (_disabledGeneration == generation &&
-          (_verifyVideo?.isActive ?? false)) {
-        return;
-      }
-      if (player.state.track.video.id == 'no' || !player.state.playing) return;
-    } else if (_disabledGeneration != generation) {
-      return;
-    }
-    _changingTrack = true;
+    final previous = _disabledVideo;
     try {
-      player.setProperty('file-local-options/vid', disable ? 'no' : 'auto');
-      _disabledGeneration = disable ? generation : null;
-      if (!disable && !isPipMode && !_isInInAppPip) {
-        _beginVideoRestore();
-      } else {
-        _finishVideoRestore();
-      }
-      CrashBreadcrumbs.record(
-        'vod temporary audio=$disable generation=$generation',
-      );
-      _verifyVideo?.cancel();
-      _verifyVideo = Timer(const Duration(milliseconds: 900), () {
-        _recordRestore('verify');
-        _finishVideoRestore();
-        if (activeSourceGeneration != generation ||
-            !identical(player, _videoPlayerController) ||
-            onlyPlayAudio.value) {
+      if (disable) {
+        if (previous?.generation == generation) return;
+        // A separate URL does not guarantee that the audio track opened.
+        // Never disable the only playable track.
+        if (!player.state.playing ||
+            player.state.completed ||
+            isSeeking.value) {
           return;
         }
-        if ((player.state.track.video.id == 'no') != disable) {
-          CrashBreadcrumbs.record(
-            'vod track change unconfirmed generation=$generation',
-          );
-          if (!disable) {
-            unawaited(
-              player.setVideoTrack(VideoTrack.auto()).catchError((Object _) {
-                CrashBreadcrumbs.record('vod restore failed');
-              }),
-            );
-          }
+        final vid = player.getProperty('vid');
+        if (!selectedTrack(vid) || !selectedTrack(player.getProperty('aid'))) {
+          return;
         }
-      });
+        _cancelVideoRestore('background');
+        _disabledVideo = (generation: generation, id: vid);
+        player.setProperty('file-local-options/vid', 'no');
+      } else {
+        if (previous == null || previous.generation != generation) return;
+        _disabledVideo = null;
+        if (pip || !player.state.playing || isSeeking.value) {
+          player.setProperty('file-local-options/vid', 'auto');
+        } else {
+          _beginVideoRestore(player, generation, previous.id);
+        }
+      }
+      final message = 'vod temporary audio=$disable generation=$generation';
+      CrashBreadcrumbs.record(message);
+      PlayerDiagnostics.record(message);
     } catch (_) {
-      CrashBreadcrumbs.record('vod track switch failed');
-    } finally {
-      _changingTrack = false;
+      _disabledVideo = previous;
+      PlayerDiagnostics.record('vod track switch failed disable=$disable');
     }
   }
 
@@ -1246,15 +1259,17 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       final audio = _backgroundAudio = BackgroundAudio(_syncBackgroundTrack);
       _audioLifecycle = AppLifecycleListener(
         onPause: () {
+          _cancelVideoRestore('background');
           if (continuePlayInBackground.value &&
               !isPipMode &&
               !_isInInAppPip &&
               !isLive) {
+            _backgroundTrip = Stopwatch()..start();
             audio.enter(Pref.backgroundAudioMode);
           }
         },
-        onShow: audio.leave,
-        onResume: audio.leave,
+        onShow: _leaveBackground,
+        onResume: _leaveBackground,
         onDetach: audio.leave,
       );
     }
@@ -1296,6 +1311,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           final bool isInPip = call.arguments as bool;
           isNativePip.value = isInPip;
           if (isInPip) {
+            _cancelVideoRestore('pip');
             _backgroundAudio?.leave();
           }
           clearHoverPreview(restartControls: !isInPip);
@@ -2147,7 +2163,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     var openingErrors = PlPlayerOpeningErrorAccumulator();
 
     void captureOpeningError(String event) {
-      if (event.contains('No video or audio streams selected')) {
+      if (event.contains('No video or audio streams selected') ||
+          (_pendingAudioFallback != null &&
+              event.startsWith('Can not open external file '))) {
         openingErrors.add(PlPlayerSourceErrorAction.fatalOpen, event);
         return;
       }
@@ -2181,7 +2199,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         final openStopwatch = Stopwatch()..start();
         PlayerDiagnostics.record('open start ${diagnosticSnapshot()}');
         PlayerDiagnostics.record(
-          'source kind=${media.uri.startsWith("edl://") ? "edl" : "direct"} '
+          'source kind=${hasIndependentAudio(media)
+              ? "external-audio"
+              : media.uri.startsWith("edl://")
+              ? "edl"
+              : "direct"} '
           'host=${Uri.tryParse(primarySource)?.host} '
           'separateAudio=${dataSource.audioSource?.isNotEmpty == true}',
         );
@@ -2210,17 +2232,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           await Future<void>.delayed(Duration.zero);
           ensureOpeningSucceeded();
         } catch (_) {
-          final direct =
-              _parallelDirectMedia ??
-              (_cdnFallbackMedia.isEmpty
-                  ? null
-                  : _cdnFallbackMedia.removeAt(0));
+          final direct = _parallelDirectMedia ?? _nextFallbackMedia();
           if (direct == null || !lease.isCurrent(_videoPlayerController)) {
             rethrow;
           }
           final proxy = _parallelProxy;
           _parallelProxy = null;
           _parallelDirectMedia = null;
+          _pendingAudioFallback = null;
           await proxy?.close();
           if (!lease.isCurrent(_videoPlayerController)) return;
           openingErrors = PlPlayerOpeningErrorAccumulator();
@@ -2310,6 +2329,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final proxy = _parallelProxy;
     _parallelProxy = null;
     _parallelDirectMedia = null;
+    _pendingAudioFallback = null;
     await proxy?.close();
     final player = _videoPlayerController;
     _videoPlayerController = null;
@@ -2321,19 +2341,24 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   ParallelMediaProxy? _parallelProxy;
   Media? _parallelDirectMedia;
+  Media? _pendingAudioFallback;
   final _cdnFallbackMedia = <Media>[];
   bool _useCdnFallback = false;
 
+  Media? _nextFallbackMedia() => _cdnFallbackMedia.isEmpty
+      ? _pendingAudioFallback
+      : _cdnFallbackMedia.removeAt(0);
+
   void _handleSourceInvalidated() {
+    _pendingAudioFallback = null;
     _cdnFallbackMedia.clear();
     _useCdnFallback = false;
     final proxy = _parallelProxy;
     _parallelProxy = null;
     _parallelDirectMedia = null;
     unawaited(proxy?.close());
-    _finishVideoRestore();
-    _disabledGeneration = null;
-    _verifyVideo?.cancel();
+    _cancelVideoRestore('source invalidated');
+    _disabledVideo = null;
     _pipTransitionTargetGeneration = null;
     _pipReadyCheckToken = null;
     _pipReadyRequest++;
@@ -2823,14 +2848,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       return extras.isEmpty ? null : extras;
     }
 
-    String mediaUrl(String video, String? audio) {
-      if (audio == null || audio.isEmpty) return video;
-      if (onlyPlayAudio.value) return audio;
-      return 'edl://!no_chapters;'
-          '%${utf8.encode(video).length}%$video;'
-          '!new_stream;!no_chapters;'
-          '%${utf8.encode(audio).length}%$audio';
-    }
+    Media mediaFor(
+      String video,
+      String? audio, {
+      bool independentAudio = false,
+    }) => buildPlaybackMedia(
+      video: video,
+      audio: audio,
+      onlyAudio: onlyPlayAudio.value,
+      start: _playbackResume?.pendingTarget ?? seekTo,
+      extras: mediaExtras(video, audio),
+      independentAudio: independentAudio,
+    );
 
     var primarySource = dataSource.videoSource;
     String video = primarySource;
@@ -2843,13 +2872,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         final fallbackVideo = i < videos.length ? videos[i] : video;
         final fallbackAudio = i < audios.length ? audios[i] : preparedAudio;
         if (fallbackVideo == video && fallbackAudio == preparedAudio) continue;
-        _cdnFallbackMedia.add(
-          Media(
-            mediaUrl(fallbackVideo, fallbackAudio),
-            start: _playbackResume?.pendingTarget ?? seekTo,
-            extras: mediaExtras(fallbackVideo, fallbackAudio),
-          ),
-        );
+        _cdnFallbackMedia.add(mediaFor(fallbackVideo, fallbackAudio));
       }
     }
     if (!isLive && dataSource is NetworkSource && Pref.parallelPlayback) {
@@ -2864,10 +2887,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             : null,
       );
       _parallelProxy = proxy;
-      _parallelDirectMedia = Media(
-        mediaUrl(dataSource.videoSource, dataSource.audioSource),
-        start: _playbackResume?.pendingTarget ?? seekTo,
-        extras: mediaExtras(dataSource.videoSource, dataSource.audioSource),
+      _parallelDirectMedia = mediaFor(
+        dataSource.videoSource,
+        dataSource.audioSource,
       );
       try {
         if (systemProxy.isInvalid) {
@@ -2905,24 +2927,25 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         preparedAudio = dataSource.audioSource;
       }
     }
-    final selectedExtras = mediaExtras(video, preparedAudio);
-    if (preparedAudio case final audio? when (audio.isNotEmpty)) {
-      if (onlyPlayAudio.value) {
-        video = audio;
-        primarySource = dataSource.audioSource!;
-      } else {
-        // EDL length fields are UTF-8 byte counts, not Dart string lengths.
-        video =
-            ('edl://'
-            '!no_chapters;'
-            // '!delay_open,media_type=video;'
-            '%${utf8.encode(video).length}%$video;'
-            '!new_stream;!no_chapters;'
-            // '!delay_open,media_type=audio;'
-            '%${utf8.encode(audio).length}%$audio');
-      }
-    }
     if (!isCurrent()) return null;
+    final media = mediaFor(
+      video,
+      preparedAudio,
+      independentAudio:
+          Platform.isAndroid &&
+          !isLive &&
+          dataSource is NetworkSource &&
+          continuePlayInBackground.value &&
+          Pref.backgroundAudioMode != BackgroundAudioMode.off,
+    );
+    if (onlyPlayAudio.value && preparedAudio?.isNotEmpty == true) {
+      primarySource = dataSource.audioSource!;
+    }
+    // Keep a conventional EDL only until mpv confirms the audio track.
+    // It must not turn a later rebuffer into a full source reload.
+    _pendingAudioFallback = hasIndependentAudio(media)
+        ? _parallelDirectMedia ?? mediaFor(video, preparedAudio)
+        : null;
     if (dataSource case final NetworkSource source) {
       final userAgent = source.userAgent ?? BrowserUa.pc;
       final referer = source.referer ?? HttpString.baseUrl;
@@ -2936,11 +2959,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       // Classify failures against the source that Media opens as primary.
       // Combined EDL keeps video primary; audio-only uses the audio source.
       primarySource: primarySource,
-      media: Media(
-        video,
-        start: _playbackResume?.pendingTarget ?? seekTo,
-        extras: selectedExtras,
-      ),
+      media: media,
     );
   }
 
@@ -3003,6 +3022,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     // coordinator generation. Invalidate the Flutter surface gate before the
     // request enters the serialized queue so the old frame cannot remain
     // visible while an earlier operation is draining.
+    _cancelVideoRestore('refresh');
+    _disabledVideo = null;
     _clearVideoSurfaceBinding();
     sourceRevision.value++;
     return _sourceCoordinator.refresh(
@@ -3013,9 +3034,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         final proxy = _parallelProxy;
         final direct = proxy?.hasFailed == true
             ? _parallelDirectMedia
-            : (!isLive && _useCdnFallback && _cdnFallbackMedia.isNotEmpty
-                  ? _cdnFallbackMedia.removeAt(0)
-                  : null);
+            : (!isLive && _useCdnFallback ? _nextFallbackMedia() : null);
         _useCdnFallback = false;
         final media = isLive
             ? ctr.current.last
@@ -3023,6 +3042,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
                 start: _playbackResume?.pendingTarget ?? ctr.state.position,
               );
         if (direct != null) {
+          _pendingAudioFallback = null;
           _parallelProxy = null;
           _parallelDirectMedia = null;
           await proxy?.close();
@@ -3035,6 +3055,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             await audioSessionHandler?.setActive(true);
           } catch (_) {}
         }
+        PlayerDiagnostics.record(
+          'source reopen generation=${lease.generation} revision=${sourceRevision.value} '
+          'fallback=${direct != null} positionMs=${ctr.state.position.inMilliseconds}',
+        );
         await ctr.open(media, play: false);
         if (!lease.isCurrent(_videoPlayerController, requireActive: true)) {
           return false;
@@ -3172,16 +3196,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     );
     return [
       if (Platform.isAndroid && !isLive)
-        stream.track.listen((track) {
-          if (isCurrent()) {
-            if (_restoreClock != null &&
-                !_trackConfirmed &&
-                track.video.id != 'no') {
-              _trackConfirmed = true;
-              _recordRestore('track selected');
-            }
-            _syncBackgroundTrack();
-          }
+        stream.track.listen((_) {
+          if (isCurrent()) _syncBackgroundTrack();
         }),
 
       /// playing
@@ -3235,6 +3251,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
               }
             }
           } else {
+            _cancelVideoRestore('paused');
             playerStatus.value = .paused;
           }
           _disableAutoEnterPip();
@@ -3257,6 +3274,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       stream.completed.listen((bool completed) {
         if (!isCurrent()) return;
         if (completed) {
+          _cancelVideoRestore('completed');
           playerStatus.value = .completed;
 
           for (final element in _statusListeners) {
@@ -3270,6 +3288,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       /// position
       stream.position.listen((Duration position) {
         if (!isCurrent()) return;
+        if (_pendingAudioFallback != null && position > Duration.zero) {
+          _checkInitialAudio(sourceLease);
+        }
         _maybeMarkPipTransitionReady(sourceLease);
         _markLiveActivity(player, position);
         final posInSeconds = position.inSeconds;
@@ -3306,7 +3327,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }),
       stream.buffering.listen((bool buffering) {
         if (!isCurrent()) return;
-        if (_restoreClock != null) _recordRestore('buffering=$buffering');
+        _videoRestore?.record('buffering=$buffering');
         if (!buffering) {
           _maybeMarkPipTransitionReady(sourceLease);
         }
@@ -3337,6 +3358,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         }
         if (!isLive &&
             _parallelProxy == null &&
+            _pendingAudioFallback == null &&
             _cdnFallbackMedia.isEmpty &&
             event.contains('No video or audio streams selected')) {
           unawaited(_failOpeningRetry(sourceLease));
@@ -3352,6 +3374,38 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     ];
   }
 
+  void _checkInitialAudio(PlPlayerSourceLease<Player> lease) {
+    final player = lease.player;
+    if (!player.state.playing || player.state.completed || isSeeking.value) {
+      return;
+    }
+    switch (initialAudioState(player.getProperty)) {
+      case InitialAudioState.ready:
+        _pendingAudioFallback = null;
+      case InitialAudioState.pending:
+        return;
+      case InitialAudioState.missing:
+        PlayerDiagnostics.record('vod audio missing after first video output');
+        _scheduleSourceFallback(lease);
+    }
+  }
+
+  void _scheduleSourceFallback(PlPlayerSourceLease<Player> lease) {
+    final pending = _pendingAudioFallback;
+    if (pending != null) {
+      _pendingAudioFallback = null;
+      if (_parallelProxy?.hasFailed != true && _cdnFallbackMedia.isEmpty) {
+        _cdnFallbackMedia.add(pending);
+      }
+    }
+    _sourceCoordinator.scheduleRetry(
+      lease,
+      Duration.zero,
+      (lease) => _refreshSourceForRetry(lease, fromOpening: false),
+      onError: _reportSourceOperationError,
+    );
+  }
+
   bool _handleSourceError(
     String event,
     PlPlayerSourceLease<Player> sourceLease,
@@ -3360,20 +3414,26 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     PlPlayerSourceErrorAction? disposition,
     bool fromOpening = false,
   }) {
+    final noStreams = event.contains('No video or audio streams selected');
+    final audioFailed =
+        _pendingAudioFallback != null &&
+        (noStreams || event.startsWith('Can not open external file '));
+    final cdnFailed =
+        _cdnFallbackMedia.isNotEmpty &&
+        (noStreams || PlPlayerSourceErrorPolicy.isSourceOpenRetryError(event));
+    final restore = _videoRestore;
     if (!fromOpening &&
-        (_parallelProxy?.hasFailed == true ||
-            (_cdnFallbackMedia.isNotEmpty &&
-                (event.contains('No video or audio streams selected') ||
-                    PlPlayerSourceErrorPolicy.isSourceOpenRetryError(
-                      event,
-                    ))))) {
-      _useCdnFallback = true;
-      _sourceCoordinator.scheduleRetry(
-        sourceLease,
-        Duration.zero,
-        (lease) => _refreshSourceForRetry(lease, fromOpening: false),
-        onError: _reportSourceOperationError,
-      );
+        cdnFailed &&
+        _parallelProxy?.hasFailed != true &&
+        restore != null &&
+        restore.active &&
+        event.startsWith('tcp: ffurl_read returned ')) {
+      restore.deferReadRetry(() => _scheduleSourceFallback(sourceLease));
+      return true;
+    }
+    if (!fromOpening &&
+        (_parallelProxy?.hasFailed == true || audioFailed || cdnFailed)) {
+      _scheduleSourceFallback(sourceLease);
       return true;
     }
     final resolvedDisposition =
@@ -3548,6 +3608,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     bool userInitiated = true,
   }) async {
     if (_playerCount == 0) return;
+    _cancelVideoRestore('seek');
     if (position < Duration.zero) position = Duration.zero;
     var resume = _playbackResume;
     if (userInitiated &&
@@ -3815,6 +3876,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 暂停播放
   Future<void> pause({bool notify = true, bool isInterrupt = false}) async {
+    _cancelVideoRestore('pause');
     if (isInterrupt) await releaseSpeedLock();
     if (isLive) _cancelLiveMediaRecovery();
     final player = _videoPlayerController;
@@ -3871,6 +3933,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   void onSeekStart(int seekFrom) {
+    _cancelVideoRestore('seek');
     clearHoverPreview();
     seekPosition.value = seekFrom;
     isSeeking.value = true;
@@ -4416,7 +4479,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     try {
       if (status) {
         if (PlatformUtils.isMobile) {
-          hideSystemBar();
+          try {
+            await hideSystemBar();
+          } on PlatformException {
+            // A rejected immersive-mode request must not prevent rotation.
+            PlayerDiagnostics.record('fullscreen system bar change rejected');
+          }
           await changeOrientation(
             isVertical: isVertical,
             orientation: orientation,
@@ -4601,10 +4669,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
     _playerCount = 0;
     _audioLifecycle?.dispose();
-    _finishVideoRestore();
-    _disabledGeneration = null;
+    _cancelVideoRestore('disposed');
+    _disabledVideo = null;
     _backgroundAudio?.leave();
-    _verifyVideo?.cancel();
     unawaited(_toolbarSettingsSubscription?.cancel());
     _toolbarSettingsSubscription = null;
     _pipCaptureRequest++;
@@ -4725,6 +4792,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   Future<void>? applyOnlyPlayAudioTrack() {
+    _cancelVideoRestore('manual track');
+    _disabledVideo = null;
     final player = videoPlayerController;
     if (player == null) return null;
     final hasSelectableVideoTrack = player.state.tracks.video.any(

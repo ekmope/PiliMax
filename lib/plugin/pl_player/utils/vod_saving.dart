@@ -1,5 +1,6 @@
 // Adapted from PiliPlus PR #3746 (38e0944e5).
 import 'dart:async';
+import 'dart:convert' show utf8;
 
 import 'package:PiliMax/models/common/enum_with_label.dart';
 import 'package:PiliMax/pilimax/services/crash/crash_breadcrumbs.dart';
@@ -18,13 +19,82 @@ enum BackgroundAudioMode implements EnumWithLabel {
       raw is int && raw >= 0 && raw < values.length ? values[raw] : off;
 }
 
-bool supportsRange(String url, {required bool enabled, bool live = false}) {
-  if (!enabled || live) return false;
+// loadfile parses a comma-separated option list. mpv's length prefix counts
+// UTF-8 bytes, including any delimiters in a signed URL.
+String _mpvString(String value) => '%${utf8.encode(value).length}%$value';
+
+const _externalAudio = 'audio-files-append';
+bool hasIndependentAudio(Media media) =>
+    media.extras?.containsKey(_externalAudio) == true;
+
+bool selectedTrack(String id) => (int.tryParse(id) ?? 0) > 0;
+
+enum InitialAudioState { pending, ready, missing }
+
+// mpv can report a successful open for a video whose external audio failed.
+// Wait for actual video output before treating a disabled audio track as lost.
+InitialAudioState initialAudioState(String Function(String) read) {
+  final audio = read('aid');
+  if (selectedTrack(audio)) return InitialAudioState.ready;
+  if (audio == 'no' &&
+      selectedTrack(read('vid')) &&
+      read('vo-configured') == 'yes') {
+    return InitialAudioState.missing;
+  }
+  return InitialAudioState.pending;
+}
+
+Media buildPlaybackMedia({
+  required String video,
+  required String? audio,
+  required bool onlyAudio,
+  required Duration? start,
+  required Map<String, String>? extras,
+  bool independentAudio = false,
+}) {
+  if (audio == null || audio.isEmpty || onlyAudio) {
+    return Media(
+      onlyAudio && audio != null && audio.isNotEmpty ? audio : video,
+      start: start,
+      extras: extras,
+    );
+  }
+  // Re-selecting vid on a multi-stream EDL can flush the audio packet
+  // queue as well. A file-local external track keeps the same mpv player
+  // and clock, with a separate demuxer that keeps feeding the audio output.
+  if (independentAudio && _networkUrl(video) && _networkUrl(audio)) {
+    // Keep recently read bytes available to libavformat's seek on vid
+    // re-selection. This does not change Range sizes or the read-ahead time.
+    final budget = int.tryParse(extras?['demuxer-max-bytes'] ?? '');
+    const maxBytes = 4 * 1024 * 1024;
+    final bytes = budget == null || budget > maxBytes ? maxBytes : budget;
+    return Media(
+      video,
+      start: start,
+      extras: {
+        if (bytes > 32768) 'demuxer-lavf-buffersize': bytes.toString(),
+        ...?extras,
+        _externalAudio: _mpvString(audio),
+      },
+    );
+  }
+  return Media(
+    'edl://!no_chapters;${_mpvString(video)};'
+    '!new_stream;!no_chapters;${_mpvString(audio)}',
+    start: start,
+    extras: extras,
+  );
+}
+
+bool _networkUrl(String url) {
   final uri = Uri.tryParse(url);
   return uri != null &&
       (uri.scheme == 'https' || uri.scheme == 'http') &&
       uri.host.isNotEmpty;
 }
+
+bool supportsRange(String url, {required bool enabled, bool live = false}) =>
+    enabled && !live && _networkUrl(url);
 
 const _options =
     'request_size=524288,short_seek_size=524288,multiple_requests=1';

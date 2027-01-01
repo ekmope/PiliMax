@@ -84,7 +84,6 @@ import 'package:PiliMax/utils/android/bindings.g.dart';
 import 'package:PiliMax/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/utils/image_utils.dart';
-import 'package:PiliMax/utils/max_screen_size.dart';
 import 'package:PiliMax/utils/mobile_observer.dart';
 import 'package:PiliMax/utils/num_utils.dart';
 import 'package:PiliMax/utils/page_utils.dart';
@@ -3016,10 +3015,6 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     final size = MediaQuery.sizeOf(context);
     maxWidth = size.width;
     maxHeight = size.height;
-    isWindowMode = MaxScreenSize.isWindowMode(
-      width: maxWidth * videoDetailController.uiScale,
-      height: maxHeight * videoDetailController.uiScale,
-    );
     videoDetailController.plPlayerController.screenRatio = maxHeight / maxWidth;
 
     final minVideoHeight = videoDetailPlayerHeight(size, isVertical: false);
@@ -3044,17 +3039,25 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     _attachInitialRouteAnimation();
   }
 
-  bool removeAppBar(bool isFullScreen) =>
-      videoDetailController.removeSafeArea ||
-      (isWindowMode && isFullScreen && !isPortrait);
+  VideoPageViewport get _viewport => VideoPageViewport(
+    height: maxHeight,
+    padding: padding,
+    removeSafeArea: videoDetailController.removeSafeArea,
+    android: Platform.isAndroid,
+    landscape: !isPortrait,
+    fullscreen: isFullScreen,
+    enteringFullscreen:
+        videoDetailController.plPlayerController.isEnteringFullScreen.value,
+  );
 
   Widget get childWhenDisabled {
     return Obx(() {
-      final isFullScreen = this.isFullScreen;
+      final viewport = _viewport;
+      final isFullScreen = viewport.fullscreen;
       return Scaffold(
         backgroundColor: themeData.scaffoldBackgroundColor,
         resizeToAvoidBottomInset: false,
-        appBar: removeAppBar(isFullScreen)
+        appBar: viewport.hideAppBar
             ? null
             : PreferredSize(
                 preferredSize: const Size.fromHeight(0),
@@ -3095,8 +3098,8 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
             if (!isShowing && _lastPinnedHeight != null) {
               return _lastPinnedHeight!;
             }
-            final pinnedHeight = this.isFullScreen || !isPortrait
-                ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
+            final pinnedHeight = isFullScreen || !isPortrait
+                ? viewport.bodyHeight
                 : (plPlayerController?.playerStatus.isPlaying ?? false)
                 ? videoDetailController.minVideoHeight
                 : kToolbarHeight;
@@ -3106,9 +3109,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
           headerSliverBuilder: (context, innerBoxIsScrolled) {
             return [
               VideoHeader(
-                padding: removeAppBar(isFullScreen)
-                    ? EdgeInsets.zero
-                    : EdgeInsets.only(top: padding.top),
+                padding: EdgeInsets.only(top: viewport.top),
                 ratio: videoDetailController.ratio,
                 isVertical: videoDetailController.isVertical.value,
                 isFullScreen: isFullScreen || !isPortrait,
@@ -3336,25 +3337,26 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
   }
 
   Widget get childWhenDisabledLandscape => Obx(() {
-    final isFullScreen = this.isFullScreen;
+    final viewport = _viewport;
     return Scaffold(
       backgroundColor: themeData.scaffoldBackgroundColor,
       resizeToAvoidBottomInset: false,
-      appBar: removeAppBar(isFullScreen)
+      appBar: viewport.hideAppBar
           ? null
           : AppBar(backgroundColor: Colors.black, toolbarHeight: 0),
       body: Padding(
-        padding: isFullScreen
+        padding: viewport.fullscreen
             ? EdgeInsets.zero
             : padding.copyWith(top: 0, bottom: 0),
-        child: childWhenDisabledLandscapeInner(isFullScreen),
+        child: childWhenDisabledLandscapeInner(viewport),
       ),
     );
   });
 
-  Widget childSplit(double ratio) {
-    final double videoHeight = maxHeight - padding.vertical;
-    final double width = videoHeight * ratio;
+  Widget childSplit(double ratio, VideoPageViewport viewport) {
+    final isFullScreen = viewport.fullscreen;
+    final double videoHeight = viewport.splitHeight;
+    final double width = (maxHeight - padding.vertical) * ratio;
     final videoWidth = isFullScreen ? maxWidth : width;
     final introWidth = maxWidth - width - padding.horizontal;
     return Row(
@@ -3397,12 +3399,14 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
     );
   }
 
-  Widget childWhenDisabledLandscapeInner(bool isFullScreen) {
+  Widget childWhenDisabledLandscapeInner(VideoPageViewport viewport) {
     if (enableVerticalExpand) {
       return Obx(() {
         if (videoDetailController.isVertical.value && !isPortrait) {
-          final double videoHeight = maxHeight - padding.vertical;
-          final double width = videoHeight / Style.aspectRatio16x9;
+          final isFullScreen = viewport.fullscreen;
+          final double videoHeight = viewport.splitHeight;
+          final double width =
+              (maxHeight - padding.vertical) / Style.aspectRatio16x9;
           final videoWidth = isFullScreen ? maxWidth : width;
           final introWidth = (maxWidth - padding.horizontal - width) / 2;
           final introHeight = maxHeight - padding.top;
@@ -3456,20 +3460,20 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
           );
         }
 
-        return _childWhenDisabledLandscapeInner(isFullScreen);
+        return _childWhenDisabledLandscapeInner(viewport);
       });
     }
-    return _childWhenDisabledLandscapeInner(isFullScreen);
+    return _childWhenDisabledLandscapeInner(viewport);
   }
 
-  Widget _childWhenDisabledLandscapeInner(bool isFullScreen) {
+  Widget _childWhenDisabledLandscapeInner(VideoPageViewport viewport) {
     double width =
         clampDouble(maxHeight / maxWidth * 1.08, 0.5, 0.7) * maxWidth;
     if (maxWidth >= 560) {
       width = maxWidth - clampDouble(maxWidth - width, 280, 425);
     }
     if (width / Style.aspectRatio16x9 > maxHeight) {
-      return childSplit(Style.aspectRatio16x9);
+      return childSplit(Style.aspectRatio16x9, viewport);
     }
     final showIntro =
         videoDetailController.isUgc && videoDetailController.showRelatedVideo;
@@ -3491,7 +3495,7 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
       saveShowDragHandle: Pref.saveVideoPaneShowDragHandle,
       onSaveError: () => SmartDialog.showToast('页面比例保存失败，请重试'),
       builder: (width, size, highlightRightPane) => _buildLandscapePanes(
-        isFullScreen: isFullScreen,
+        viewport: viewport,
         width: width,
         size: size,
         showIntro: showIntro,
@@ -3501,17 +3505,16 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
   }
 
   Widget _buildLandscapePanes({
-    required bool isFullScreen,
+    required VideoPageViewport viewport,
     required double width,
     required Size size,
     required bool showIntro,
     required bool showSeason,
   }) {
+    final isFullScreen = viewport.fullscreen;
     final videoWidth = isFullScreen ? maxWidth : width;
     final height = width / Style.aspectRatio16x9;
-    final videoHeight = isFullScreen
-        ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
-        : height;
+    final videoHeight = isFullScreen ? viewport.bodyHeight : height;
     final introHeight = max(0.0, size.height - height);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3596,42 +3599,41 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
   }
 
   Widget get childWhenDisabledAlmostSquare => Obx(() {
-    final isFullScreen = this.isFullScreen;
+    final viewport = _viewport;
     return Scaffold(
       backgroundColor: themeData.scaffoldBackgroundColor,
       resizeToAvoidBottomInset: false,
-      appBar: removeAppBar(isFullScreen)
+      appBar: viewport.hideAppBar
           ? null
           : AppBar(backgroundColor: Colors.black, toolbarHeight: 0),
       body: Padding(
-        padding: isFullScreen
+        padding: viewport.fullscreen
             ? EdgeInsets.zero
             : padding.copyWith(top: 0, bottom: 0),
-        child: childWhenDisabledAlmostSquareInner(isFullScreen),
+        child: childWhenDisabledAlmostSquareInner(viewport),
       ),
     );
   });
 
-  Widget childWhenDisabledAlmostSquareInner(bool isFullScreen) {
+  Widget childWhenDisabledAlmostSquareInner(VideoPageViewport viewport) {
     if (enableVerticalExpand) {
       return Obx(() {
         if (videoDetailController.isVertical.value && !isPortrait) {
-          return childSplit(9 / 16);
+          return childSplit(9 / 16, viewport);
         }
 
-        return _childWhenDisabledAlmostSquareInner(isFullScreen);
+        return _childWhenDisabledAlmostSquareInner(viewport);
       });
     }
 
-    return _childWhenDisabledAlmostSquareInner(isFullScreen);
+    return _childWhenDisabledAlmostSquareInner(viewport);
   }
 
-  Widget _childWhenDisabledAlmostSquareInner(bool isFullScreen) {
+  Widget _childWhenDisabledAlmostSquareInner(VideoPageViewport viewport) {
+    final isFullScreen = viewport.fullscreen;
     final shouldShowSeasonPanel = _shouldShowSeasonPanel;
     final double height = maxHeight / 2.5;
-    final videoHeight = isFullScreen
-        ? maxHeight - (isWindowMode && !isPortrait ? 0 : padding.top)
-        : height;
+    final videoHeight = isFullScreen ? viewport.bodyHeight : height;
     final bottomHeight = maxHeight - height - padding.top;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3928,7 +3930,6 @@ class _VideoDetailPageVState extends PopScopeState<VideoDetailPageV>
   late bool isPortrait;
   late double maxWidth;
   late double maxHeight;
-  bool isWindowMode = false;
   late EdgeInsets padding;
 
   @override

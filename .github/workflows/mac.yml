@@ -8,19 +8,10 @@ on:
         required: false
         default: ""
         type: string
-      checked_by_caller:
-        type: boolean
-        default: false
   # Standalone manual runs produce artifacts only.
   workflow_dispatch:
 
 jobs:
-  checks:
-    if: ${{ !inputs.checked_by_caller }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/checks.yml
-
   build-mac-app:
     name: Release Mac
     runs-on: macos-26

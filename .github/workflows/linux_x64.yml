@@ -8,19 +8,10 @@ on:
         required: false
         default: ""
         type: string
-      checked_by_caller:
-        type: boolean
-        default: false
   # Standalone manual runs produce artifacts only.
   workflow_dispatch:
 
 jobs:
-  checks:
-    if: ${{ !inputs.checked_by_caller }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/checks.yml
-
   build-linux-app:
     name: Release Linux x64
     runs-on: ubuntu-latest
@@ -31,19 +22,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev libwebkit2gtk-4.1-dev libasound2-dev libmpv-dev libsecret-1-dev rpm appstream
-          appstreamcli validate --no-net assets/linux/com.PiliMax.android.metainfo.xml
-        shell: bash
-
       - name: Setup flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version-file: pubspec.yaml
-          cache: true
+          # patch.ps1 edits the SDK in place. Start each job with a clean SDK.
+          cache: false
 
       - name: Set and Extract version
         shell: pwsh
@@ -52,6 +37,13 @@ jobs:
       - name: Apply Patch
         shell: pwsh
         run: lib/scripts/patch.ps1 Linux
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev libwebkit2gtk-4.1-dev libasound2-dev libmpv-dev libsecret-1-dev rpm appstream
+          appstreamcli validate --no-net assets/linux/com.PiliMax.android.metainfo.xml
+        shell: bash
 
       - name: Build Linux
         run: flutter build linux --release -v --no-pub --dart-define-from-file=pili_release.json

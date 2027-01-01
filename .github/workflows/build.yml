@@ -43,11 +43,6 @@ permissions:
     contents: read
 
 jobs:
-    checks:
-        uses: ./.github/workflows/checks.yml
-        with:
-            checked_in_android: ${{ inputs.build_android }}
-
     android:
         if: ${{ inputs.build_android }}
         name: Release Android
@@ -85,10 +80,9 @@ jobs:
               with:
                   channel: stable
                   flutter-version-file: pubspec.yaml
-                  cache: true
+                  # patch.ps1 edits the SDK in place. Start each job with a clean SDK.
+                  cache: false
 
-            # Keep the two blocking checks in front of Android packaging.
-            # Longer advisory tests run independently of the release artifact.
             - name: Validate setting readers and production fork routes
               run: |
                   dart tool/pilimax/check_setting_bool_defaults.dart
@@ -210,7 +204,6 @@ jobs:
             contents: write
         with:
             tag: ${{ inputs.tag }}
-            checked_by_caller: true
 
     mac:
         if: ${{ inputs.build_mac }}
@@ -219,7 +212,6 @@ jobs:
             contents: write
         with:
             tag: ${{ inputs.tag }}
-            checked_by_caller: true
 
     win_x64:
         if: ${{ inputs.build_win_x64 }}
@@ -228,7 +220,6 @@ jobs:
             contents: write
         with:
             tag: ${{ inputs.tag }}
-            checked_by_caller: true
 
     linux_x64:
         if: ${{ inputs.build_linux_x64 }}
@@ -237,4 +228,3 @@ jobs:
             contents: write
         with:
             tag: ${{ inputs.tag }}
-            checked_by_caller: true

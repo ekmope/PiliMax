@@ -29,7 +29,7 @@ fork	lib/common/widgets/flutter/vertical_tabs.dart	lib/pilimax/forks/common/widg
 modified	.gitattributes	-
 modified	.github/workflows/build.yml	-
 modified	.github/workflows/ios.yml	-
-modified	.github/workflows/jnigen.yml	-
+deleted	.github/workflows/jnigen.yml	-
 modified	.github/workflows/linux_x64.yml	-
 modified	.github/workflows/mac.yml	-
 modified	.github/workflows/win_x64.yml	-

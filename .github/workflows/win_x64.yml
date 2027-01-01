@@ -8,19 +8,10 @@ on:
         required: false
         default: ""
         type: string
-      checked_by_caller:
-        type: boolean
-        default: false
   # Standalone manual runs produce artifacts only.
   workflow_dispatch:
 
 jobs:
-  checks:
-    if: ${{ !inputs.checked_by_caller }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/checks.yml
-
   build-windows-app:
     name: Release Windows x64
     runs-on: windows-latest

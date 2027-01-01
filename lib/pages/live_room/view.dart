@@ -31,6 +31,7 @@ import 'package:PiliMax/pages/live_room/widgets/header_control.dart';
 import 'package:PiliMax/pages/live_room/widgets/like_button.dart';
 import 'package:PiliMax/pages/live_room/widgets/live_player_layout.dart';
 import 'package:PiliMax/pages/live_room/widgets/live_room_layout.dart';
+import 'package:PiliMax/pages/live_room/widgets/resume_video_button.dart';
 import 'package:PiliMax/pages/video/widgets/player_focus.dart';
 import 'package:PiliMax/plugin/pl_player/controller.dart';
 import 'package:PiliMax/plugin/pl_player/models/data_status.dart';
@@ -781,26 +782,8 @@ class _LiveRoomPageState extends State<LiveRoomPage>
             return const SizedBox.shrink();
           }
           return Center(
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 14,
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(6)),
-                  side: BorderSide(color: Colors.white, width: 1.2),
-                ),
-              ),
+            child: ResumeLiveVideoButton(
               onPressed: () => _liveRoomController.setOnlyPlayAudio(false),
-              icon: const Icon(Icons.live_tv),
-              label: const Text('播放画面'),
             ),
           );
         }),

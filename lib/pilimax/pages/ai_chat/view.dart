@@ -2,12 +2,14 @@ import 'dart:io';
 
 import 'package:PiliMax/models_new/video/video_detail/page.dart';
 import 'package:PiliMax/pilimax/pages/ai_chat/controller.dart';
+import 'package:PiliMax/pilimax/pages/ai_chat/message_style.dart';
 import 'package:PiliMax/pilimax/pages/ai_chat/models.dart';
 import 'package:PiliMax/pilimax/pages/ai_chat/timestamp_parser.dart';
 import 'package:PiliMax/pages/common/slide/common_slide_page.dart';
 import 'package:PiliMax/pages/video/controller.dart';
 import 'package:PiliMax/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliMax/pilimax/services/ai_chat/ai_chat_service.dart';
+import 'package:PiliMax/utils/extension/theme_ext.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:PiliMax/pilimax/forks/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliMax/common/widgets/flutter/text_field/controller.dart';
@@ -391,7 +393,7 @@ class _AiChatPageState extends State<AiChatPage>
                 Text(
                   'AI 视频助手',
                   style: (_isCompact ? theme.textTheme.titleSmall : theme.textTheme.titleMedium)?.copyWith(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: theme.bold,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1133,137 +1135,9 @@ class _AiChatPageState extends State<AiChatPage>
                               onTap: _seekToTimestamp,
                             ),
                           },
-                      styleSheet: MarkdownStyleSheet(
-                        p: TextStyle(
-                          inherit: false,
-                          fontSize: 15,
-                          height: 1.6,
-                          color: colorScheme.onSurfaceVariant,
+                          styleSheet: aiMessageStyle(theme),
                         ),
-                        h1: TextStyle(
-                          inherit: false,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
-                          height: 1.5,
-                        ),
-                        h2: TextStyle(
-                          inherit: false,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
-                          height: 1.5,
-                        ),
-                        h3: TextStyle(
-                          inherit: false,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
-                          height: 1.4,
-                        ),
-                        h4: TextStyle(
-                          inherit: false,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
-                          height: 1.4,
-                        ),
-                        h5: TextStyle(
-                          inherit: false,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
-                          height: 1.4,
-                        ),
-                        h6: TextStyle(
-                          inherit: false,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
-                          height: 1.4,
-                        ),
-                        a: TextStyle(
-                          color: colorScheme.primary,
-                          inherit: false,
-                        ),
-                        blockquote: TextStyle(
-                          inherit: false,
-                          fontSize: 15,
-                          height: 1.6,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        blockquoteDecoration: BoxDecoration(
-                          border: Border(
-                            left: BorderSide(
-                              color: colorScheme.primary,
-                              width: 3,
-                            ),
-                          ),
-                        ),
-                        blockquotePadding: const EdgeInsets.only(left: 12),
-                        code: TextStyle(
-                          inherit: false,
-                          fontSize: 13,
-                          color: colorScheme.primary,
-                          backgroundColor: colorScheme.surfaceContainerHigh,
-                        ),
-                        codeblockDecoration: BoxDecoration(
-                          color: colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        codeblockPadding: const EdgeInsets.all(12),
-                        listBullet: TextStyle(
-                          inherit: false,
-                          fontSize: 14,
-                          color: colorScheme.primary,
-                        ),
-                        listIndent: 24,
-                        blockSpacing: 8,
-                        tableHead: TextStyle(
-                          inherit: false,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSurface,
-                        ),
-                        tableBody: TextStyle(
-                          inherit: false,
-                          fontSize: 14,
-                          height: 1.5,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        tableHeadAlign: TextAlign.center,
-                        tableBorder: TableBorder.all(
-                          color: colorScheme.outlineVariant,
-                        ),
-                        tableCellsPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        tableHeadCellsPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        tableHeadCellsDecoration: BoxDecoration(
-                          color: colorScheme.surfaceContainerHigh,
-                        ),
-                        tableCellsDecoration: const BoxDecoration(),
-                        tablePadding: const EdgeInsets.only(bottom: 4),
-                        checkbox: TextStyle(
-                          inherit: false,
-                          fontSize: 14,
-                          color: colorScheme.primary,
-                        ),
-                        horizontalRuleDecoration: BoxDecoration(
-                          border: Border(
-                            top: BorderSide(
-                              color: colorScheme.outlineVariant,
-                              width: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
+                      );
                     },
                   )
                 // 流已开始但尚无思考、也无正文时保留原有等待占位
@@ -1625,7 +1499,7 @@ class _PartPickerSheetState extends State<_PartPickerSheet> {
                         Text(
                           '选择要载入上下文的分P',
                           style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                            fontWeight: theme.bold,
                           ),
                         ),
                         const SizedBox(height: 2),

@@ -231,6 +231,7 @@ abstract final class Pref {
         SettingBoxKey.showVipDanmaku: () => showVipDanmaku,
         SettingBoxKey.showImageViewProgress: () => showImageViewProgress,
         SettingBoxKey.showWindowTitleBar: () => showWindowTitleBar,
+        SettingBoxKey.showRefreshFAB: () => showRefreshFAB,
         SettingBoxKey.silentDownImg: () => silentDownImg,
         SettingBoxKey.slideDismissReplyPage: () => slideDismissReplyPage,
         SettingBoxKey.swapReplyLikeDislike: () => swapReplyLikeDislike,
@@ -759,6 +760,9 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.appRcmd, defaultValue: true);
 
   /// 推荐流模式，首次读取时从旧 key appRcmd 迁移
+  static bool get showRefreshFAB =>
+      _setting.get(SettingBoxKey.showRefreshFAB, defaultValue: true);
+
   static RcmdMode get rcmdMode {
     final index = _setting.get(SettingBoxKey.rcmdMode);
     if (index != null) {

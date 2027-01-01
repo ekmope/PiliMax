@@ -10,6 +10,9 @@ import 'package:PiliMax/pages/rcmd/controller.dart';
 import 'package:PiliMax/pages/rcmd/batch_load_button.dart';
 import 'package:PiliMax/pages/home/home_preview_scope.dart';
 import 'package:PiliMax/utils/grid.dart';
+import 'package:PiliMax/pilimax/forks/utils/storage.dart';
+import 'package:PiliMax/utils/storage_key.dart';
+import 'package:PiliMax/utils/platform_utils.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
@@ -32,12 +35,13 @@ class _RcmdPageState extends State<RcmdPage>
   Widget build(BuildContext context) {
     super.build(context);
     final colorScheme = ColorScheme.of(context);
-    return Container(
+    final preview = HomePreviewScope.of(context);
+    final child = Container(
       clipBehavior: .hardEdge,
       margin: const .symmetric(horizontal: Style.safeSpace),
       decoration: const BoxDecoration(borderRadius: Style.mdRadius),
       child: refreshIndicator(
-        key: HomePreviewScope.of(context) ? null : controller.refreshKey,
+        key: preview ? null : controller.refreshKey,
         onRefresh: controller.onRefresh,
         child: CustomScrollView(
           controller: controller.scrollController,
@@ -71,6 +75,30 @@ class _RcmdPageState extends State<RcmdPage>
         ),
       ),
     );
+    if (!PlatformUtils.isDesktop || preview) return child;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        Positioned(
+          right: 16,
+          bottom: MediaQuery.paddingOf(context).bottom + 88,
+          child: StreamBuilder(
+            stream: GStorage.setting.watch(key: SettingBoxKey.showRefreshFAB),
+            builder: (context, _) => Pref.showRefreshFAB
+                ? FloatingActionButton(
+                    heroTag: null,
+                    tooltip: '刷新',
+                    onPressed: controller.toTopAndRefresh,
+                    backgroundColor: colorScheme.secondaryContainer,
+                    foregroundColor: colorScheme.onSecondaryContainer,
+                    child: const Icon(Icons.refresh),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+      ],
+    );
   }
 
   late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
@@ -99,9 +127,7 @@ class _RcmdPageState extends State<RcmdPage>
                   if (lastRefreshAt != null) {
                     if (lastRefreshAt == index) {
                       return GestureDetector(
-                        onTap: () => controller
-                          ..animateToTop()
-                          ..showRefresh(),
+                        onTap: controller.toTopAndRefresh,
                         child: Card(
                           child: Container(
                             alignment: Alignment.center,

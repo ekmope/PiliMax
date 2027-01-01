@@ -2,6 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:PiliMax/http/loading_state.dart';
+import 'package:PiliMax/http/video.dart';
+import 'package:PiliMax/pages/rcmd/view.dart';
+import 'package:PiliMax/pages/home/home_preview_scope.dart';
+import 'package:PiliMax/utils/storage_pref.dart';
+import 'package:PiliMax/utils/platform_utils.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:get/get.dart';
 import 'package:PiliMax/models/model_rec_video_item.dart';
 import 'package:PiliMax/models/common/account_type.dart';
 import 'package:PiliMax/pages/rcmd/controller.dart';
@@ -280,4 +287,193 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(ids(controller), [2, 20]);
   });
+
+  test(
+    'old source indexes remain stable and PC uses a distinct request',
+    () async {
+      expect(RcmdMode.values.map((e) => e.name), [
+        'app',
+        'web',
+        'merged',
+        'desktop',
+      ]);
+      for (final mode in RcmdMode.values) {
+        await GStorage.setting.put(SettingBoxKey.rcmdMode, mode.index);
+        expect(Pref.rcmdMode, mode);
+      }
+      final web = VideoHttp.recommendationParameters(ps: 20, freshIdx: 2);
+      final pc = VideoHttp.recommendationParameters(
+        ps: 30,
+        freshIdx: 0,
+        desktop: true,
+      );
+      expect(web, {
+        'version': 1,
+        'feed_version': 'V8',
+        'homepage_ver': 1,
+        'ps': 20,
+        'fresh_idx': 2,
+        'brush': 2,
+        'fresh_type': 4,
+      });
+      expect(pc, {
+        'plat': 1,
+        'feed_version': 'V1',
+        'ps': 30,
+        'fresh_idx': 0,
+        'fresh_type': 0,
+        'x_num': 3,
+        'y_num': 4,
+        'pc_wx_install': 0,
+        'pc_wx_gm_install': 0,
+      });
+      expect(
+        VideoHttp.recommendationParameters(
+          ps: 30,
+          freshIdx: 1,
+          desktop: true,
+        )['fresh_type'],
+        4,
+      );
+      expect(RcmdMode.desktop.includesApp, false);
+    },
+  );
+  test(
+    'PC retries the same page after failure and deduplicates pages',
+    () async {
+      await GStorage.setting.putAll({
+        SettingBoxKey.rcmdMode: RcmdMode.desktop.index,
+        SettingBoxKey.rcmdLoadLimit: 0,
+      });
+      final calls = <(int, int)>[];
+      final controller = RcmdController(
+        request: (_, _) => fail('wrong source'),
+        pcRequest: (index, size) async {
+          calls.add((index, size));
+          if (calls.length == 1) return const Error('retry');
+          return Success([
+            _Item(index + 1),
+            _Item(index + 1),
+            _Item(index + 2),
+          ]);
+        },
+      );
+      addTearDown(controller.onClose);
+      await controller.queryData();
+      expect(controller.loadingState.value, isA<Error>());
+      await controller.onRefresh();
+      expect(ids(controller), [1, 2]);
+      await controller.onLoadMore();
+      expect(ids(controller), [1, 2, 3]);
+      expect(calls, [(0, 30), (0, 30), (1, 30)]);
+    },
+  );
+  test('old PC results cannot land in Web after a mode switch', () async {
+    final pc = Completer<LoadingState<List<BaseRcmdVideoItemModel>>>();
+    await GStorage.setting.put(SettingBoxKey.rcmdMode, RcmdMode.desktop.index);
+    final c = RcmdController(
+      pcRequest: (_, _) => pc.future,
+      request: (app, index) async {
+        expect(app, false);
+        expect(index, 0);
+        return Success([_Item(42)]);
+      },
+    );
+    addTearDown(c.onClose);
+    final old = c.queryData();
+    await GStorage.setting.put(SettingBoxKey.rcmdMode, RcmdMode.web.index);
+    await c.queryData();
+    pc.complete(Success([_Item(77)]));
+    await old;
+    expect(ids(c), [42]);
+  });
+  testWidgets(
+    'desktop refresh works on empty and error pages, coalesces taps, respects previews and live settings',
+    (tester) async {
+      if (!PlatformUtils.isDesktop) return;
+      Get.testMode = true;
+      addTearDown(Get.reset);
+      await tester.runAsync(
+        () => GStorage.setting.put(SettingBoxKey.rcmdMode, RcmdMode.app.index),
+      );
+      var count = 0;
+      final next = Completer<LoadingState<List<BaseRcmdVideoItemModel>>>();
+      final c = Get.put(
+        RcmdController(
+          request: (_, _) async {
+            count++;
+            if (count == 1) return const Error('failed');
+            if (count == 2) return next.future;
+            return const Success([]);
+          },
+        ),
+      );
+      Future<void> show(bool preview) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomePreviewScope(enabled: preview, child: const RcmdPage()),
+          ),
+        ),
+      );
+      await show(false);
+      await tester.pumpAndSettle();
+      final fab = find.byTooltip('刷新');
+      expect(fab, findsOneWidget);
+      expect(count, 1);
+      await tester.tap(fab);
+      await tester.tap(fab);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(count, 2);
+      next.complete(const Success([]));
+      await tester.pumpAndSettle();
+      expect(c.loadingState.value.data, isEmpty);
+      await tester.tap(fab);
+      await tester.pumpAndSettle();
+      expect(count, 3);
+      for (final visible in [false, true]) {
+        await tester.runAsync(
+          () => GStorage.setting.put(SettingBoxKey.showRefreshFAB, visible),
+        );
+        await tester.pumpAndSettle();
+        expect(fab, visible ? findsOneWidget : findsNothing);
+      }
+      await show(true);
+      await tester.pumpAndSettle();
+      expect(fab, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a desktop refresh jumps to the top and joins duplicate taps before the request completes',
+    (tester) async {
+      await tester.runAsync(
+        () => GStorage.setting.put(SettingBoxKey.rcmdMode, RcmdMode.app.index),
+      );
+      var count = 0;
+      final next = Completer<LoadingState<List<BaseRcmdVideoItemModel>>>();
+      final c = RcmdController(
+        request: (_, _) {
+          count++;
+          return next.future;
+        },
+      );
+      addTearDown(c.onClose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ListView(
+            controller: c.scrollController,
+            children: const [SizedBox(height: 2500)],
+          ),
+        ),
+      );
+      c.scrollController.jumpTo(600);
+      final started = c.toTopAndRefresh();
+      await c.toTopAndRefresh();
+      expect(c.scrollController.offset, 0);
+      expect(count, 1);
+      next.complete(const Success([]));
+      await started;
+    },
+  );
 }

@@ -85,6 +85,7 @@ abstract final class SettingBoxKey {
       backgroundAudioMode = 'backgroundAudioMode',
       appRcmd = 'appRcmd',
       rcmdMode = 'rcmdMode',
+      showRefreshFAB = 'showRefreshFAB',
       rcmdLoadLimit = 'rcmdLoadLimit',
       enableSaveLastData = 'enableSaveLastData',
       minDurationForRcmd = 'minDurationForRcmd',

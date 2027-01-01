@@ -27,7 +27,8 @@ List<SettingsModel> get recommendSettings => [
     title: '单次加载视频上限',
     settingKey: SettingBoxKey.rcmdLoadLimit,
     leading: const Icon(Icons.view_list_outlined),
-    getSubtitle: () => '分批展示已获取的推荐视频，当前设为「${Pref.rcmdLoadLimit == 0 ? "不限制" : "${Pref.rcmdLoadLimit} 条"}」',
+    getSubtitle: () =>
+        '分批展示已获取的推荐视频，当前设为「${Pref.rcmdLoadLimit == 0 ? "不限制" : "${Pref.rcmdLoadLimit} 条"}」',
     onTap: _showRcmdLoadLimitDialog,
   ),
   SwitchModel(
@@ -138,7 +139,7 @@ List<SettingsModel> get recommendSettings => [
   NormalModel(
     title: '屏蔽无权查看视频',
     leading: const Icon(Icons.block_outlined),
-    getSubtitle: () => Pref.rcmdMode != RcmdMode.web
+    getSubtitle: () => Pref.rcmdMode.includesApp
         ? '仅对首页 app 端推荐生效，屏蔽无权查看的视频(如充电专属视频)'
         : '仅对首页 app 端推荐生效，请先切换为App端推荐或合并模式',
     getTrailing: (_) => StreamBuilder<BoxEvent>(
@@ -149,7 +150,7 @@ List<SettingsModel> get recommendSettings => [
       ),
       builder: (_, _) => Switch(
         value: Pref.removeBlockedRcmd,
-        onChanged: Pref.rcmdMode != RcmdMode.web
+        onChanged: Pref.rcmdMode.includesApp
             ? (value) {
                 GStorage.setting.put(SettingBoxKey.removeBlockedRcmd, value);
               }
@@ -157,7 +158,7 @@ List<SettingsModel> get recommendSettings => [
       ),
     ),
     onTap: (context, setState) {
-      if (Pref.rcmdMode == RcmdMode.web) {
+      if (!Pref.rcmdMode.includesApp) {
         return;
       }
       GStorage.setting.put(
@@ -239,8 +240,7 @@ Future<void> _showRcmdLoadLimitDialog(
       title: '单次加载视频上限',
       value: current,
       values: [
-        for (final value in values)
-          (value, value == 0 ? '不限制' : '$value 条'),
+        for (final value in values) (value, value == 0 ? '不限制' : '$value 条'),
         (-1, '自定义'),
       ],
     ),
@@ -302,6 +302,7 @@ Future<void> _showRcmdModeDialog(
           RcmdMode.app => '使用 App 端推荐接口获取首页内容。',
           RcmdMode.web => '使用公开的 Web 端推荐接口获取首页内容。',
           RcmdMode.merged => '合并 App 与 Web 推荐结果，增加首页内容来源。',
+          RcmdMode.desktop => '使用 PC 客户端推荐参数，每次请求 30 条。',
         },
       ),
     ),

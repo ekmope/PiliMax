@@ -103,13 +103,27 @@ abstract final class VideoHttp {
   }
 
   // 棣栭〉鎺ㄨ崘瑙嗛
-  static Future<LoadingState<List<RcmdVideoItemModel>>> rcmdVideoList({
+  static Map<String, Object> recommendationParameters({
     required int ps,
     required int freshIdx,
-  }) async {
-    final res = await Request().get(
-      Api.recommendListWeb,
-      queryParameters: await WbiSign.makSign({
+    bool desktop = false,
+  }) {
+    final Map<String, Object> params;
+    if (desktop) {
+      params = <String, Object>{
+        'plat': 1,
+        'feed_version': 'V1',
+        'ps': ps,
+        'fresh_idx': freshIdx,
+        // 0 初次进入、3 下拉刷新、4 加载更多
+        'fresh_type': freshIdx == 0 ? 0 : 4,
+        'x_num': 3,
+        'y_num': 4,
+        'pc_wx_install': 0,
+        'pc_wx_gm_install': 0,
+      };
+    } else {
+      params = <String, Object>{
         'version': 1,
         'feed_version': 'V8',
         'homepage_ver': 1,
@@ -117,7 +131,23 @@ abstract final class VideoHttp {
         'fresh_idx': freshIdx,
         'brush': freshIdx,
         'fresh_type': 4,
-      }),
+      };
+    }
+    return params;
+  }
+
+  static Future<LoadingState<List<RcmdVideoItemModel>>> rcmdVideoList({
+    required int ps,
+    required int freshIdx,
+    bool desktop = false,
+  }) async {
+    final account = Accounts.get(AccountType.recommend);
+    final res = await Request().get(
+      Api.recommendListWeb,
+      queryParameters: await WbiSign.makSign(
+        recommendationParameters(ps: ps, freshIdx: freshIdx, desktop: desktop),
+      ),
+      options: Options(extra: {'account': account}),
     );
     if (res.data['code'] == 0) {
       List<RcmdVideoItemModel> list = <RcmdVideoItemModel>[];

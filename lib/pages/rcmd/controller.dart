@@ -10,6 +10,7 @@ import 'package:PiliMax/pages/rcmd/source_loader.dart';
 import 'package:PiliMax/pilimax/forks/utils/accounts.dart';
 import 'package:PiliMax/services/logger.dart';
 import 'package:PiliMax/utils/storage_pref.dart';
+import 'package:PiliMax/utils/extension/scroll_controller_ext.dart';
 import 'package:collection/collection.dart';
 
 typedef RecommendationRequest =
@@ -24,11 +25,34 @@ class RcmdController
           List<BaseRcmdVideoItemModel>,
           BaseRcmdVideoItemModel
         > {
-  RcmdController({this.request, DateTime Function()? clock})
+  RcmdController({this.request, this.pcRequest, DateTime Function()? clock})
     : _clock = clock ?? DateTime.now,
       _mergedSources = RecommendationSourceLoader(clock: clock);
 
   final RecommendationRequest? request;
+  final Future<LoadingState<List<BaseRcmdVideoItemModel>>> Function(
+    int index,
+    int pageSize,
+  )?
+  pcRequest;
+  int _pcPage = 0;
+  final _pcSeen = <String>{};
+  bool _refreshingFromButton = false;
+
+  Future<void> toTopAndRefresh() async {
+    if (isClosed || _refreshingFromButton) return;
+    _refreshingFromButton = true;
+    try {
+      scrollController.jumpToTop();
+      await showRefresh();
+    } finally {
+      _refreshingFromButton = false;
+    }
+  }
+
+  static String? _identity(BaseRcmdVideoItemModel item) =>
+      item.aid != null ? 'av${item.aid}' : item.bvid;
+
   final DateTime Function() _clock;
   DateTime? _responseFetchedAt;
   late bool enableSaveLastData = Pref.enableSaveLastData;
@@ -112,6 +136,33 @@ class RcmdController
     final Map<RecommendationSource, LoadingState<List<BaseRcmdVideoItemModel>>>
     results;
     DateTime? fetchedAt;
+    if (mode == RcmdMode.desktop) {
+      const size = 30;
+      final index = _pcPage;
+      try {
+        final response =
+            await (pcRequest?.call(index, size) ??
+                VideoHttp.rcmdVideoList(
+                  freshIdx: index,
+                  ps: size,
+                  desktop: true,
+                ));
+        if (isClosed || !_batches.isCurrent(epoch)) return const Success([]);
+        if (response case Success(:final response)) {
+          _pcPage++;
+          _responseFetchedAt = _clock();
+          return Success(
+            response.where((item) {
+              final key = _identity(item);
+              return key == null || _pcSeen.add(key);
+            }).toList(),
+          );
+        }
+        return response;
+      } catch (error) {
+        return Error(error.toString());
+      }
+    }
     if (mode == RcmdMode.merged) {
       Future<RecommendationSourceBatch<BaseRcmdVideoItemModel>> loadSources() =>
           _mergedSources.load(
@@ -180,7 +231,7 @@ class RcmdController
       for (final list in lists) {
         if (index >= list.length) continue;
         final item = list[index];
-        final key = item.aid != null ? 'av${item.aid}' : item.bvid;
+        final key = _identity(item);
         if (key == null || _mergedSeen.add(key)) merged.add(item);
       }
     }
@@ -209,7 +260,8 @@ class RcmdController
     _mergedSources.invalidate();
     _mergedRound = null;
     _mergedSeen.clear();
-    _webPage = _appPage = page = 0;
+    _pcSeen.clear();
+    _pcPage = _webPage = _appPage = page = 0;
     _loadingFuture = null;
     isLoading = false;
     // Never preserve content fetched under another account or filter policy.
@@ -246,7 +298,8 @@ class RcmdController
       _batches.discardExpired(_clock());
       final usePending = _batches.hasPending;
       if (isRefresh && !usePending) {
-        _webPage = _appPage = 0;
+        _pcSeen.clear();
+        _pcPage = _webPage = _appPage = 0;
         _mergedSources.invalidate();
         _mergedRound = null;
         _mergedSeen.clear();
@@ -271,10 +324,21 @@ class RcmdController
           if (enableSaveLastData && !_replaceOnNextBatch) {
             if (loadingState.value case Success(:final response)) {
               if (response != null && response.isNotEmpty) {
-                nextRefreshAt = savedRcmdTip ? items.length : null;
-                items.addAll(
-                  response.length > 200 ? response.take(50) : response,
-                );
+                Iterable<BaseRcmdVideoItemModel> saved = response.length > 200
+                    ? response.take(50)
+                    : response;
+                if (rcmdMode == RcmdMode.desktop) {
+                  final seen = items.map(_identity).whereType<String>().toSet();
+                  saved = saved.where((item) {
+                    final key = _identity(item);
+                    return key == null || seen.add(key);
+                  });
+                }
+                final boundary = items.length;
+                items.addAll(saved);
+                if (savedRcmdTip && items.length > boundary) {
+                  nextRefreshAt = boundary;
+                }
               }
             }
           }
@@ -282,6 +346,13 @@ class RcmdController
           lastRefreshAt = nextRefreshAt;
           loadingState.value = Success(items);
         } else if (loadingState.value case Success(:final response)) {
+          if (rcmdMode == RcmdMode.desktop && response != null) {
+            final seen = response.map(_identity).whereType<String>().toSet();
+            items.removeWhere((item) {
+              final key = _identity(item);
+              return key != null && !seen.add(key);
+            });
+          }
           response?.addAll(items);
           loadingState.refresh();
         }

@@ -569,6 +569,7 @@ class _DownloadPageState extends State<DownloadPage>
                   final entry = _controller.allVideos[index];
                   return DetailItem(
                     entry: entry,
+                    audioEntries: _controller.allVideos,
                     progress: _progress,
                     downloadService: _downloadService,
                     showTitle: true,

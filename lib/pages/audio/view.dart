@@ -19,6 +19,7 @@ import 'package:PiliMax/grpc/bilibili/app/listener/v1.pb.dart';
 import 'package:PiliMax/models/common/image_preview_type.dart';
 import 'package:PiliMax/models/common/image_type.dart';
 import 'package:PiliMax/pilimax/pages/audio/audio_page_route.dart';
+import 'package:PiliMax/pilimax/pages/audio/offline_audio_queue.dart';
 import 'package:PiliMax/pages/audio/controller.dart';
 import 'package:PiliMax/pages/audio/audio_layout.dart';
 import 'package:PiliMax/pages/audio/volume_button.dart';
@@ -58,6 +59,14 @@ class AudioPage extends StatefulWidget {
   @override
   State<AudioPage> createState() => _AudioPageState();
 
+  static Future<void>? toOfflineAudio(OfflineAudioQueue queue) => toAudioPage(
+    oid: queue.initial.avid,
+    subId: [queue.initial.cid],
+    itemType: 0,
+    from: PlaylistSource.MEDIA_LIST,
+    offline: queue,
+  );
+
   static Future<void>? toAudioPage({
     int? id,
     required int oid,
@@ -69,6 +78,7 @@ class AudioPage extends StatefulWidget {
     String? audioUrl,
     int? extraId,
     List<Map<String, int>>? playlistProgress,
+    OfflineAudioQueue? offline,
   }) {
     if (_routeNavigationActive) {
       return null;
@@ -85,6 +95,7 @@ class AudioPage extends StatefulWidget {
       'audioUrl': ?audioUrl,
       'extraId': ?extraId,
       'playlistProgress': ?playlistProgress,
+      'offline': ?offline,
     };
 
     _routeNavigationActive = true;
@@ -203,24 +214,26 @@ class _AudioPageState extends State<AudioPage> {
                   }
                   return const SizedBox.shrink();
                 }),
-              Builder(
-                builder: (context) {
-                  return StaticPopupMenuButton<ListOrder>(
-                    tooltip: '排序',
-                    icon: const Icon(Icons.sort, size: 22),
-                    initialValue: _controller.order,
-                    onSelected: (value) {
-                      _controller.onChangeOrder(value);
-                      (context as Element).markNeedsBuild();
-                    },
-                    itemBuilder: (context) => ListOrder.values
-                        .map(
-                          (e) => PopupMenuItem(value: e, child: Text(e.title)),
-                        )
-                        .toList(),
-                  );
-                },
-              ),
+              if (!_controller.isOffline)
+                Builder(
+                  builder: (context) {
+                    return StaticPopupMenuButton<ListOrder>(
+                      tooltip: '排序',
+                      icon: const Icon(Icons.sort, size: 22),
+                      initialValue: _controller.order,
+                      onSelected: (value) {
+                        _controller.onChangeOrder(value);
+                        (context as Element).markNeedsBuild();
+                      },
+                      itemBuilder: (context) => ListOrder.values
+                          .map(
+                            (e) =>
+                                PopupMenuItem(value: e, child: Text(e.title)),
+                          )
+                          .toList(),
+                    );
+                  },
+                ),
               IconButton(
                 tooltip: '定时关闭',
                 onPressed: () => shutdownTimerService
@@ -258,6 +271,19 @@ class _AudioPageState extends State<AudioPage> {
                   Obx(() {
                     final audioItem = _controller.audioItem.value;
                     if (audioItem != null) {
+                      if (_controller.offlineEntry case final entry?) {
+                        if (entry.audioOnly) return const SizedBox.shrink();
+                        return Center(
+                          child: TextButton.icon(
+                            icon: const Icon(Icons.ondemand_video_outlined),
+                            label: const Text('播放缓存视频'),
+                            onPressed: () {
+                              _controller.offlineQueue!.openVideoOnExit = entry;
+                              _exitAudioPage();
+                            },
+                          ),
+                        );
+                      }
                       return _buildActions(audioItem);
                     }
                     return const SizedBox.shrink();
@@ -284,7 +310,11 @@ class _AudioPageState extends State<AudioPage> {
       _allowPop = true;
     });
 
-    unawaited(_preparePlaybackForExit());
+    if (_controller.isOffline) {
+      await _preparePlaybackForExit();
+    } else {
+      unawaited(_preparePlaybackForExit());
+    }
     await WidgetsBinding.instance.endOfFrame;
     if (mounted) {
       Navigator.of(context).pop();
@@ -977,6 +1007,38 @@ class _AudioPageState extends State<AudioPage> {
     return Obx(() {
       final audioItem = _controller.audioItem.value;
       if (audioItem != null) {
+        if (_controller.offlineEntry case final entry?) {
+          final file = OfflineAudioQueue.cover(entry);
+          return ListView(
+            shrinkWrap: true,
+            children: [
+              Center(
+                child: file == null
+                    ? const Icon(Icons.headphones, size: 96)
+                    : Image.file(
+                        file,
+                        width: 170,
+                        height: 170,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.headphones, size: 96),
+                      ),
+              ),
+              const SizedBox(height: 12),
+              SelectionText(
+                entry.showTitle,
+                style: const TextStyle(height: 1.7, fontSize: 16),
+              ),
+              if (entry.ownerName?.isNotEmpty == true)
+                Text(
+                  entry.ownerName!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              const Text('本地缓存'),
+            ],
+          );
+        }
         final cover = audioItem.arc.cover.http2https;
         return Column(
           children: [

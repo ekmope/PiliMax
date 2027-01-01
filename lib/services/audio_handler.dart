@@ -205,12 +205,12 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> skipToNext() async {
-    final playOwner = PlPlayerController.playOwner;
-    if (playOwner != null && playOwner.type == null) return;
     if (onSkipToNext != null) {
       await onSkipToNext?.call();
       return;
     }
+    final playOwner = PlPlayerController.playOwner;
+    if (playOwner != null && playOwner.type == null) return;
     if (currentHeroTag == null) return;
     // 优先匹配 AudioController（听视频模式）
     try {
@@ -234,12 +234,12 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> skipToPrevious() async {
-    final playOwner = PlPlayerController.playOwner;
-    if (playOwner != null && playOwner.type == null) return;
     if (onSkipToPrevious != null) {
       await onSkipToPrevious?.call();
       return;
     }
+    final playOwner = PlPlayerController.playOwner;
+    if (playOwner != null && playOwner.type == null) return;
     if (currentHeroTag == null) return;
     // 优先匹配 AudioController（听视频模式）
     try {
@@ -544,6 +544,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     String herotag, {
     String? artist,
     String? cover,
+    bool offlineAudio = false,
   }) {
     if (!enableBackgroundPlay) return;
     // if (kDebugMode) {
@@ -611,7 +612,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
             ? coverFile.absolute.path
             : null;
         final uri = localCoverPath == null
-            ? _artworkUri(data.cover)
+            ? (offlineAudio ? null : _artworkUri(data.cover))
             : Uri.file(localCoverPath);
         mediaItem = MediaItem(
           id: id,
@@ -632,7 +633,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       ..add(mediaItem);
     setMediaItem(
       mediaItem,
-      mediaKind: data is DetailItem ? 'audio' : 'video',
+      mediaKind: offlineAudio || data is DetailItem ? 'audio' : 'video',
     );
   }
 

@@ -18,6 +18,8 @@ import 'package:PiliMax/pilimax/models_new/download/download_collection.dart';
 import 'package:PiliMax/pilimax/pages/download/utils/cache_update.dart';
 import 'package:PiliMax/pages/common/multi_select/base.dart';
 import 'package:PiliMax/pages/download/downloading/view.dart';
+import 'package:PiliMax/pages/audio/view.dart';
+import 'package:PiliMax/pilimax/pages/audio/offline_audio_queue.dart';
 import 'package:PiliMax/services/download/download_service.dart';
 import 'package:PiliMax/utils/duration_utils.dart';
 import 'package:PiliMax/utils/extension/num_ext.dart';
@@ -42,6 +44,7 @@ class DetailItem extends StatelessWidget {
     required this.showTitle,
     this.isCurr = false,
     this.playContext,
+    this.audioEntries,
     this.deleteLabel = '删除',
     this.deleteConfirmText,
     this.customOnLongPress,
@@ -62,6 +65,45 @@ class DetailItem extends StatelessWidget {
   final bool showTitle;
   final bool isCurr;
   final DownloadVideoPlayContext? playContext;
+  final Iterable<BiliDownloadEntryInfo>? audioEntries;
+
+  Future<void> _listenOffline(BuildContext context) async {
+    final queue = OfflineAudioQueue.from(audioEntries ?? [entry], entry);
+    if (queue == null) {
+      SmartDialog.showToast('缓存音频文件不存在或不完整');
+      return;
+    }
+    await AudioPage.toOfflineAudio(queue);
+    if (!context.mounted) return;
+    if (queue.openVideoOnExit case final selected?) {
+      if (OfflineAudioQueue.source(selected) == null) return;
+      await PageUtils.toVideoPage(
+        aid: selected.avid,
+        cid: selected.cid,
+        title: selected.showTitle,
+        cover: selected.cover,
+        heroTag: identical(entry, selected) ? _heroTag : selected.heroTag,
+        extraArguments: {
+          'sourceType': SourceType.file,
+          'entry': selected,
+          'dirPath': selected.entryDirPath,
+          ...?playContext?.toArguments(),
+        },
+      );
+    }
+    if (context.mounted) _refreshProgress(context);
+  }
+
+  void _refreshProgress(BuildContext context) {
+    if (!context.mounted) return;
+    Future.delayed(const Duration(milliseconds: 400), () {
+      if (context.mounted) {
+        // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+        progress?.notifyListeners();
+      }
+    });
+  }
+
   final String deleteLabel;
   final String? deleteConfirmText;
   final VoidCallback? customOnLongPress;
@@ -171,14 +213,7 @@ class DetailItem extends StatelessWidget {
                         ...?playContext?.toArguments(),
                       },
                     );
-                    if (context.mounted) {
-                      Future.delayed(const Duration(milliseconds: 400), () {
-                        if (context.mounted) {
-                          // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-                          progress?.notifyListeners();
-                        }
-                      });
-                    }
+                    if (context.mounted) _refreshProgress(context);
                   } else {
                     downloadService.toggleDownload(entry);
                   }
@@ -599,6 +634,12 @@ class DetailItem extends StatelessWidget {
                     );
                   },
                 ),
+                if (canDel && entry.isCompleted)
+                  PopupMenuItem(
+                    height: 38,
+                    child: const Text('听音频', style: TextStyle(fontSize: 13)),
+                    onTap: () => _listenOffline(context),
+                  ),
                 if (PlatformUtils.isDesktop)
                   PopupMenuItem(
                     height: 38,

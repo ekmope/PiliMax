@@ -150,6 +150,7 @@ class _DownloadDetailPageState extends State<DownloadDetailPage>
                         final entry = _downloadItems[index];
                         return DetailItem(
                           entry: entry,
+                          audioEntries: _downloadItems,
                           progress: widget.progress,
                           downloadService: _downloadService,
                           showTitle: false,

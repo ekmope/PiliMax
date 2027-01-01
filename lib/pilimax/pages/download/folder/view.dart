@@ -311,6 +311,7 @@ class _DownloadFolderPageState extends State<DownloadFolderPage> {
                       final entry = _controller.entries[index];
                       return DetailItem(
                         entry: entry,
+                        audioEntries: _controller.entries,
                         progress: _progress,
                         downloadService: _downloadService,
                         showTitle: true,

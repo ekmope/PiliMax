@@ -239,7 +239,7 @@ void main() {
     },
   );
   test('unsafe language identifiers do not escape the cache', () async {
-    expect(
+    await expectLater(
       DownloadPlaybackFiles.replace(
         root: entry.entryDirPath,
         current: () => true,

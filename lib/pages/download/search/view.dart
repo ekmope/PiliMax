@@ -94,6 +94,7 @@ class _DownloadSearchPageState
           final entry = list[index];
           return DetailItem(
             entry: entry,
+            audioEntries: list,
             progress: widget.progress,
             downloadService: _downloadService,
             showTitle: true,

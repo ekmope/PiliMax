@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 class RadioWidget<T> extends StatefulWidget {
   final T value;
   final String title;
+  final String? subtitle;
   final bool tristate;
   final EdgeInsetsGeometry? padding;
   final MainAxisSize mainAxisSize;
@@ -12,6 +13,7 @@ class RadioWidget<T> extends StatefulWidget {
     super.key,
     required this.value,
     required this.title,
+    this.subtitle,
     this.tristate = false,
     this.padding,
     this.mainAxisSize = MainAxisSize.min,
@@ -74,7 +76,24 @@ class RadioWidgetState<T> extends State<RadioWidget<T>> with RadioClient<T> {
                 : .shrinkWrap,
           ),
         ),
-        Text(widget.title),
+        if (widget.subtitle case final subtitle?)
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(widget.title),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: ColorScheme.of(context).onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Text(widget.title),
       ],
     );
     return InkWell(

@@ -1138,6 +1138,25 @@ class LoginPageController extends GetxController
     }
   }
 
+  static String? accountExpiryLabel(Account account, {DateTime? now}) {
+    if (account is! LoginAccount) return null;
+    final seconds = account.expiresAt;
+    if (seconds == null || seconds <= 0 || seconds > 8640000000000) {
+      return null;
+    }
+    final current = (now ?? DateTime.now()).toLocal();
+    final expiry = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+    if (!expiry.isAfter(current)) return '已过期';
+    // Compare local calendar dates without counting daylight-saving hours.
+    DateTime day(DateTime date) =>
+        DateTime.utc(date.year, date.month, date.day);
+    return switch (day(expiry).difference(day(current)).inDays) {
+      0 => '今天到期',
+      1 => '明天到期',
+      final days => '$days 天后到期',
+    };
+  }
+
   static Future<void>? switchAccountDialog(BuildContext parentContext) {
     if (Accounts.account.isEmpty) {
       SmartDialog.showToast('请先登录');
@@ -1224,6 +1243,7 @@ class LoginPageController extends GetxController
                                 (entry) => RadioWidget<Account>(
                                   value: entry.key,
                                   title: entry.value,
+                                  subtitle: accountExpiryLabel(entry.key),
                                   mainAxisSize: .max,
                                   padding: PlatformUtils.isDesktop
                                       ? const .only(left: 12)

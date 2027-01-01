@@ -7,12 +7,13 @@ import 'package:PiliMax/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliMax/pilimax/forks/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliMax/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliMax/http/loading_state.dart';
-import 'package:PiliMax/models/common/video/source_type.dart';
+import 'package:PiliMax/pages/common/popular_play_all.dart';
+import 'package:PiliMax/pages/common/fab_mixin.dart'
+    show NoRightMarginFabLocation;
 import 'package:PiliMax/models/model_hot_video_item.dart';
 import 'package:PiliMax/models_new/popular/popular_series_one/config.dart';
 import 'package:PiliMax/pages/popular_series/controller.dart';
 import 'package:PiliMax/utils/grid.dart';
-import 'package:PiliMax/utils/page_utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
@@ -23,18 +24,28 @@ class PopularSeriesPage extends StatefulWidget {
   State<PopularSeriesPage> createState() => _PopularSeriesPageState();
 }
 
-class _PopularSeriesPageState extends State<PopularSeriesPage> with GridMixin {
+class _PopularSeriesPageState extends State<PopularSeriesPage>
+    with GridMixin, PopularPlayAll {
   final _controller = Get.put(PopularSeriesController());
+
+  @override
+  int? get playlistId => _controller.config.value?.mediaId;
+  @override
+  String get playlistTitle => '每周必看 ${_controller.config.value?.label ?? ''}';
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: false,
+      floatingActionButtonLocation: const NoRightMarginFabLocation(),
+      floatingActionButton: Obx(
+        () => popularButton(_controller.loadingState.value.dataOrNull),
+      ),
       appBar: AppBar(
         title: Obx(() {
           final config = _controller.config.value;
           if (config != null) {
-            return Text(config.name!);
+            return Text(config.name ?? '每周必看');
           }
           return const Text('每周必看');
         }),
@@ -71,25 +82,8 @@ class _PopularSeriesPageState extends State<PopularSeriesPage> with GridMixin {
                 heroTag:
                     'popular-series-${_controller.number}-'
                     '${item.bvid ?? item.aid ?? item.cid}-$index',
-                onTapWithHeroTag: (heroTag) {
-                  final config = _controller.config.value;
-                  PageUtils.toVideoPage(
-                    bvid: item.bvid,
-                    cid: item.cid!,
-                    cover: item.cover,
-                    title: item.title,
-                    dimension: item.dimension,
-                    heroTag: heroTag,
-                    extraArguments: {
-                      'sourceType': SourceType.playlist,
-                      'favTitle': '每周必看 ${config?.label ?? ''}',
-                      'mediaId': config?.mediaId,
-                      'desc': true,
-                      'oid': item.aid,
-                      'isContinuePlaying': index != 0,
-                    },
-                  );
-                },
+                onTapWithHeroTag: (heroTag) =>
+                    openPopularItem(item, index: index, heroTag: heroTag),
               );
             },
           );
@@ -178,7 +172,7 @@ class _PopularSeriesPageState extends State<PopularSeriesPage> with GridMixin {
         strutStyle: const StrutStyle(height: 1, leading: 0, fontSize: 14),
         TextSpan(
           children: [
-            TextSpan(text: config.label!),
+            TextSpan(text: config.label ?? '选择期号'),
             WidgetSpan(
               alignment: PlaceholderAlignment.middle,
               child: Icon(

@@ -24,8 +24,12 @@ class PopularSeriesController
     _getSeriesList();
   }
 
+  Future<LoadingState<List<PopularSeriesListItem>?>> fetchSeriesList() =>
+      VideoHttp.popularSeriesList();
+
   Future<void> _getSeriesList() async {
-    final res = await VideoHttp.popularSeriesList();
+    final res = await fetchSeriesList();
+    if (isClosed) return;
     if (res case Success(:final response)) {
       if (response != null && response.isNotEmpty) {
         number = response.first.number!;
@@ -49,6 +53,12 @@ class PopularSeriesController
   @override
   Future<LoadingState<PopularSeriesOneData>> customGetData() =>
       VideoHttp.popularSeriesOne(number: number);
+
+  @override
+  Future<void> onRefresh() {
+    if (seriesList.isNullOrEmpty) return _getSeriesList();
+    return super.onRefresh();
+  }
 
   @override
   Future<void> onReload() {

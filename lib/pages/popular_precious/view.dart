@@ -3,11 +3,12 @@ import 'package:PiliMax/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliMax/pilimax/forks/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliMax/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliMax/http/loading_state.dart';
-import 'package:PiliMax/models/common/video/source_type.dart';
+import 'package:PiliMax/pages/common/popular_play_all.dart';
+import 'package:PiliMax/pages/common/fab_mixin.dart'
+    show NoRightMarginFabLocation;
 import 'package:PiliMax/models/model_hot_video_item.dart';
 import 'package:PiliMax/pages/popular_precious/controller.dart';
 import 'package:PiliMax/utils/grid.dart';
-import 'package:PiliMax/utils/page_utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
@@ -19,13 +20,22 @@ class PopularPreciousPage extends StatefulWidget {
 }
 
 class _PopularPreciousPageState extends State<PopularPreciousPage>
-    with GridMixin {
+    with GridMixin, PopularPlayAll {
   final _controller = Get.put(PopularPreciousController());
+
+  @override
+  int? get playlistId => _controller.mediaId;
+  @override
+  String get playlistTitle => '入站必刷';
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: false,
+      floatingActionButtonLocation: const NoRightMarginFabLocation(),
+      floatingActionButton: Obx(
+        () => popularButton(_controller.loadingState.value.dataOrNull),
+      ),
       appBar: AppBar(title: const Text('入站必刷')),
       body: refreshIndicator(
         onRefresh: _controller.onRefresh,
@@ -46,9 +56,12 @@ class _PopularPreciousPageState extends State<PopularPreciousPage>
       case Loading():
         return gridSkeleton;
       case Success<List<HotVideoItemModel>?>(:final response):
+        if (response == null || response.isEmpty) {
+          return HttpError(onReload: _controller.onReload);
+        }
         return SliverGrid.builder(
           gridDelegate: gridDelegate,
-          itemCount: response!.length,
+          itemCount: response.length,
           itemBuilder: (context, index) {
             final item = response[index];
             return VideoCardH(
@@ -56,24 +69,8 @@ class _PopularPreciousPageState extends State<PopularPreciousPage>
               videoItem: item,
               heroTag:
                   'popular-precious-${item.bvid ?? item.aid ?? item.cid}-$index',
-              onTapWithHeroTag: (heroTag) {
-                PageUtils.toVideoPage(
-                  bvid: item.bvid,
-                  cid: item.cid!,
-                  cover: item.cover,
-                  title: item.title,
-                  dimension: item.dimension,
-                  heroTag: heroTag,
-                  extraArguments: {
-                    'sourceType': SourceType.playlist,
-                    'favTitle': '入站必刷',
-                    'mediaId': _controller.mediaId,
-                    'desc': true,
-                    'oid': item.aid,
-                    'isContinuePlaying': index != 0,
-                  },
-                );
-              },
+              onTapWithHeroTag: (heroTag) =>
+                  openPopularItem(item, index: index, heroTag: heroTag),
             );
           },
         );

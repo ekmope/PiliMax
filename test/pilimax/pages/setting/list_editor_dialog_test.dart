@@ -9,7 +9,71 @@ void main() {
   setUp(() => Get.testMode = true);
   tearDown(Get.reset);
 
-  testWidgets('first keyword can be added from an empty stored filter', (tester) async {
+  testWidgets('filtered drafts participate in validation and survive swaps', (
+    tester,
+  ) async {
+    List<String>? result;
+    await _openEditor(
+      tester,
+      initialItems: const ['first', 'second', 'third'],
+      onResult: (items) => result = items,
+    );
+    final fields = find.byType(TextField);
+    await tester.tap(find.byTooltip('筛选'));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.first, 'first');
+    await tester.pump();
+    expect(fields, findsNWidgets(2));
+    await tester.enterText(fields.at(1), '  second ');
+    await tester.pump();
+    expect(fields, findsNWidgets(2));
+    expect(find.text('该项目已存在'), findsOneWidget);
+    await tester.enterText(fields.first, 'third');
+    await tester.pump();
+    expect(find.text('该项目已存在'), findsNothing);
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(find.text('该项目已存在'), findsNWidgets(2));
+    await tester.enterText(fields.at(2), 'first');
+    await tester.pump();
+    await tester.tap(find.byTooltip('筛选'));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.first, 'third');
+    await tester.pump();
+    await tester.enterText(fields.at(1), 'updated');
+    tester.widget<FilledButton>(find.byType(FilledButton)).onPressed!();
+    await tester.pumpAndSettle();
+    expect(result, ['second', 'first', 'updated']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'new item is checked against the current draft and inline errors clear',
+    (tester) async {
+      List<String>? result;
+      await _openEditor(
+        tester,
+        initialItems: const ['before'],
+        onResult: (items) => result = items,
+      );
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(1), 'after');
+      await tester.enterText(fields.first, 'after');
+      await tester.tap(find.byTooltip('添加'));
+      await tester.pumpAndSettle();
+      expect(find.text('该项目已存在'), findsNWidgets(2));
+      expect(fields, findsNWidgets(2));
+      await tester.enterText(fields.first, 'before');
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(result, ['after', 'before']);
+    },
+  );
+
+  testWidgets('first keyword can be added from an empty stored filter', (
+    tester,
+  ) async {
     List<String>? result;
     final initial = FilterPatternCompiler.parseStoredRules('');
     await _openEditor(
@@ -26,7 +90,10 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(result, ['new-channel']);
     expect(initial, isEmpty);
-    expect(FilterPatternCompiler.compileRules(result!).hasMatch('NEW-CHANNEL'), isTrue);
+    expect(
+      FilterPatternCompiler.compileRules(result!).hasMatch('NEW-CHANNEL'),
+      isTrue,
+    );
   });
 
   testWidgets('shows existing invalid rules and saves corrected visible text', (

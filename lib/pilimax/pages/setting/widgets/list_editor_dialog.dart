@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
 /// A dialog for editing a list of strings with add/remove/edit functionality
@@ -39,33 +38,23 @@ class ListEditorDialog extends StatefulWidget {
 }
 
 class _ListEditorDialogState extends State<ListEditorDialog> {
-  late List<String> _items;
-  late List<TextEditingController> _controllers;
-  final TextEditingController _addController = TextEditingController();
+  late final List<TextEditingController> _controllers;
+  final _addController = TextEditingController();
   final _searchController = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
+  final _scrollController = ScrollController();
+  final _addFocusNode = FocusNode();
   bool _searching = false;
-  final FocusNode _addFocusNode = FocusNode();
-  final Set<int> _invalidEditIndexes = {};
-  final Set<int> _invalidPatternIndexes = {};
+  Set<TextEditingController>? _matches;
+  late List<String?> _errors;
   String? _addError;
 
   @override
   void initState() {
     super.initState();
-    _items = List<String>.from(widget.initialItems);
-    _controllers = _items.map((e) => TextEditingController(text: e)).toList();
-    _revalidatePatterns();
-  }
-
-  /// 整表重算，仅在增删项时调用：下标会移位，无法逐项维护。
-  void _revalidatePatterns() {
-    final check = widget.patternValidator;
-    _invalidPatternIndexes.clear();
-    if (check == null) return;
-    for (int i = 0; i < _items.length; i++) {
-      if (!check(_items[i])) _invalidPatternIndexes.add(i);
-    }
+    _controllers = [
+      for (final item in widget.initialItems) TextEditingController(text: item),
+    ];
+    _validate();
   }
 
   @override
@@ -80,103 +69,70 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
     super.dispose();
   }
 
-  bool _addItem() {
+  // Read every field together so focused, filtered and off-screen edits have
+  // the same meaning. Never rewrite a controller while validating its value.
+  List<String> _validate() {
+    final values = [
+      for (final c in _controllers) widget.allowEdit ? c.text.trim() : c.text,
+    ];
+    final pending = _addController.text.trim();
+    final counts = <String, int>{};
+    for (final value in values.followedBy([if (pending.isNotEmpty) pending])) {
+      counts[value] = (counts[value] ?? 0) + 1;
+    }
+    String? error(String value) {
+      if (value.isEmpty) return '${widget.itemLabel}不能为空';
+      if (counts[value]! > 1) return '该${widget.itemLabel}已存在';
+      final message = widget.validator?.call(value);
+      if (message != null) return message;
+      if (widget.patternValidator?.call(value) == false) return '无效的正则表达式';
+      return null;
+    }
+
+    _errors = [
+      for (final value in values) widget.allowEdit ? error(value) : null,
+    ];
+    _addError = pending.isEmpty ? null : error(pending);
+    return [...values, if (pending.isNotEmpty) pending];
+  }
+
+  void _onChanged(String _) => setState(() {
+    _validate();
+  });
+
+  void _addItem() {
     final value = _addController.text.trim();
-    if (value.isEmpty) return true;
-
-    if (widget.validator != null) {
-      final error = widget.validator!(value);
-      if (error != null) {
-        setState(() => _addError = error);
-        return false;
-      }
-    }
-
-    if (!_items.contains(value)) {
-      setState(() {
-        _items.add(value);
-        _controllers.add(TextEditingController(text: value));
-        _addController.clear();
-        _addError = null;
-        _revalidatePatterns();
-      });
-      return true;
-    } else {
-      _showDuplicateToast();
-      return false;
-    }
-  }
-
-  bool _commitEdit(int index) {
-    final value = _controllers[index].text.trim();
-    if (value.isEmpty) {
-      _controllers[index].text = _items[index];
-      _clearSlot(index);
-      return true;
-    }
-    if (value == _items[index]) {
-      _clearSlot(index);
-      return true;
-    }
-
-    if (widget.validator != null) {
-      final error = widget.validator!(value);
-      if (error != null) {
-        SmartDialog.showToast(error);
-        setState(() => _invalidEditIndexes.add(index));
-        return false;
-      }
-    }
-
-    if (_items.indexOf(value) case final duplicateIndex
-        when duplicateIndex != -1 && duplicateIndex != index) {
-      _showDuplicateToast();
-      _invalidEditIndexes.add(index);
-      return false;
-    }
-
+    if (value.isEmpty) return;
     setState(() {
-      _items[index] = value;
-      _invalidEditIndexes.remove(index);
-      if (widget.patternValidator?.call(value) case final valid?) {
-        valid
-            ? _invalidPatternIndexes.remove(index)
-            : _invalidPatternIndexes.add(index);
-      }
+      _validate();
+      if (_addError != null) return;
+      _controllers.add(TextEditingController(text: value));
+      _addController.clear();
+      _validate();
     });
-    return true;
-  }
-
-  void _showDuplicateToast() {
-    SmartDialog.showToast('该${widget.itemLabel}已存在');
-  }
-
-  /// 两个错误集合按槽位独立清理：
-  /// 值回退或恢复为原值时，校验错误没被捕捉，但残留的模式错误仍应显示。
-  void _clearSlot(int index) {
-    _invalidEditIndexes.remove(index);
-    final original = _items[index];
-    if (widget.patternValidator?.call(original) case final valid?) {
-      valid
-          ? _invalidPatternIndexes.remove(index)
-          : _invalidPatternIndexes.add(index);
-    }
   }
 
   void _removeItem(int index) {
-    _controllers[index].dispose();
-    _invalidEditIndexes.clear();
+    final removed = _controllers.removeAt(index);
+    _matches?.remove(removed);
     setState(() {
-      _items.removeAt(index);
-      _controllers.removeAt(index);
-      _revalidatePatterns();
+      _validate();
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
   }
 
-  String? _errorTextOf(int index) {
-    if (_invalidPatternIndexes.contains(index)) return '无效的正则表达式';
-    if (_invalidEditIndexes.contains(index)) return '该项未通过校验';
-    return null;
+  void _save() {
+    final values = _validate();
+    if (_addError != null || _errors.any((message) => message != null)) {
+      setState(() {
+        _searching = false;
+        _searchController.clear();
+        _matches = null;
+      });
+      _resetScroll();
+      return;
+    }
+    Get.back(result: values);
   }
 
   void _resetScroll() {
@@ -185,11 +141,16 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
     }
   }
 
-  void _exitSearch() {
-    if (!_searching) return;
+  void _filter(String text) {
+    final query = text.trim().toLowerCase();
+    // Keep an edited row visible until the search itself changes.
     setState(() {
-      _searching = false;
-      _searchController.clear();
+      _matches = query.isEmpty
+          ? null
+          : {
+              for (final c in _controllers)
+                if (c.text.toLowerCase().contains(query)) c,
+            };
     });
     _resetScroll();
   }
@@ -197,18 +158,18 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final query = _searchController.text.trim().toLowerCase();
-    final matches = query.isEmpty
+    final filter = _matches;
+    final matches = filter == null
         ? null
         : [
-            for (final (index, item) in _items.indexed)
-              if (item.toLowerCase().contains(query)) index,
+            for (final (index, c) in _controllers.indexed)
+              if (filter.contains(c)) index,
           ];
     return AlertDialog(
       title: Row(
         children: [
           Expanded(child: Text(widget.title)),
-          if (_items.isNotEmpty || _searching)
+          if (_controllers.isNotEmpty || _searching)
             IconButton(
               tooltip: _searching ? '退出筛选' : '筛选',
               icon: Icon(_searching ? Icons.close : Icons.search),
@@ -216,6 +177,7 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
               onPressed: () {
                 setState(() {
                   _searching = !_searching;
+                  _matches = null;
                   _searchController.clear();
                 });
                 _resetScroll();
@@ -244,15 +206,12 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
                           tooltip: '清空筛选',
                           icon: const Icon(Icons.clear),
                           onPressed: () {
-                            setState(_searchController.clear);
-                            _resetScroll();
+                            _searchController.clear();
+                            _filter('');
                           },
                         ),
                 ),
-                onChanged: (_) {
-                  setState(() {});
-                  _resetScroll();
-                },
+                onChanged: _filter,
               )
             else
               Row(
@@ -269,9 +228,7 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
                         isDense: true,
                         errorText: _addError,
                       ),
-                      onChanged: (_) {
-                        if (_addError != null) setState(() => _addError = null);
-                      },
+                      onChanged: _onChanged,
                       onSubmitted: (_) => _addItem(),
                     ),
                   ),
@@ -284,12 +241,12 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
                 ],
               ),
             const SizedBox(height: 12),
-            if (_items.isEmpty || matches?.isEmpty == true)
+            if (_controllers.isEmpty || matches?.isEmpty == true)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Center(
                   child: Text(
-                    _items.isEmpty ? '暂无${widget.itemLabel}' : '没有匹配的结果',
+                    _controllers.isEmpty ? '暂无${widget.itemLabel}' : '没有匹配的结果',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.outline,
                     ),
@@ -303,7 +260,7 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
                   child: ListView.builder(
                     controller: _scrollController,
                     shrinkWrap: true,
-                    itemCount: matches?.length ?? _items.length,
+                    itemCount: matches?.length ?? _controllers.length,
                     itemBuilder: (context, position) {
                       final index = matches?[position] ?? position;
                       return Card(
@@ -327,16 +284,13 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
                                     isDense: true,
                                     border: InputBorder.none,
                                     contentPadding: EdgeInsets.zero,
-                                    errorText: _errorTextOf(index),
+                                    errorText: _errors[index],
                                   ),
-                                  onChanged: (_) {
-                                    _invalidEditIndexes.remove(index);
-                                  },
-                                  onSubmitted: (_) => _commitEdit(index),
-                                  onTapOutside: (_) => _commitEdit(index),
+                                  onChanged: _onChanged,
+                                  onSubmitted: _onChanged,
                                 )
                               : SelectableText(
-                                  _items[index],
+                                  _controllers[index].text,
                                   style: theme.textTheme.bodyMedium,
                                 ),
                           trailing: IconButton(
@@ -368,27 +322,7 @@ class _ListEditorDialogState extends State<ListEditorDialog> {
           ),
         ),
         FilledButton(
-          onPressed: () {
-            // A focus-loss validation may run before this button callback.
-            if (_invalidEditIndexes.isNotEmpty) {
-              _exitSearch();
-              SmartDialog.showToast('存在未修正的编辑项');
-              return;
-            }
-            // Commit any in-progress edits before saving
-            for (int i = 0; i < _items.length; i++) {
-              if (!_commitEdit(i)) {
-                _exitSearch();
-                return;
-              }
-            }
-            // Include text that has not been explicitly added yet.
-            if (!_addItem()) {
-              _exitSearch();
-              return;
-            }
-            Get.back(result: _items);
-          },
+          onPressed: _save,
           child: const Text('保存'),
         ),
       ],

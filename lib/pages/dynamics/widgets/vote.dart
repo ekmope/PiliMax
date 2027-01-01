@@ -26,10 +26,16 @@ class VotePanel extends StatefulWidget {
   final VoteInfo voteInfo;
   final FutureOr<LoadingState<VoteInfo>> Function(Set<int>, bool) onVote;
 
+  final Future<LoadingState<List<FolloweeVote>?>> Function({
+    required int? voteId,
+  })
+  loadFolloweeVotes;
+
   const VotePanel({
     super.key,
     required this.voteInfo,
     required this.onVote,
+    this.loadFolloweeVotes = DynamicsHttp.followeeVotes,
   });
 
   @override
@@ -56,7 +62,7 @@ class _VotePanelState extends State<VotePanel> {
     super.initState();
     _voteInfo = widget.voteInfo;
     if (isLogin) {
-      DynamicsHttp.followeeVotes(voteId: _voteInfo.voteId).then((res) {
+      widget.loadFolloweeVotes(voteId: _voteInfo.voteId).then((res) {
         if (!mounted) return;
         if (res case Success(:final response)) {
           followeeVote.value = response;
@@ -66,13 +72,20 @@ class _VotePanelState extends State<VotePanel> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _buildPanel);
+
+  Widget _buildPanel(BuildContext context, BoxConstraints constraints) {
     final theme = Theme.of(context);
-    final size = MediaQuery.sizeOf(context);
-    final usePortrait = size.width < 600 || size.shortestSide >= 600;
+    final usePortrait = VoteLayout.isPortrait(constraints);
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
+    final scrollAsPage =
+        largeText ||
+        (usePortrait && _voteInfo.desc?.isNotEmpty == true) ||
+        constraints.maxHeight < (usePortrait ? 420 : 230);
     final right = [
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 8,
         children: [
           Text(
             _enabled
@@ -90,6 +103,10 @@ class _VotePanelState extends State<VotePanel> {
           child: _voteInfo.type == 1
               ? GridView.builder(
                   shrinkWrap: true,
+                  primary: false,
+                  physics: scrollAsPage
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
                   padding: EdgeInsets.zero,
                   itemCount: _voteInfo.options.length,
                   gridDelegate: SliverGridDelegateWithExtentAndRatio(
@@ -103,6 +120,10 @@ class _VotePanelState extends State<VotePanel> {
                 )
               : ListView.separated(
                   shrinkWrap: true,
+                  primary: false,
+                  physics: scrollAsPage
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
                   padding: EdgeInsets.zero,
                   itemCount: _voteInfo.options.length,
                   itemBuilder: (context, index) => _buildOptions(index),
@@ -141,16 +162,42 @@ class _VotePanelState extends State<VotePanel> {
         ),
       ],
     ];
-    Widget title = Text(
-      _voteInfo.title ?? '',
-      style: theme.textTheme.titleMedium,
-    );
-    if (isLogin) {
-      title = Row(
-        spacing: 3,
-        crossAxisAlignment: .start,
-        children: [
-          Expanded(child: title),
+    final face = _voteInfo.face?.trim();
+    final avatar = face == null ? null : Uri.tryParse(face);
+    final uid = _voteInfo.uid;
+    final title = Row(
+      spacing: 3,
+      crossAxisAlignment: .start,
+      children: [
+        if (uid != null &&
+            uid > 0 &&
+            avatar != null &&
+            avatar.host.isNotEmpty &&
+            (avatar.scheme == 'https' ||
+                avatar.scheme == 'http' ||
+                !avatar.hasScheme))
+          Semantics(
+            button: true,
+            label: '投票发起人主页',
+            child: GestureDetector(
+              onTap: () => Get.toNamed('/member?mid=$uid'),
+              child: NetworkImgLayer(
+                src: avatar.hasScheme ? face : 'https:$face',
+                width: 26,
+                height: 26,
+                type: .avatar,
+              ),
+            ),
+          ),
+        Expanded(
+          child: Text(
+            _voteInfo.title ?? '',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+        if (isLogin)
           Obx(() {
             final list = followeeVote.value;
             if (list != null && list.isNotEmpty) {
@@ -230,10 +277,9 @@ class _VotePanelState extends State<VotePanel> {
             }
             return const SizedBox.shrink();
           }),
-        ],
-      );
-    }
-    Widget child = Column(
+      ],
+    );
+    final child = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -271,20 +317,21 @@ class _VotePanelState extends State<VotePanel> {
         if (usePortrait) ...right,
       ],
     );
-    if (!usePortrait) {
-      child = VoteLayout(
-        left: child,
-        right: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: right,
-        ),
-      );
+    if (usePortrait) {
+      return scrollAsPage ? SingleChildScrollView(child: child) : child;
     }
-    return child;
+    final choices = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: right,
+    );
+    return VoteLayout(
+      left: SingleChildScrollView(child: child),
+      right: scrollAsPage ? SingleChildScrollView(child: choices) : choices,
+    );
   }
 
-  Widget get _checkBoxes => Row(
+  Widget get _checkBoxes => Wrap(
     spacing: 16,
     children: [
       CheckBoxText(

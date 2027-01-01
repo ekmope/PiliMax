@@ -33,6 +33,9 @@ class VoteLayout
     required this.right,
   });
 
+  static bool isPortrait(BoxConstraints constraints) =>
+      constraints.maxWidth < 520 || constraints.maxHeight >= 600;
+
   final Widget left;
   final Widget right;
 
@@ -62,23 +65,27 @@ class _RenderVoteLayout extends RenderBox
 
     final constraints = this.constraints;
     final maxWidth = constraints.maxWidth;
-    final shortestSide = math.min(maxWidth, constraints.maxHeight);
-    final isPortrait = maxWidth < kMaxWidth || shortestSide >= kMaxWidth;
+    final isPortrait = VoteLayout.isPortrait(constraints);
 
     final width = math.min(maxWidth, kMaxWidth);
+    // A wide, tight host can be wider than the content. Keep its size while
+    // laying out both columns in the centered content rectangle.
+    final dx = (constraints.constrainWidth(width) - width) / 2;
     if (isPortrait) {
-      final childC = constraints.copyWith(maxWidth: width);
+      final childC = constraints.loosen().copyWith(maxWidth: width);
 
       final left = this.left..layout(childC, parentUsesSize: true);
       final leftHeight = left.size.height;
-      setOffset(left, .zero);
+      setOffset(left, Offset(dx, 0));
 
       final right = this.right
         ..layout(
-          childC.copyWith(maxHeight: childC.maxHeight - leftHeight),
+          childC.copyWith(
+            maxHeight: math.max(0, childC.maxHeight - leftHeight),
+          ),
           parentUsesSize: true,
         );
-      setOffset(right, Offset(0.0, leftHeight));
+      setOffset(right, Offset(dx, leftHeight));
 
       size = constraints.constrainDimensions(
         width,
@@ -87,13 +94,13 @@ class _RenderVoteLayout extends RenderBox
     } else {
       const spacing = 12.0;
       final childWidth = (width - spacing) / 2;
-      final childC = constraints.copyWith(maxWidth: childWidth);
+      final childC = constraints.loosen().copyWith(maxWidth: childWidth);
 
       final left = this.left..layout(childC, parentUsesSize: true);
-      setOffset(left, .zero);
+      setOffset(left, Offset(dx, 0));
 
       final right = this.right..layout(childC, parentUsesSize: true);
-      setOffset(right, Offset(childWidth + spacing, 0));
+      setOffset(right, Offset(dx + childWidth + spacing, 0));
 
       size = constraints.constrainDimensions(
         width,

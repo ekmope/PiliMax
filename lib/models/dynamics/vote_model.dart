@@ -74,7 +74,10 @@ class VoteInfo extends SimpleVoteInfo {
 
   VoteInfo.fromJson(Map<String, dynamic> json) : super.fromJson(json) {
     title = json['title'];
-    uid = json['vote_publisher'];
+    votePublisher = safeToInt(json['vote_publisher']);
+    if (votePublisher case final publisher? when publisher > 0) {
+      uid = publisher;
+    }
     ctime = json['ctime'];
     myVotes = (json['my_votes'] as List?)?.fromCast(); // doVote
     options =
@@ -82,10 +85,9 @@ class VoteInfo extends SimpleVoteInfo {
         <Option>[];
     optionsCnt = json['options_cnt'];
     voterLevel = json['voter_level'];
-    face = json['face'];
+    face = json['face'] is String ? (json['face'] as String).trim() : null;
     name = json['name'];
     type = json['type'];
-    votePublisher = json['vote_publisher'];
   }
 
   factory VoteInfo.fromSeparatedJson(Map<String, dynamic> json) {
